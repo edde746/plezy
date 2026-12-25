@@ -4,8 +4,8 @@ import PlezyKit
 #if os(iOS)
 /// The iOS and iPadOS controls (see `PlayerOverlay`). An iPad's pointer resting on them keeps them up
 /// (`controlRegion`). A swipe up on the bottom bar opens the chapters (else the queue) as a tap on its button does
-/// (`ContentStripSwipe`: past half its 150 pt reach or flung faster than 200 pt/s; a mostly sideways drag, a scrub, is
-/// none of it).
+/// (`ContentStripSwipe`: past half its 150 pt reach or flung faster than 200 pt/s; a mostly sideways drag is none of it,
+/// nor is any that began on the timeline, a scrub).
 struct TouchControls: View {
     let playback: PlayerModel
     let state: PlayerUiState
@@ -33,6 +33,8 @@ struct TouchControls: View {
     /// The top of the bottom bar (the title lines'), global, as it last laid out: how far the scrim's bottom edge
     /// reaches (`PlayerScrim`).
     @State private var titleTop: CGFloat?
+    /// The timeline's capsule in global coordinates, as it last laid out: a drag from it scrubs (`listSwipe`).
+    @State private var timelineFrame = CGRect.zero
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.cornerHousing) private var housing
 
@@ -110,7 +112,10 @@ struct TouchControls: View {
                                         .animation(.easeOut(duration: 0.2), value: menuOverTimeline)
                                 }
                             }
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onTimelineTop($0) }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                timelineFrame = $0
+                                onTimelineTop($0.minY)
+                            }
                         }
                         // The text size asked for, past the overlay's hold (`PlayerOverlay`): two lines of text and the
                         // timeline's, the times above it where they don't fit beside it (`TimelineRow`).
@@ -185,12 +190,12 @@ private extension TouchControls {
         !state.chapters.isEmpty ? .chapters : !state.queue.isEmpty ? .queue : nil
     }
 
-    /// The swipe up that opens `listMenu` (`ContentStripSwipe`).
+    /// The swipe up that opens `listMenu` (`ContentStripSwipe`), from beside or above the timeline.
     var listSwipe: some Gesture {
-        DragGesture(minimumDistance: 20)
+        DragGesture(minimumDistance: 20, coordinateSpace: .global)
             .onEnded { drag in
                 let dy = drag.translation.height
-                guard let menu = listMenu, abs(dy) > abs(drag.translation.width) * 1.5 else { return }
+                guard let menu = listMenu, !timelineFrame.contains(drag.startLocation), abs(dy) > abs(drag.translation.width) * 1.5 else { return }
                 // The velocity over the drag's last moment, as SwiftUI predicts the end a quarter second on.
                 let velocity = Float((drag.predictedEndTranslation.height - dy) * 4)
                 let rule = ContentStripSwipe.shared
