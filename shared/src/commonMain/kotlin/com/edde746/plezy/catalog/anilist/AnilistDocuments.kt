@@ -226,7 +226,6 @@ query($userId: Int!, $chunk: Int, $perChunk: Int) {
   ) {
     hasNextChunk
     lists {
-      isCustomList
       entries {
         media {
 $${if (idsOnly) "id idMal" else ROW_MEDIA_FIELDS}

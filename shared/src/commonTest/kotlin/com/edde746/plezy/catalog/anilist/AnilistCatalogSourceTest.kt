@@ -322,7 +322,7 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
-    fun planningRowCachesTheViewerIdSkipsCustomListsAndDeduplicatesMedia() = runTest {
+    fun planningRowCachesTheViewerIdAndTakesEachTitleOfEveryListOnce() = runTest {
         val h = harness()
         h.respond = { request ->
             if ("Viewer { id }" in request.query) {
@@ -332,7 +332,7 @@ class AnilistCatalogSourceTest {
                 planningAnswer(
                     listOf(
                         false to listOf(media(16498, idMal = 16498), media(16498, idMal = 16498)),
-                        true to listOf(media(999, idMal = 999)),
+                        true to listOf(media(16498, idMal = 16498), media(999, idMal = 999)),
                     ),
                     hasNextChunk = true,
                 )
@@ -344,9 +344,9 @@ class AnilistCatalogSourceTest {
 
         assertEquals(1, h.requests.count { "Viewer { id }" in it.query })
         assertEquals("7", h.requests.last().variables["userId"]?.jsonPrimitive?.content)
-        assertEquals(listOf(16498), first.items.map { it.ids.anilist })
+        assertEquals(listOf(16498, 999), first.items.map { it.ids.anilist })
         assertTrue(first.hasMore)
-        assertEquals(1, second.items.size)
+        assertEquals(2, second.items.size)
     }
 
     @Test

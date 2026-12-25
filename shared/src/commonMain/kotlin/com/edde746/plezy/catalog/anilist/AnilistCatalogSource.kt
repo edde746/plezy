@@ -248,7 +248,7 @@ internal class AnilistCatalogSource(
         )
     }
 
-    /** The viewer's Planning list, custom lists skipped and repeated media kept once. */
+    /** The viewer's Planning list with their custom lists (a title can be hidden from the main one), each title once. */
     private suspend fun planningPage(userId: Int, chunk: Int, perChunk: Int, idsOnly: Boolean): AnilistPage {
         val variables = buildJsonObject {
             put("userId", userId)
@@ -259,7 +259,6 @@ internal class AnilistCatalogSource(
             ?: return AnilistPage(emptyList(), hasMore = false)
         val seen = HashSet<Int>()
         val items = collection["lists"].objects
-            .filter { (it["isCustomList"] as? JsonPrimitive)?.content != "true" }
             .flatMap { list -> list["entries"].objects.mapNotNull { it["media"].obj?.let(AnilistMedia::fromJson) } }
             .filter { media -> media.id?.let(seen::add) == true }
         return AnilistPage(items, hasMore = (collection["hasNextChunk"] as? JsonPrimitive)?.content == "true")
