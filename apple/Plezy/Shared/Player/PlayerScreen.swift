@@ -55,6 +55,8 @@ struct PlayerScreen: View {
     @State private var panelOpener: PlayerFocus?
     /// The transport bar's menu buttons that show and can take focus, by the tab each opens (`PlayerMenuButtonFrames`).
     @State private var menuButtons: Set<PlayerPanelTab> = []
+    /// The user's moves of focus (`FocusRestore.userMoves`) as focus last moved.
+    @State private var focusMoves = 0
     #endif
     #if os(macOS)
     /// The window's buttons for the title row in full screen (`PlayerWindowChrome`).
@@ -229,8 +231,26 @@ struct PlayerScreen: View {
             // moves focus.
             await FocusRestore.restore($focus, to: target, replacing: true)
         }
-        .onChange(of: focus) { _, new in
+        .onChange(of: focus) { old, new in
             store.onTimelineFocusChanged(focused: new == .scrub)
+            // A track of the open audio or subtitle menu lost focus with no move of the user's: its row went with the
+            // last video's tracks as the next one opens. It gets focus back as the next video's tracks bring the row
+            // again, within 4 s, unless the user moves focus or the menu closes meanwhile.
+            if case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu, menu == .audio || menu == .subtitles {
+                let moves = FocusRestore.userMoves
+                Task {
+                    for _ in 0..<40 where FocusRestore.userMoves == moves {
+                        let now = playback.state.state
+                        guard now.menu == menu else { return }
+                        if PlayerMenuContent(menu, state: now, store: store).entries.count > index {
+                            await FocusRestore.restore($focus, to: old, since: moves, replacing: true)
+                            return
+                        }
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                }
+            }
+            focusMoves = FocusRestore.userMoves
         }
         // A key brought the controls up for the remote to move through: focus goes to the timeline (live: play/pause),
         // unless a menu is open.

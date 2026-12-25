@@ -835,6 +835,94 @@ final class PlayerSheetsTests: PlezyUITestCase {
         shot("previous focused back on")
     }
 
+    /// Seeking on the timeline with Right into the credits of Second Season Finale (75–90 s), the controls up: the prompt
+    /// button (skip credits, or up next) comes up and focus stays on the timeline, so the next press seeks again (Left,
+    /// out of the credits, the button going); back in, once the controls go down by themselves, the button takes focus.
+    func testPromptButtonLeavesFocusOnTheTimelineWhileTheViewerSeeks() throws {
+        let account = try newAccount()
+        try openPlaying("jellyfin:574dda91cc4c19f4bd706b42897b3deb", on: account.spec, from: 57)
+        XCUIRemote.shared.press(.up)
+        if !waitUntil(3, { self.state("controls") == "true" && self.focusedId == "player.scrub" }) {
+            return fail("Up doesn't bring the controls up on the timeline: \(stateReading)")
+        }
+        let prompt = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["player.skip", "player.upNext"])).firstMatch
+        func seekIntoTheCredits(_ when: String) -> Bool {
+            for _ in 0..<4 where !prompt.exists {
+                guard let before = enginePosition(), before < 75 else { break }
+                XCUIRemote.shared.press(.right)
+                _ = waitUntil(3) { (self.enginePosition() ?? 0) > before + 5 }
+                _ = prompt.exists(within: 1)
+            }
+            guard prompt.exists(within: 3) else {
+                fail("no prompt button in the credits \(when): \(enginePosition() ?? -1) s, \(stateReading)")
+                return false
+            }
+            // The button's focus move comes with the next update.
+            Thread.sleep(forTimeInterval: 1)
+            shot("prompt button \(when)")
+            if focusedId != "player.scrub" {
+                fail("the prompt button coming up \(when) took focus from the timeline: on \(focusedId)")
+                return false
+            }
+            return true
+        }
+        guard seekIntoTheCredits("mid-seek") else { return }
+        guard let inCredits = enginePosition() else { return fail("no engine position: \(stateReading)") }
+        XCUIRemote.shared.press(.left)
+        if !waitUntil(4, { (self.enginePosition() ?? 100) < inCredits - 5 }) {
+            fail("Left on the timeline after the skip button came up seeks nothing: \(enginePosition() ?? -1) s")
+        }
+        if focusedId != "player.scrub" { fail("Left moved focus off the timeline to \(focusedId)") }
+        guard seekIntoTheCredits("seeking back in") else { return }
+        let id = prompt.identifier
+        if !waitUntil(8, { self.state("controls") == "false" && self.focusedId == id }) {
+            fail("the prompt button doesn't take focus once the controls go down: on \(focusedId), \(stateReading)")
+        }
+    }
+
+    /// The audio card open as Maestro Episode 2 plays on into Episode 3 (from 60 s, the card opened before the credits
+    /// count down, so nothing stops it): the card stays, and focus stays on the selected track, as the new episode's
+    /// tracks come.
+    func testAudioCardKeepsFocusOnTheTrackAsTheNextEpisodeStarts() throws {
+        executionTimeAllowance = 300
+        let account = try newAccount()
+        try openPlaying("jellyfin:b18dffe6dedf0bd83157a3f2fa0da3fe", on: account.spec, from: 60)
+        let before = state("item")
+        raiseControls()
+        activate("player.audio")
+        require("player.menu", timeout: 5, "the audio button opens its card")
+        guard waitUntil(3, { self.focusedId.hasPrefix("player.menu.item.") }) else {
+            return fail("the audio card opens with focus on \(focusedId), not a track")
+        }
+        let track = focusedId
+        shot("audio card before the next episode")
+        // Focus and the card's tracks through the change, for the failure message.
+        var trace: [String] = []
+        func look() {
+            let now = "\(focusedId) \(element(track).exists ? "with" : "without") \(track)"
+            if trace.last != now { trace.append(now) }
+        }
+        if !waitUntil(60, { look(); let now = self.state("item"); return !now.isEmpty && now != before }) {
+            return fail("Episode 3 never started: \(stateReading)")
+        }
+        guard waitUntil(20, { look(); return self.element(track).exists }) else {
+            return fail("the audio card lists no \(track) for Episode 3: \(stateReading)")
+        }
+        // Whatever tvOS moves focus to as the tracks go and come, it has moved by now.
+        _ = waitUntil(2) { look(); return false }
+        shot("audio card after the next episode")
+        if !element("player.menu").exists { return fail("the audio card closed as the next episode started") }
+        if focusedId != track { fail("focus moved from \(track) to \(focusedId) as the next episode started: \(trace)") }
+    }
+
+    /// Opens the player on `item` of the server `spec` from `seconds` in, and waits for its first frame, playing.
+    private func openPlaying(_ item: String, on spec: String, from seconds: Int) throws {
+        launchDev(arguments: ["--dev-server", spec, "--dev-play", item], playFrom: seconds)
+        require("player.video", timeout: 90, "the player opening on \(item)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        _ = waitUntil(10) { (self.enginePosition() ?? 0) >= Double(seconds) + 1 }
+    }
+
     /// Opens the player on `PLEZY_PLAY` and waits for its first frame, playing.
     private func openPlaying() throws {
         let env = ProcessInfo.processInfo.environment

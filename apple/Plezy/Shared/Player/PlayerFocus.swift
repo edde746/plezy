@@ -45,7 +45,8 @@ enum PlayerFocus: Hashable {
     /// Back leaves it; nothing as another tab of the panel takes its place while focus is on the tabs (moving along
     /// them switches it); a watch-together room's Play as it comes up; still watching's Continue and the prompt button
     /// when they come up (the prompt button by itself, not as it comes back with the controls past its own seconds, and
-    /// not in the middle of a scrub, whose left and right the timeline takes); the timeline when a scrub starts; when
+    /// not while the viewer seeks: in the middle of a scrub, or over the controls with the timeline focused, whose left
+    /// and right the timeline takes); the timeline when a scrub starts; when
     /// the panel closes (Menu, a pick, its own close) the card that waits for an answer, as it may have come up under
     /// the panel, else what opened the panel (`opener`, from `panelOpener`; a menu button only while it is among
     /// `menuButtons`), as AVKit's menus give focus back to their button; and the timeline (live:
@@ -80,10 +81,11 @@ enum PlayerFocus: Hashable {
         }
         // A watch-together room's Play, as it comes up.
         if new.watchPrompt, !old.watchPrompt { return .watchPrompt }
-        // Still watching's Continue and the prompt button, as they come up, over the controls too.
+        // Still watching's Continue and the prompt button, as they come up, over the controls too; the prompt button
+        // leaves focus on the timeline, where the viewer seeks (taps, a held key), and takes it once the controls hide.
         if new.choice, !old.choice { return .choice(0) }
         if new.stillWatching, !old.stillWatching { return .stillWatching }
-        if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing { return .prompt }
+        if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing, !(new.controls && focused == .scrub) { return .prompt }
         if new.scrubbing, !old.scrubbing { return .scrub }
         if new.controls {
             let home: PlayerFocus = new.live ? .playPause : .scrub
