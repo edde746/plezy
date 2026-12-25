@@ -104,11 +104,12 @@ class MetadataDialogsTest {
     }
 
     @Test
-    fun theDatePickerNamesItsMonthsInTheAppsLanguage() = runComposeUiTest {
+    fun theDatePickerSpeaksTheAppsLanguage() = runComposeUiTest {
         InterfaceLocale.show("de")
         try {
             phone(411.dp, 800.dp) { DateDialog(EditorDialog.Date("releaseDate", "Release Date", 2026, 3, 14), onSave = { _, _, _ -> }, onCancel = {}) }
             onNode(hasText("März 2026")).assertExists()
+            onNode(hasText("14.03.2026")).assertExists()
         } finally {
             InterfaceLocale.show("en")
         }

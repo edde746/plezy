@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -88,8 +89,10 @@ internal fun DateDialog(dialog: EditorDialog.Date, onSave: (Int, Int, Int) -> Un
     } else {
         null
     }
-    // In the app's language, not the device's.
-    val picker = remember { DatePickerState(Locale.forLanguageTag(InterfaceLocale.tag.value), initial, yearRange = 1800..2200) }
+    // In the app's language, not the device's: the picker's headline takes the device's from the picker.
+    val locale = remember { Locale.forLanguageTag(InterfaceLocale.tag.value) }
+    val picker = remember { DatePickerState(locale, initial, yearRange = 1800..2200) }
+    val formatter = remember { FormatterIn(locale, DatePickerDefaults.dateFormatter()) }
     val saveFocus = remember { FocusRequester() }
     // TV's panel keeps its own margin. The remote can't leave the picker's month for the buttons under it (Down pages
     // to the next month): there the dialog opens on Save, the panel scrolled to it, and Up goes into the month.
@@ -101,6 +104,7 @@ internal fun DateDialog(dialog: EditorDialog.Date, onSave: (Int, Int, Int) -> Un
             DatePicker(
                 picker,
                 Modifier.layoutProbe("metadata.date.picker"),
+                dateFormatter = formatter,
                 title = { Text(dialog.title, Modifier.padding(start = 24.dp, top = 16.dp)) },
                 colors = DatePickerDefaults.colors(containerColor = Color.Transparent),
             )
@@ -121,6 +125,15 @@ internal fun DateDialog(dialog: EditorDialog.Date, onSave: (Int, Int, Int) -> Un
             )
         }
     }
+}
+
+/** [formatter] in [locale], whichever one it is asked for. */
+@OptIn(ExperimentalMaterial3Api::class)
+private class FormatterIn(private val locale: Locale, private val formatter: DatePickerFormatter) : DatePickerFormatter {
+    override fun formatMonthYear(monthMillis: Long?, locale: Locale): String? = formatter.formatMonthYear(monthMillis, this.locale)
+
+    override fun formatDate(dateMillis: Long?, locale: Locale, forContentDescription: Boolean): String? =
+        formatter.formatDate(dateMillis, this.locale, forContentDescription)
 }
 
 /**
