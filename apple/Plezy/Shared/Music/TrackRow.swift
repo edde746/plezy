@@ -230,6 +230,8 @@ struct MoveModeHandle: View {
     let id: String
     let moving: Bool
     let moveMode: Bool
+    /// The last change still saves and no move starts: the handle dims, enabled, so it keeps the focus it has.
+    var waiting = false
     let onSelect: () -> Void
     let onStep: (Int32) -> Void
 
@@ -244,6 +246,7 @@ struct MoveModeHandle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: Radius.medium))
+        .opacity(waiting ? 0.5 : 1)
         .disabled(moveMode && !moving)
         .onMoveCommand { direction in
             guard moving else { return }

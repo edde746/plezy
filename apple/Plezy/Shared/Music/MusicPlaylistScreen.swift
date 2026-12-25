@@ -63,6 +63,9 @@ struct MusicPlaylistScreen: View {
                         if state.load == .content {
                             ForEach(state.rows, id: \.key) { row in
                                 trackRow(row, state, store, editing: editMode.isEditing)
+                                    // One change at a time. Without `onMove` and `onDelete` the rows' handles and
+                                    // minuses would go and come back with every change.
+                                    .opacity(editMode.isEditing && !state.editable ? 0.5 : 1)
                                     .listRowInsets(EdgeInsets(top: 1, leading: sides, bottom: 1, trailing: sides))
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
@@ -85,9 +88,6 @@ struct MusicPlaylistScreen: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    // One change at a time. Without `onMove` and `onDelete` the rows' handles and minuses would go and
-                    // come back with every change.
-                    .allowsHitTesting(!editMode.isEditing || state.editable)
                 }
             }
         }
@@ -181,7 +181,7 @@ struct MusicPlaylistScreen: View {
                 #else
                 let isMoving = moving == index
                 MoveModeHandle(
-                    title: row.title, id: "music.track.\(index).handle", moving: isMoving, moveMode: moving != nil,
+                    title: row.title, id: "music.track.\(index).handle", moving: isMoving, moveMode: moving != nil, waiting: !state.editable,
                     onSelect: { if isMoving { store.confirmMove() } else { store.startMove(index: Int32(index)) } },
                     onStep: { _ = store.step(delta: $0) }
                 )
