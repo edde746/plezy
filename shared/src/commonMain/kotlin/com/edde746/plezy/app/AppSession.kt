@@ -573,8 +573,8 @@ class AppSession(
                 // stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
                 libraryRow.awaitKnown()
-                val gated = navigator.gated
-                navigator.restart { gated || it is Route.ProfilePicker || fromNone && it == Route.Player }
+                val gate = if (navigator.gated) navigator.backStack.value else emptyList()
+                navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
                 screensProfile.value = id
             }
