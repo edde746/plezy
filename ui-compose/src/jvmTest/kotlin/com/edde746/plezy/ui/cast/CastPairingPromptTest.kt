@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 
 /**
  * The receiver's pairing question: the sender's name, the code and what to check; on TV Allow has focus first, so
- * Select allows; Don't Allow and Back refuse.
+ * Select allows, once a moment has passed; Don't Allow and Back refuse.
  */
 @OptIn(ExperimentalTestApi::class)
 class CastPairingPromptTest {
@@ -37,7 +37,23 @@ class CastPairingPromptTest {
         onNodeWithText("4821").assertExists()
         onNodeWithText(T.cast.pairing.receiverMessage(name = "Pixel 8")).assertExists()
         onNodeWithText(T.cast.pairing.allow).assertIsFocused()
+        mainClock.advanceTimeBy(ALLOW_AFTER.inWholeMilliseconds)
         onRoot().performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertEquals(listOf("allow"), answers) }
+    }
+
+    @Test
+    fun `Select pressed as the prompt appears does not allow until a moment has passed`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { CastFrame(FormFactor.TV) { CastPairingPromptDialog(prompt, onAllow = { answer("allow") }, onDeny = { answer("deny") }) } }
+        mainClock.advanceTimeBy(100)
+        onNodeWithText(T.cast.pairing.allow).assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        mainClock.advanceTimeBy(100)
+        runOnIdle { assertEquals(emptyList<String>(), answers) }
+        mainClock.advanceTimeBy(ALLOW_AFTER.inWholeMilliseconds)
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        mainClock.advanceTimeBy(100)
         runOnIdle { assertEquals(listOf("allow"), answers) }
     }
 
