@@ -201,7 +201,8 @@ class LibrariesStore(
     }
 
     private suspend fun loadDelta(serverIds: Set<ServerId>) {
-        if (disposed) return
+        // While a bind runs the servers may still be the last profile's: whoever settles it loads the list.
+        if (disposed || isProfileBinding()) return
         val ids = serverIds - loadedServerIds
         if (ids.isEmpty()) return
         val fetch = fetcher ?: return
@@ -235,7 +236,7 @@ class LibrariesStore(
     }
 
     private suspend fun loadFull() {
-        if (disposed) return
+        if (disposed || isProfileBinding()) return
         val fetch = fetcher
         if (fetch == null) {
             Log.w(TAG) { "Cannot load libraries before initialize" }

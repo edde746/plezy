@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.drawBehind
+import com.edde746.plezy.ui.components.sliderFocusHalo
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToLong
 import androidx.compose.foundation.background
@@ -1154,8 +1155,7 @@ private fun StepSlider(
 private fun StepKnob(focused: Boolean) {
     val color = PlezyColors.Text
     Spacer(
-        Modifier.size(StepKnobSize).drawBehind {
-            if (focused) drawCircle(color.copy(alpha = 0.24f), radius = (StepKnobFocused + 12.dp).toPx() / 2)
+        Modifier.size(StepKnobSize).sliderFocusHalo(focused, color, StepKnobFocused + 12.dp).drawBehind {
             drawCircle(color, radius = (if (focused) StepKnobFocused else StepKnobSize).toPx() / 2)
         },
     )

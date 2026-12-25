@@ -26,6 +26,21 @@ import dev.edde746.focus.LocalFocusVisibility
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import com.edde746.plezy.presentation.theme.Hsv
+import com.edde746.plezy.ui.theme.PlezyColors
 import kotlin.test.assertTrue
 
 /** The settings overlays' own behaviour: an input the store refuses keeps its overlay open with the store's error. */
@@ -150,6 +165,54 @@ class SettingsOverlaysTest {
         onNodeWithText(T.common.save).performClick()
         waitForIdle()
         assertEquals(listOf("#1A2B3C"), saved)
+    }
+
+    /**
+     * Brightness down to 0 and up again keeps the hue and saturation typed: the colour comes back, not grey. Saturation
+     * moved keeps the hue.
+     */
+    @Test
+    fun hueAndSaturationOutlastABrightnessOfZero() = runComposeUiTest {
+        val saved = mutableListOf<String>()
+        overlay { ColorSheet(SettingColorRow("text", "Text Color", "#FFFFFF"), onSave = { saved += it }, onDismiss = { open = false }) }
+        onNode(hasSetTextAction()).performTextReplacement("00C040")
+        waitForIdle()
+        fun slide(label: String, to: Float) {
+            onNodeWithContentDescription(label).performSemanticsAction(SemanticsActions.SetProgress) { it(to) }
+            waitForIdle()
+        }
+        slide(T.accessibility.brightness, 0f)
+        slide(T.accessibility.brightness, 0.5f)
+        slide(T.accessibility.saturation, 0.5f)
+        onNodeWithText(T.common.save).performClick()
+        waitForIdle()
+        assertEquals(listOf(Hsv.ofHex("#00C040").copy(saturation = 0.5f, value = 0.5f).toHex(alpha = false)), saved)
+    }
+
+    /** A slider with focus shown has it round its thumb, where an unfocused one shows the row's own colour. */
+    @Test
+    fun aFocusedSliderShowsItsFocus() = runComposeUiTest {
+        setContent {
+            PlezyTheme {
+                CompositionLocalProvider(LocalFocusVisibility provides remember { FocusVisibility(initial = true) }) {
+                    Box(Modifier.width(300.dp).background(PlezyColors.SurfaceHigh)) {
+                        PlezySlider(0f, {}, 0f..1f, steps = 0, label = "Hue")
+                    }
+                }
+            }
+        }
+        val slider = onNodeWithContentDescription("Hue")
+        // Beside the thumb at the start, above the track.
+        fun besideThumb(): Color {
+            val pixels = slider.captureToImage().toPixelMap()
+            val x = with(density) { 12.dp.roundToPx() }
+            val y = pixels.height / 2 - with(density) { 16.dp.roundToPx() }
+            return pixels[x, y]
+        }
+        val unfocused = besideThumb()
+        slider.requestFocus()
+        waitForIdle()
+        assertNotEquals(unfocused, besideThumb())
     }
 
     /** Full-width hex digits are refused, not a black colour; Save then writes nothing. */

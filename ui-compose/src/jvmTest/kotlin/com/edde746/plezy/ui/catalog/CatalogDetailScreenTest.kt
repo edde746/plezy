@@ -74,6 +74,8 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import androidx.compose.ui.test.assertIsNotDisplayed
 import kotlin.test.assertTrue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.requestFocus
@@ -162,6 +164,40 @@ class CatalogDetailScreenTest {
         onNodeWithText("Denis Villeneuve").assertIsDisplayed()
         press(Key.DirectionUp)
         assertEquals("catalogDetail.cast.0", probe.focused)
+    }
+
+    /** On TV, Up from below back onto the actions brings the page back to its top: the tagline and the title show again. */
+    @Test
+    fun upOntoTheActionsScrollsThePageBackToItsTop() = runComposeUiTest {
+        detail(
+            FormFactor.TV,
+            state().copy(
+                tagline = "Why are they here?",
+                stats = (1..40).map { "Stat $it" },
+                overview = LONG_OVERVIEW,
+                cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
+            ),
+        )
+        val top = onNodeWithText("Why are they here?").getBoundsInRoot()
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        assertEquals("catalogDetail.cast.0", probe.focused)
+        assertNotEquals(top, onNodeWithText("Why are they here?").getBoundsInRoot(), "the page scrolled down")
+
+        repeat(MAX_STEPS) { if (probe.focused !in ACTIONS) press(Key.DirectionUp) }
+        assertTrue(probe.focused in ACTIONS, "${probe.focused}")
+        assertEquals(top, onNodeWithText("Why are they here?").getBoundsInRoot())
+    }
+
+    /** Focus put on the actions by anything but Up (a sheet closing, the page coming back) leaves the page where it is. */
+    @Test
+    fun focusOnTheActionsWithoutUpKeepsThePlace() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(tagline = "Why are they here?", stats = (1..40).map { "Stat $it" }, overview = LONG_OVERVIEW, cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks"))))
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        // An Up that stays below the actions counts for no later focus on them.
+        press(Key.DirectionUp)
+        onNodeWithText(T.explore.addToWatchlist).requestFocus()
+        waitForIdle()
+        onNodeWithText("Why are they here?").assertIsNotDisplayed()
     }
 
     /** Two characters of one name and role (an anime's supporting cast) each have their card. */
@@ -502,5 +538,6 @@ class CatalogDetailScreenTest {
 
         /** More presses than any walk here takes. */
         const val MAX_STEPS = 10
+        val ACTIONS = setOf("catalogDetail.watchlist", "catalogDetail.request")
     }
 }

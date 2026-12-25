@@ -77,6 +77,11 @@ class Onboarding(
         navigator.back()
     }
 
+    override fun replace(from: Route, route: Route) {
+        navigator.navigateOverPicker(route)
+        navigator.remove(from)
+    }
+
     override fun leave(from: Route) {
         navigator.pop(from)
     }
@@ -193,6 +198,9 @@ interface AccountsHost {
     fun open(route: Route)
 
     fun back()
+
+    /** Opens [route] in [from]'s place: Back from it goes where Back from [from] went. */
+    fun replace(from: Route, route: Route)
 
     /** Closes the screen at [from], with what lies over it, if it still shows: its subject is gone. */
     fun leave(from: Route)

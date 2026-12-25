@@ -806,6 +806,14 @@ fun dropdownChipWidths(labels: List<String>, icon: Boolean): List<Int> {
 }
 
 private val CHIP_ICON_START = 10.dp
+
+/**
+ * A slider thumb's focus while [shown]: a faint circle [diameter] wide in the thumb's [color] behind it, as the player's
+ * timeline shows it. It draws past the thumb's bounds and takes no room, so nothing moves or resizes.
+ */
+internal fun Modifier.sliderFocusHalo(shown: Boolean, color: Color, diameter: Dp): Modifier =
+    drawBehind { if (shown) drawCircle(color.copy(alpha = 0.24f), radius = diameter.toPx() / 2) }
+
 /** A chip's leading icon, and the icon of a round button in a row of chips ([HeaderAction]), so the row draws one size. */
 internal val CHIP_ICON = 18.dp
 private val CHIP_ARROW_END = 8.dp

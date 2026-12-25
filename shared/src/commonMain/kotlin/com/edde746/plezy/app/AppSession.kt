@@ -469,7 +469,7 @@ class AppSession(
     )
 
     /** Home's chip row of the active profile's libraries, kept per profile across launches for Home's first frame. */
-    private val libraryRow = KnownLibraryRow(
+    internal val libraryRow = KnownLibraryRow(
         profiles.activeId.stateIn(scope, SharingStarted.Eagerly, profiles.active.value?.id),
         combine(servers.libraries.state, servers.hiddenLibraries.state, servers.store.state, profiles.bindState, ::librariesAnswer)
             .stateIn(

@@ -183,13 +183,13 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
                     secure = true,
                     onSubmit = store::signIn,
                 )
+                // As Find server: enabled while busy, so focus stays on it through a refused sign-in.
                 PlezyButton(
                     T.addServer.signIn,
                     store::signIn,
                     Modifier.layoutProbe("addserver.signin"),
                     style = ButtonStyle.PRIMARY,
                     icon = PlezyIcons.Login,
-                    enabled = enabled,
                     fill = true,
                 )
                 if (state.quickConnectAvailable) {

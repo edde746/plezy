@@ -45,6 +45,7 @@ import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesFetcher
+import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryEventService
@@ -350,6 +351,23 @@ class AppServers internal constructor(
             profiles.activeId.drop(1).collect {
                 libraries.clear()
                 hiddenLibraries.refresh()
+            }
+        }
+        scope.launch {
+            // A settled bind leaves the profile's servers final: after a switch the list loads anew from them (loads during
+            // the bind may have asked the last profile's servers or users), and a list no online server loads settles. A
+            // bind that waits for the picker connected nothing yet.
+            var settledFor: String? = null
+            var first = true
+            profiles.bindState.collect { bind ->
+                if (bind.unsettled || bind.awaitsPick) return@collect
+                val switched = !first && bind.profileId != settledFor
+                first = false
+                settledFor = bind.profileId
+                if (switched) libraries.clear()
+                val state = libraries.loadState
+                val waiting = state == LibrariesLoadState.INITIAL || state == LibrariesLoadState.LOADING && !store.snapshot().hasConnectedServers
+                if (switched || waiting) launch { libraries.loadLibraries() }
             }
         }
         if (!graph.foreground.value) libraryEvents.suspend()
