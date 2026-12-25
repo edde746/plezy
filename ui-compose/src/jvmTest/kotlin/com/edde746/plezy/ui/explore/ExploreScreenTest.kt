@@ -174,6 +174,14 @@ class ExploreScreenTest {
         onNodeWithText("Trending Movies").assertExists()
     }
 
+    @Test
+    fun aFailedSearchOffersToRunAgain() = runComposeUiTest {
+        explore(FormFactor.HANDHELD) { uiState(body = ExploreBody.Loading).copy(searchText = "found", search = CatalogSearchBody.Failed("No answer")) }
+        onNodeWithText("No answer").assertExists()
+        onNodeWithText(T.common.retry).performClick()
+        assertEquals("refresh", calls.last())
+    }
+
     /** The shelves are where they were once a search is cleared, and another source's start at the top. */
     @Test
     fun aClearedSearchBringsTheShelvesBackWhereTheyWereAndAnotherSourceStartsAtTheTop() = runComposeUiTest {

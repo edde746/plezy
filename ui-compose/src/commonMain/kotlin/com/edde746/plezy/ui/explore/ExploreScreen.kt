@@ -201,7 +201,7 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
                 val body = state.body
                 when {
                     search != null -> LazyColumn(Modifier.fillMaxSize().layoutProbe("explore.list", reportsFocus = false), state = list) {
-                        searchResults(search, { items, id -> open(items, id) }, { items, id -> openMenu(items, id) }) { Modifier.rememberFocus(memory, resultKey(it)) }
+                        searchResults(search, intents.refresh, { items, id -> open(items, id) }, { items, id -> openMenu(items, id) }) { Modifier.rememberFocus(memory, resultKey(it)) }
                     }
                     body !is ExploreBody.Rows -> BodyState(body, intents.retry)
                     else -> LazyColumn(
@@ -303,6 +303,7 @@ private fun FilterRow(state: ExploreUiState, intents: ExploreIntents, memory: Fo
 /** The inline search's state in place of the shelves: nothing before the first search, then its results as a list. */
 private fun LazyListScope.searchResults(
     search: CatalogSearchBody,
+    retry: () -> Unit,
     open: (List<MediaItem>, String) -> Unit,
     openMenu: (List<MediaItem>, String) -> Unit,
     result: (MediaItem) -> Modifier,
@@ -310,7 +311,7 @@ private fun LazyListScope.searchResults(
     when (search) {
         is CatalogSearchBody.Idle -> Unit
         CatalogSearchBody.Loading -> item(key = "searching") { LoadingState(Modifier.fillParentMaxHeight(0.6f)) }
-        is CatalogSearchBody.Failed -> item(key = "searchFailed") { EmptyState(search.text, Modifier.fillParentMaxHeight(0.6f), icon = PlezyIcons.ErrorOutline) }
+        is CatalogSearchBody.Failed -> item(key = "searchFailed") { ErrorState(search.text, Modifier.fillParentMaxHeight(0.6f), onRetry = retry) }
         is CatalogSearchBody.Empty -> item(key = "searchEmpty") { EmptyState(search.text, Modifier.fillParentMaxHeight(0.6f), icon = PlezyIcons.Search) }
         is CatalogSearchBody.Results -> catalogResults(search.items, open, openMenu, result)
     }
