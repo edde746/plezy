@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What the end of a video leads to, and what a play of the video playing now asks for. */
 class PlaybackSessionEndTest {
-    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, SessionBackend(backend = backend))
+    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, sessionBackend(backend))
 
     private fun SessionRig.end(at: Double) = engine.report { it.copy(positionSeconds = at, eof = true, paused = true) }
 

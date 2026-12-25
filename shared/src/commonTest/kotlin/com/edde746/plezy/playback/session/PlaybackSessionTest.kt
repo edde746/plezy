@@ -79,7 +79,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The playback session end to end over a fake server and a scripted engine. */
 class PlaybackSessionTest {
-    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, SessionBackend(backend = backend))
+    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, sessionBackend(backend))
 
     @Test
     fun aLaunchedPlayResolvesBeforeItsEngineIsUsedAndOpensWhatItResolved() = runTest {
@@ -148,9 +148,20 @@ class PlaybackSessionTest {
             assertEquals(emptyList(), backend.states)
             session.close()
             idle()
-            // Jellyfin takes a stop of an item without a length for one played to its end.
             assertEquals(if (durationMs == null) emptyList() else listOf("stopped"), backend.states)
             assertEquals(emptyList(), trackers.events)
+        }
+    }
+
+    @Test
+    fun `a Jellyfin video closed before its first frame ends its transcode alone`() = runTest {
+        for (transcoding in listOf(false, true)) with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(isTranscoding = transcoding, playSessionId = "ps-1") }
+            play(movie(backend = BackendKind.JELLYFIN, viewOffsetMs = 60_000))
+            session.close()
+            idle()
+            assertEquals(emptyList(), backend.states, "a stop would write its resume point and end what plays next")
+            assertEquals(if (transcoding) listOf("ps-1") else emptyList(), (backend as JellyfinSessionBackend).stoppedTranscodes)
         }
     }
 
@@ -2143,8 +2154,8 @@ class PlaybackSessionTest {
 
     @Test
     fun `closing a switch that showed no frame keeps the place it was made at`() = runTest {
-        with(rig(BackendKind.JELLYFIN)) {
-            play(movie(backend = BackendKind.JELLYFIN, viewOffsetMs = 60_000))
+        with(rig()) {
+            play(movie(viewOffsetMs = 60_000))
             open(600.0)
             at(300.0)
             session.selectQuality(TranscodeQualityPreset.P720_2MBPS)

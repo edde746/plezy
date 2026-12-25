@@ -11,6 +11,7 @@ import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.backend.TranscodeStopping
 import com.edde746.plezy.backend.classifyPlaybackFailure
 import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
@@ -611,6 +612,7 @@ class PlaybackSession(
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },
             canReportPlayback = { this.file === file && file.rendered && !fatal },
             hasRenderedPlayback = { file.rendered },
+            endUnseen = (backend as? TranscodeStopping)?.let { b -> suspend { context.result.playSessionId?.takeIf { context.result.isTranscoding }?.let { b.stopTranscode(it) } } },
             resumeAt = file.resumeAt,
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
