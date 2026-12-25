@@ -136,6 +136,8 @@ class LiveTvStore(
             focus = LiveTvFocusTarget.CONTENT
         } else {
             selectedTab = tab
+            // Focus still waiting for the content of the tab left goes with it.
+            focus = null
             gateTabs()
         }
         publish()
