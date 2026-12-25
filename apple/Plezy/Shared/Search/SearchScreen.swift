@@ -1,5 +1,8 @@
 import SwiftUI
 import PlezyKit
+#if os(tvOS)
+import UIKit
+#endif
 
 /// Search across the servers (`SearchStore`): on iPad and the Mac the header row's field (a glass capsule with
 /// the search symbol, a spinner while a search runs and, holding text, Clear; focused as the screen opens and on ⌘F,
@@ -14,8 +17,9 @@ import PlezyKit
 /// prompt; while the first answer comes, a spinner; then no results, or the failure with Retry. Partial and failed
 /// searches show as toasts. VoiceOver says what each search found as it lands (`landed`), its focus left in the field.
 /// On Apple TV the system's keyboard's Search scrolls the first result to the middle and
-/// focuses it once it shows (`focusFirstResult`). On iPad and the Mac the field is `SearchField`: a keyboard's Escape in it
-/// empties it, empty it goes on to the shell; a keyboard's Down goes to the kind filter or the first result (`fieldDown`).
+/// focuses it once it shows (`focusFirstResult`), and Menu on a result or the filter goes back to the field. On iPad and
+/// the Mac the field is `SearchField`: a keyboard's Escape in it empties it, empty it goes on to the shell; a keyboard's
+/// Down goes to the kind filter or the first result (`fieldDown`).
 struct SearchScreen: View {
     let app: AppModel
 
@@ -23,6 +27,8 @@ struct SearchScreen: View {
     #if os(tvOS)
     /// The system search field's text.
     @State private var query: String
+    /// Menu on a result or the filter: they let go of focus for the field to take it (`focusField`).
+    @State private var toField = false
     #endif
     @State private var message: String?
     @FocusState private var focus: String?
@@ -80,7 +86,17 @@ struct SearchScreen: View {
             results(model, state)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .disabled(toField)
         .searchable(text: $query, prompt: Text(T.shared.search.hint))
+        // Menu on a result or the filter: back to the field. Around the search's container, which hands Menu on.
+        .onExitCommand(perform: focus == nil ? nil : { toField = true })
+        .task(id: toField) {
+            guard toField else { return }
+            // Once the results and the filter are drawn disabled: else the search's focus lands back on the filter.
+            try? await Task.sleep(for: .milliseconds(100))
+            Self.focusField()
+            toField = false
+        }
         .onChange(of: query) { _, text in model.store.setQuery(value: text) }
         // The query first: the `onChange` of the last key typed can run after the submit.
         .onSubmit(of: .search) {
@@ -107,6 +123,28 @@ struct SearchScreen: View {
         #endif
         #endif
     }
+
+    #if os(tvOS)
+    /// Moves focus to the system search field: SwiftUI has no focus binding for it on tvOS, so its search controller (the
+    /// search bar's) updates its focus, which lands on the field's keyboard.
+    private static func focusField() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) else { return }
+        var responder: UIResponder? = searchBar(in: window)
+        while let current = responder, !(current is UISearchController) { responder = current.next }
+        guard let controller = responder as? UISearchController else { return }
+        controller.setNeedsFocusUpdate()
+        controller.updateFocusIfNeeded()
+    }
+
+    private static func searchBar(in view: UIView) -> UISearchBar? {
+        if let bar = view as? UISearchBar { return bar }
+        for sub in view.subviews {
+            if let bar = searchBar(in: sub) { return bar }
+        }
+        return nil
+    }
+    #endif
 
     #if !os(tvOS)
     /// iPad and the Mac: the header row's field (`SearchField`) and the kind filter beside it.
