@@ -107,8 +107,6 @@ class ActivePlayback internal constructor(
     internal val output: PlaybackOutput?,
     internal val lifecycle: PlayerLifecycle,
     internal val scope: CoroutineScope,
-    /** A cast sender's video: no profile here plays it, so the profile picker doesn't hold it. */
-    internal val cast: Boolean,
 ) {
     val engine: PlayerEngine get() = platform.engine
 
@@ -254,6 +252,9 @@ internal class PlaybackController(
     val heldForProfile: StateFlow<Boolean> = mutableHeldForProfile.asStateFlow()
     private var profileHolds = 0
 
+    /** The playback, from its opening on, is a cast sender's: no profile here plays it, so the picker doesn't hold it. */
+    private var casting = false
+
     /**
      * Runs [pick] (the required profile picker, shown over the player) with the video held: a video that plays pauses,
      * and nothing starts one until [pick] returns ([playbackAllowed]): the player's commands do nothing, and a play waits
@@ -288,7 +289,7 @@ internal class PlaybackController(
         return vehicleAllows() && !profileHeld() && active?.lifecycle?.holdsPlayback != true && active?.exiting?.value != true
     }
 
-    private fun profileHeld(): Boolean = mutableHeldForProfile.value && mutableActive.value?.cast != true
+    private fun profileHeld(): Boolean = mutableHeldForProfile.value && !casting
 
     /** The active playback's video stays in sight as the app leaves now ([ActivePlayback.videoStaysInSight]). */
     val videoStaysInSight: Boolean get() = mutableActive.value?.videoStaysInSight == true
@@ -333,7 +334,7 @@ internal class PlaybackController(
         if (closed) return
         val cast = bySender || access != null
         val playsAway = bySender && !graph.foreground.value
-        val identity = playIdentity(request, access)
+        val identity = playIdentity(request, access, cast)
         if (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity)) {
             Log.i(TAG) { "Already playing ${request.globalKey ?: "this URL"}: showing the player" }
             if (mutableActive.value != null) showPlayer(cast)
@@ -455,6 +456,7 @@ internal class PlaybackController(
         playsAway: Boolean,
         cast: Boolean,
     ) {
+        casting = cast
         val playback = platform.createPlayback(settings)
         val session = session(request, environment, playback, playbackScope, ::closePlayer)
         val features = platform.deviceFeatures()
@@ -509,7 +511,7 @@ internal class PlaybackController(
             clock = graph.clock,
             startedBySender = playsAway,
         )
-        val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope, cast)
+        val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope)
         mutableActive.value = active
         car()?.takeIf { automotive }?.let { vehicle ->
             playbackScope.launch {
@@ -760,8 +762,8 @@ internal class PlaybackController(
         stop()
     }
 
-    /** What makes two [play]s the same: a handed-over server's [access] opens anew each time. */
-    private fun playIdentity(request: PlayRequest, access: MediaBackend?): Any = if (access != null) identity(request) to access else identity(request)
+    /** What makes two [play]s the same: a handed-over server's [access] opens anew each time, and a [cast] never shows the profile's own player. */
+    private fun playIdentity(request: PlayRequest, access: MediaBackend?, cast: Boolean): Any = Triple(identity(request), access, cast)
 
     /** What makes two plays the same launch (the item, version, source, quality and offline choice; a URL). */
     private fun identity(request: PlayRequest): Any = when (request) {
@@ -771,7 +773,8 @@ internal class PlaybackController(
     }
 
     /** The launch [active] plays now: its request, moved on by the in-place reloads that opened ([PlaybackSession.launched]). */
-    private fun activeIdentity(active: ActivePlayback): Any = identity((active.session as? PlaybackSession)?.launched ?: active.request)
+    private fun activeIdentity(active: ActivePlayback): Any =
+        Triple(identity((active.session as? PlaybackSession)?.launched ?: active.request), null, casting)
 
     /** A `player.lifecycle` breadcrumb: what the crash report's trail says the player did. */
     private fun lifecycle(message: String, vararg data: Pair<String, Any>) {

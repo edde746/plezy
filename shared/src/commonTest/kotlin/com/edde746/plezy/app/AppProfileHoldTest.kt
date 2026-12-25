@@ -83,7 +83,7 @@ class AppProfileHoldTest {
     }
 
     @Test
-    fun `under the profile picker the player takes only a pause and a play waits for the pick`() = runTest {
+    fun `under the profile picker the player takes only a pause and nothing else plays`() = runTest {
         val app = app()
         away(app)
         val restarts = app.engine.state.playbackRestarts
@@ -94,12 +94,22 @@ class AppProfileHoldTest {
         runCurrent()
         assertEquals(restarts, app.engine.state.playbackRestarts, "no seek")
         assertEquals(speed, app.engine.state.speed)
-        assertEquals(1, app.platform.playbacks.size, "the other video waits")
+        assertEquals(1, app.platform.playbacks.size)
         assertTrue(app.pickerShown)
+        app.session.close()
+    }
 
-        app.session.onboarding.profileChosen(PICKER)
+    @Test
+    fun `a cast of what the held player has opens a player of its own over the picker`() = runTest {
+        val app = app()
+        away(app)
+        app.session.playbacks.play(VIDEO, bySender = true)
         runCurrent()
-        assertEquals(2, app.platform.playbacks.size)
+        assertEquals(2, app.platform.playbacks.size, "a player of its own")
+        assertEquals(listOf(PICKER, Route.Player), app.session.navigator.backStack.value.takeLast(2))
+        app.engine.open(600.0)
+        runCurrent()
+        assertEquals(listOf(false), app.engine.pauses, "the cast plays")
         app.session.close()
     }
 
