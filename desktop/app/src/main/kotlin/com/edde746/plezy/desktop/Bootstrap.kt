@@ -140,6 +140,8 @@ internal object Bootstrap {
 private class PrefixedSecretStore(private val inner: SecretStore, private val prefix: String) : SecretStore {
     override suspend fun get(key: String): ByteArray? = inner.get(prefix + key)
 
+    override suspend fun getCertain(key: String): ByteArray? = inner.getCertain(prefix + key)
+
     override suspend fun put(key: String, value: ByteArray) = inner.put(prefix + key, value)
 
     override suspend fun delete(key: String) = inner.delete(prefix + key)

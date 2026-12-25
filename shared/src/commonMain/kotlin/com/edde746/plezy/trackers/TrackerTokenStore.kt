@@ -85,11 +85,12 @@ internal fun TrackerSession.isValidFor(service: TrackerService): Boolean {
  */
 internal class TrackerTokenStore(private val secrets: SecretStore) {
     /**
-     * The stored session, or `null` when there is none, it no longer decodes, or it lacks what [service]'s sessions
-     * always have ([isValidFor]): a broken session is a clean sign-in again, never one that can't renew.
+     * The stored session, or `null` when there is none for certain, it no longer decodes, or it lacks what [service]'s
+     * sessions always have ([isValidFor]): a broken session is a clean sign-in again, never one that can't renew. A store
+     * that can't tell for now ([SecretStore.getCertain]) throws, so the connection stays for a later look.
      */
     suspend fun load(scope: String, service: TrackerService): StoredSession? {
-        val bytes = guarded(service, "read") { secrets.get(key(scope, service)) } ?: return null
+        val bytes = guarded(service, "read") { secrets.getCertain(key(scope, service)) } ?: return null
         val stored = try {
             json.decodeFromString(StoredSession.serializer(), bytes.decodeToString())
         } catch (e: IllegalArgumentException) {

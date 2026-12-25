@@ -308,6 +308,23 @@ class TrackerAccountsTest {
     }
 
     @Test
+    fun aConnectionWhoseSessionTheStoreCantReadForNowStaysForALaterStart() = runTest {
+        val f = fixture()
+        f.connect(SIMKL)
+        f.queueWrite(SIMKL)
+        // The keyring is locked as the app starts: the store can't say whether it holds the session.
+        f.store.uncertain = true
+        val next = f.newHub()
+        f.settle()
+        assertEquals(emptyList(), next.accounts.bindings(f.profileId).first())
+        assertEquals(listOf(SIMKL), f.data.trackerAccounts.accounts(f.profileId).map { it.service }, "nothing is dropped")
+        assertEquals(1, f.queued().size)
+
+        f.store.uncertain = false
+        assertEquals(listOf(SIMKL), f.newHub().accounts.bindings(f.profileId).first().map { it.service })
+    }
+
+    @Test
     fun aRotatedSessionTheStoreFailedToKeepIsKeptBeforeItsNextUseAndSurvivesARestart() = runTest {
         val f = fixture()
         val refresher = f.refresher(TRAKT)

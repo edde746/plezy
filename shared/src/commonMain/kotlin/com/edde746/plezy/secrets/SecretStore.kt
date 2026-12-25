@@ -15,6 +15,13 @@ interface SecretStore {
     /** The value stored under [key], or null if there is none. */
     suspend fun get(key: String): ByteArray?
 
+    /**
+     * [get] for a caller that drops something when the secret is gone: null only when there is none for certain, and a
+     * throw where the store can't tell for now (Linux, whose Secret Service may be locked or not running yet). Where
+     * [get] already throws then, it is [get].
+     */
+    suspend fun getCertain(key: String): ByteArray? = get(key)
+
     /** Stores [value] under [key], replacing any previous value. */
     suspend fun put(key: String, value: ByteArray)
 

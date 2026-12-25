@@ -304,11 +304,20 @@ internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretSt
     var failReads = false
     var failWrites = false
     var failDeletes = false
+
+    /** The store can't tell for now: [getCertain] throws while [get] reads as empty, as Linux with its keyring locked. */
+    var uncertain = false
     var writeGate: CompletableDeferred<Unit>? = null
 
     override suspend fun get(key: String): ByteArray? {
         check(!failReads) { "Keystore operation failed" }
+        if (uncertain) return null
         return memory.get(key)
+    }
+
+    override suspend fun getCertain(key: String): ByteArray? {
+        check(!uncertain) { "the Secret Service can't be asked" }
+        return get(key)
     }
 
     override suspend fun put(key: String, value: ByteArray) {
