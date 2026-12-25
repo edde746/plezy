@@ -113,6 +113,12 @@ class FakeAudioPlayer(private val openDuration: Duration = TRACK_DURATION) : Aud
         emit(AudioEvent.Position(position))
     }
 
+    /** The engine waits for data; as mpv, a pause meanwhile doesn't end that. */
+    fun stall() {
+        state = state.copy(buffering = true)
+        emit(AudioEvent.Buffering(true))
+    }
+
     override suspend fun open(media: AudioMedia, play: Boolean) {
         openGates.removeFirstOrNull()?.block()
         armed = null

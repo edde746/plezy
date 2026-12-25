@@ -1094,6 +1094,26 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun `a pause while the stream waits for data is one the next press ends and a call does not`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.stall()
+        h.service.togglePlayPause()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+
+        h.controls.send(MediaCommand.SystemPause)
+        h.pump()
+        h.controls.send(MediaCommand.SystemResume)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status, "the call found it paused")
+
+        h.service.togglePlayPause()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
     fun aSystemPauseWithoutTheSystemsResumeStaysPaused() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1))

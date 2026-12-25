@@ -930,7 +930,7 @@ class MusicPlaybackService(
             MediaCommand.Stop -> spawn { stop() }
             MediaCommand.SystemPause -> {
                 // Music resumes even in the background: background audio is the product.
-                val wasPlaying = if (opening) openPlays else player?.state?.isActive ?: false
+                val wasPlaying = plays
                 spawn { pause(PauseOrigin.SYSTEM) }
                 resumeAfterInterruption = wasPlaying
             }
@@ -1028,13 +1028,8 @@ class MusicPlaybackService(
         !disposed && currentTrack != null && generation == this.generation && this.player === player
 
     override suspend fun togglePlayPause() {
-        if (opening) return if (openPlays) pause() else play()
-        val player = player
-        if (player == null) {
-            if (currentTrack != null) play()
-            return
-        }
-        if (player.state.isActive) pause() else play()
+        // By what the button shows: the engine still waits for data after a pause in a stall.
+        if (plays) pause() else if (currentTrack != null) play()
     }
 
     override suspend fun next() {
