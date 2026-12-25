@@ -512,9 +512,18 @@ class DataAggregationServiceTest {
 
     @Test
     fun getOnDeckFromAllServersMergesCopiesThatMatchOnlyThroughAThird() = runTest {
+        for (order in listOf(listOf("by-tmdb", "by-both", "by-imdb"), listOf("by-tmdb", "by-imdb", "by-both"))) {
+            registerLinkedCopies(order)
+            val result = service.getOnDeckFromAllServers(limit = 10)
+            assertEquals(listOf("by-tmdb"), result.items.map { it.id }, "$order")
+            assertEquals(order.toSet(), result.copies.getValue(result.items.single().globalKey).map { it.id }.toSet(), "$order")
+        }
+    }
+
+    private fun registerLinkedCopies(order: List<String>) {
         continueWatchingServer(
             "plex-1",
-            listOf("by-tmdb", "by-both", "by-imdb").mapIndexed { index, id ->
+            order.mapIndexed { index, id ->
                 item(id, "plex-1", title = "Shared Movie", libraryId = "$index", lastViewedAt = 300L - index)
             },
         ) { id ->
@@ -524,10 +533,6 @@ class DataAggregationServiceTest {
                 else -> ExternalIds(imdb = "tt777")
             }
         }
-
-        val result = service.getOnDeckFromAllServers(limit = 10)
-
-        assertEquals(listOf("by-tmdb"), result.items.map { it.id })
     }
 
     /** A 1080p and a 4K library holding the same movie (tmdb 777), plus an unrelated movie that stands alone. */
