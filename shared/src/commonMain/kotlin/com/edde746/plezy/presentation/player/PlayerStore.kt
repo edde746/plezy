@@ -2338,13 +2338,14 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * Moves the drag's preview to [fraction]. A video seeks along ([Scrubber]); a live window (each seek reopens the
-     * stream) and a watch-together room (each seek is the room's) wait for the release.
+     * Moves the drag's preview to [fraction]. A video seeks along ([Scrubber]); a live window, a transcode and a video
+     * in several files (a seek reopens the stream) and a watch-together room (each seek is the room's) wait for the
+     * release.
      */
     private fun scrubTo(fraction: Double) = update {
         val duration = seekDuration()
         if (!engineState.loaded || duration <= 0) return@update
-        val follow = rewindWindow() == null && !info.live && watch?.routesControls != true
+        val follow = rewindWindow() == null && !info.live && !info.transcoding && !info.multipart && watch?.routesControls != true
         if (!scrubber.active) endedInScrub = false
         scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, duration, from = displayPosition(), follow = follow)
     }

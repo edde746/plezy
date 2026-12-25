@@ -544,6 +544,7 @@ class PlaybackSession(
                 versionIndex = source.mediaIndex,
                 quality = qualityChoice(playing),
                 transcoding = result.isTranscoding,
+                multipart = timeline != null,
                 sourceAudio = sourceAudio(playing),
                 sourceSubtitles = sourceSubtitles(playing),
                 subtitleSearch = playing.backend?.capabilities?.externalSubtitleSearch == true && !context.usesLocalMedia,

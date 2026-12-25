@@ -7,6 +7,7 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SessionInfo
 import dev.edde746.mpv.engine.Chapter
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
@@ -334,6 +335,23 @@ class ScrubTest {
             dispatch(PlayerCommand.ScrubTo(0.5))
             dispatch(release)
             assertEquals(listOf(true), engine.paused, "$release")
+        }
+    }
+
+    /** Where a seek reopens the stream (a transcode's restart, another part's file) the video waits for the release. */
+    @Test
+    fun aDragOverAVideoWhoseSeeksReopenItSeeksOnceOnItsRelease() {
+        for (reopens in listOf<(SessionInfo) -> SessionInfo>({ it.copy(transcoding = true) }, { it.copy(multipart = true) })) playerTest {
+            sessionInfo(reopens)
+            playing(position = 100.0, duration = 600.0)
+            for (fraction in listOf(0.2, 0.4, 0.5)) {
+                dispatch(PlayerCommand.ScrubTo(fraction))
+                advance(300.milliseconds)
+            }
+            assertEquals(emptyList(), engine.seeks)
+            assertEquals("5:00", timeline.scrub?.position)
+            dispatch(PlayerCommand.CommitScrub)
+            assertEquals(listOf(300.0 to true), engine.seeks)
         }
     }
 
