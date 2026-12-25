@@ -230,7 +230,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         resetStepSeek()
     }
 
-    /** Swaps the artwork for the lyrics and back; lyrics that failed to load are asked for again. */
+    /** Swaps the artwork for the lyrics and back; when none came, which a failure can be too, they are asked for again. */
     fun toggleLyrics() {
         if (trackKey !in lyricsCache) lyricsKey = null
         mutableState.value = mutableState.value.copy(showLyrics = !mutableState.value.showLyrics)
@@ -353,7 +353,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         }
     }
 
-    /** Loads the current track's lyrics while the pane shows, once per track for the screen's life unless that failed. */
+    /** Loads the current track's lyrics while the pane shows, once per track for the screen's life when there are any. */
     private fun loadLyrics() {
         val track = currentTrack ?: return
         if (!mutableState.value.showLyrics || lyricsKey == track.globalKey) return
@@ -368,9 +368,9 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Lyrics of ${track.globalKey} failed" }
-                lyricsCache.remove(track.globalKey)
                 null
             }
+            if (fetched == null) lyricsCache.remove(track.globalKey)
             if (track.globalKey != trackKey) return@launch
             lyrics = fetched
             mutableState.value = mutableState.value.copy(
