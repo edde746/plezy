@@ -154,6 +154,7 @@ internal fun PlayerMenuSheet(
     if (visible) pages.show(menu, state) else pages.forget()
     val title = pages.title
     val queueTab = remember(menu) { mutableStateOf(state.chapters.isEmpty()) }
+    val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
     val tabs = menu == PlayerMenu.CONTENT_STRIP && state.chapters.isNotEmpty() && state.queue.isNotEmpty()
     // A page shows a back button beside its title on every device, as the library sheets' pages do; Back does the same.
     val pageHeader = menu.back != null
@@ -170,7 +171,10 @@ internal fun PlayerMenuSheet(
         modifier = Modifier
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) onActivity()
-                false
+                // The desktop's Space plays and pauses as it does without the page, but where it types.
+                val pauses = desktop && event.key == Key.Spacebar && menu != PlayerMenu.SUBTITLE_SEARCH
+                if (pauses && event.type == KeyEventType.KeyDown) onCommand(PlayerCommand.TogglePause)
+                pauses
             }
             .onKeyEvent(onKey),
         // The room's session sheet heads its pages itself.
