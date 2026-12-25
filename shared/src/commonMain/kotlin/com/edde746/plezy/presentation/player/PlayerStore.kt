@@ -128,8 +128,8 @@ import kotlin.time.TimeSource
  *   leaves the player, and the lock lasts through the next episodes until the player closes.
  * - Up next ([UpNextPrompt]) comes up where the video's credits start (from its chapters, [SkipSegments]) and otherwise
  *   the profile's countdown ([NextEpisode.countdownSeconds]) before the end, as one button with the next episode's code
- *   and name; with the session's [NextEpisode.autoplay] on it counts down played time and then plays the next episode,
- *   and it only offers it otherwise.
+ *   and name; with the session's [NextEpisode.autoplay] on it counts the countdown's last seconds before the end down
+ *   and the end plays the next episode, and it only offers it otherwise.
  * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both always there, each
  *   disabled without an episode that way; in a room only the host changes the episode.
  * - Intros, recaps and credits from the chapters get a skip button ([SkipPrompt]) as the profile has them
@@ -173,7 +173,7 @@ import kotlin.time.TimeSource
  * on the scope's dispatcher and measure time with the time source, so tests drive them with virtual time. Call
  * everything on the main thread.
  */
-class PlayerStore(
+class PlayerStore internal constructor(
     private val engine: PlayerEngine,
     private val session: PlayerSession,
     private val host: PlayerHost,
@@ -193,6 +193,8 @@ class PlayerStore(
     fullscreen: Boolean = false,
     /** That fullscreen is the player's: the playback this one replaced (the next episode) owned it. */
     ownsFullscreen: Boolean = false,
+    /** The sleep timer the last playback left on ([sleepSetting]): it starts again with this one. */
+    sleepSetting: SleepSetting? = null,
     /** The next speed the engine gets is a room's correction (`PlatformPlayback.onSpeedCorrection`). */
     private val onSpeedCorrection: () -> Unit = {},
 ) {
@@ -237,6 +239,7 @@ class PlayerStore(
     private var searchMessage: String? = null
     /** The result downloading: one at a time. */
     private var downloadingSubtitle: String? = null
+    private var downloadJob: Job? = null
     /** The search running: a newer one cancels it, so its answer never replaces the session's later results. */
     private var searchJob: Job? = null
     private var searchDebounce: Job? = null
@@ -262,6 +265,8 @@ class PlayerStore(
     private var controlsHeight = 0.0
     private var subtitleLift = 0.0
 
+    /** The video played to its end under the scrub under way, where mpv paused it; no pause of the viewer's since. */
+    private var endedInScrub = false
     // The video seeks along a drag ([Scrubber]) as it would with a release there, but tells nothing: no progress report,
     // no room; the release's seek does.
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
@@ -293,6 +298,12 @@ class PlayerStore(
     private var wasPaused = false
     /** The subtitle track the subtitle shortcut hid ([toggleSubtitles]), while hidden. */
     private var hiddenSubtitle: Long? = null
+
+    /** The item loads anew with its subtitles hidden: the one its new file shows is hidden too. */
+    private var hideNextSubtitle = false
+
+    /** The item the prompts and the hidden subtitles are of ([startItem]). */
+    private var startedItem: String? = null
     /** The keys' settings ([PlayerChoices]). */
     private var seekSeconds = 10.0
     private var longSeekSeconds = 30.0
@@ -519,7 +530,11 @@ class PlayerStore(
      */
     internal val userPauses: SharedFlow<Unit> = mutableUserPauses.asSharedFlow()
 
+    /** What the sleep timer is set for, null while it is off or once it stopped the playback. */
+    internal val sleepSetting: SleepSetting? get() = sleep.setting
+
     init {
+        sleepSetting?.let { if (it.minutes != null) sleep.set(it.minutes) else sleep.setAtEndOfVideo() }
         scope.launch { session.engineState.collect(::onEngineState) }
         scope.launch { session.info.collect(::onSessionInfo) }
         scope.launch { preferences.choices.collect(::onChoices) }
@@ -820,12 +835,16 @@ class PlayerStore(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
-     * played, or was about to.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused, and a scan
+     * ends where it reached. True when it played, scanned or was about to play.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
+        if (scan.active) {
+            endScan(play = false)
+            return true
+        }
         val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
         if (!plays && !session.opensPlaying()) return false
         setPaused(true)
@@ -1128,15 +1147,15 @@ class PlayerStore(
         update { burst.step(forward, repeat, seekSeconds, displayPosition(), seekDuration(), live = rewindWindow() != null) }
     }
 
-    /** A seek shortcut: [seconds] onto the burst, the badge showing what it moved. */
-    private fun keySeek(seconds: Double) {
+    /** A seek shortcut: [seconds] onto the burst, which seeks [wait] after the last, the badge showing what it moved. */
+    private fun keySeek(seconds: Double, wait: Duration = SeekBurst.DEBOUNCE) {
         if (!keySeekable()) return
         val step = if (rewindWindow() != null) {
             (abs(seconds).roundToLong().toDouble()).coerceIn(SeekBurst.MIN_LIVE_STEP_SECONDS, SeekBurst.MAX_LIVE_STEP_SECONDS)
         } else {
             abs(seconds)
         }
-        val moved = burst.seekBy(if (seconds < 0) -step else step, displayPosition(), seekDuration())
+        val moved = burst.seekBy(if (seconds < 0) -step else step, displayPosition(), seekDuration(), wait)
         update { registerSkipBadge(seconds >= 0, abs(moved)) }
     }
 
@@ -1262,9 +1281,9 @@ class PlayerStore(
             return
         }
         if (info.live && command.seeks && (rewindWindow() == null || !command.seeksLive)) return
-        // Play/Pause during a scan plays on from where it reached (Pause holds it there), and during a scrub from the
-        // preview, as Apple TV's player does.
-        if (scan.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play || command == PlayerCommand.Pause)) {
+        // Play/Pause during a scan plays on from where it reached (Pause, the system's too, holds it there), and during
+        // a scrub from the preview, as Apple TV's player does.
+        if (scan.active && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play || command == PlayerCommand.Pause)) {
             return endScan(play = command != PlayerCommand.Pause)
         }
         if (scrubber.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play)) {
@@ -1277,6 +1296,9 @@ class PlayerStore(
             return
         }
         if (host.profileHeld && command != PlayerCommand.Pause && command != PlayerCommand.SystemPause) return
+        // Over the error there is nothing to unpause: the viewer's play is its Retry. A room says itself what plays.
+        val viewerPlays = !system && (command == PlayerCommand.Play || command == PlayerCommand.TogglePause)
+        if (info.failure != null && viewerPlays && watch?.routesControls != true) return execute(PlayerCommand.Retry)
         val wasPaused = engineState.eof || paused.resolve(engineState.paused)
         val pausing = command == PlayerCommand.Pause || command == PlayerCommand.TogglePause && !wasPaused
         if (pausing && !system) mutableUserPauses.tryEmit(Unit)
@@ -1311,13 +1333,13 @@ class PlayerStore(
             PlayerCommand.SystemPause -> execute(PlayerCommand.Pause, system = true)
             PlayerCommand.SystemResume -> if (!stopsHereAlone()) execute(PlayerCommand.Play, system = true)
             is PlayerCommand.SeekBy -> seekBy(command.seconds, badge = fromInput || !controlsVisible())
-            is PlayerCommand.Skip -> keySeek(if (command.forward) seekSeconds else -seekSeconds)
+            is PlayerCommand.Skip -> keySeek(if (command.forward) seekSeconds else -seekSeconds, SeekBurst.SYSTEM_DEBOUNCE)
             is PlayerCommand.SeekTo -> seekFromControls(command.seconds)
             is PlayerCommand.SeekToFraction ->
                 if (seekDuration() > 0) seekFromControls(command.fraction.coerceIn(0.0, 1.0) * seekDuration())
             is PlayerCommand.ScrubTo -> scrubTo(command.fraction)
             PlayerCommand.CommitScrub -> commitScrub()
-            PlayerCommand.CancelScrub -> update { scrubber.cancel() }
+            PlayerCommand.CancelScrub -> cancelScrub()
             is PlayerCommand.Scan -> scanBy(command.forward)
             PlayerCommand.EndScan -> endScan(play = true)
             is PlayerCommand.HoverTimeline -> update {
@@ -1495,6 +1517,7 @@ class PlayerStore(
                 closePage(PlayerMenu.VERSIONS)
             }
             is PlayerCommand.SelectSourceTrack -> update {
+                if (command.kind == TrackKind.SUBTITLE) forgetHiddenSubtitle()
                 session.selectSourceTrack(command.kind, command.id)
                 if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO || menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -1526,6 +1549,19 @@ class PlayerStore(
             is PlayerCommand.DownloadSubtitle -> if (info.subtitleSearch) downloadSubtitle(command.key)
             PlayerCommand.ExtendSleepTimer -> update { sleep.extend() }
         }
+    }
+
+    /** Another item: its own search under the open sheet, and nothing left of the last one's under a closed one. */
+    private fun resetSubtitleSearch() {
+        downloadJob?.cancel()
+        downloadingSubtitle = null
+        if (menu == PlayerMenu.SUBTITLE_SEARCH && info.subtitleSearch) return openSubtitleSearch()
+        searchDebounce?.cancel()
+        searchJob?.cancel()
+        searchTitle = null
+        searchHits = emptyList()
+        searchMessage = null
+        searching = false
     }
 
     /** The search sheet opened: it searches at once, for the video's title, in the language kept or the viewer's own. */
@@ -1594,7 +1630,7 @@ class PlayerStore(
     private fun downloadSubtitle(key: String) = update {
         if (downloadingSubtitle != null) return@update
         downloadingSubtitle = key
-        scope.launch {
+        downloadJob = scope.launch {
             val outcome = try {
                 session.downloadSubtitle(key)
             } catch (e: CancellationException) {
@@ -1613,6 +1649,7 @@ class PlayerStore(
                 }
                 searchMessage = text
                 if (outcome == SubtitleDownloadOutcome.APPLIED) {
+                    forgetHiddenSubtitle()
                     closePage(PlayerMenu.SUBTITLE_SEARCH)
                     showOsd(text, OsdIcon.SUBTITLES)
                 }
@@ -1654,6 +1691,7 @@ class PlayerStore(
             results = searchHits.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
             downloading = downloadingSubtitle,
             message = searchMessage,
+            item = info.item?.globalKey,
         )
     }
 
@@ -1814,7 +1852,7 @@ class PlayerStore(
         val touch = config.profile == InputProfile.TOUCH
         when {
             lock != null -> host.close()
-            scrubber.active -> update { scrubber.cancel() }
+            scrubber.active -> cancelScrub()
             scan.active -> endScan(play = true)
             menu == PlayerMenu.WATCH_TOGETHER && watchFromOptions -> update { menu = PlayerMenu.OPTIONS }
             menu?.back != null -> update { menu = menu?.back }
@@ -1838,8 +1876,12 @@ class PlayerStore(
     private fun setPaused(paused: Boolean) = update {
         this.paused.request(paused)
         engine.setPaused(paused)
+        if (paused) endedInScrub = false
         // Paused while the sleep timer asks: that is the answer, and the timer is done.
-        if (paused && sleep.asking != null) sleep.cancel()
+        if (paused && sleep.asking != null) {
+            sleep.cancel()
+            stopAtItemEnd()
+        }
     }
 
     /**
@@ -2122,6 +2164,7 @@ class PlayerStore(
                 if (menu == PlayerMenu.AUDIO) menu = null
             }
             TrackKind.SUBTITLE -> {
+                forgetHiddenSubtitle()
                 subtitleTrack.request(TrackChoice(id))
                 if (menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -2168,11 +2211,28 @@ class PlayerStore(
      * else through the engine's tracks, picked as the viewer's choice.
      */
     private fun cycleSubtitles() {
-        if (info.sourceSubtitles.isNotEmpty()) return session.cycleSourceSubtitles()
+        if (info.sourceSubtitles.isNotEmpty()) {
+            forgetHiddenSubtitle()
+            return session.cycleSourceSubtitles()
+        }
         val ids: List<Long?> = engineState.tracks.filter { it.kind == TrackKind.SUBTITLE }.map { it.id } + null
         if (ids.size == 1) return
         val current = selectedTrack(TrackKind.SUBTITLE)
         selectTrack(TrackKind.SUBTITLE, ids[(ids.indexOf(current) + 1) % ids.size], announce = true)
+    }
+
+    /** The viewer chose a subtitle, or none: what the shortcut hid before is no longer what they want back or hidden. */
+    private fun forgetHiddenSubtitle() {
+        hiddenSubtitle = null
+        hideNextSubtitle = false
+    }
+
+    private fun hideSubtitle(id: Long) {
+        hiddenSubtitle = id
+        hideNextSubtitle = false
+        session.onSubtitlesHidden(true)
+        subtitleTrack.request(TrackChoice(null))
+        engine.selectTrack(TrackKind.SUBTITLE, null)
     }
 
     /**
@@ -2187,10 +2247,7 @@ class PlayerStore(
             shown == null && hidden == null && info.transcoding && info.sourceSubtitles.any { it.selected } ->
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
-                hiddenSubtitle = shown
-                session.onSubtitlesHidden(true)
-                subtitleTrack.request(TrackChoice(null))
-                engine.selectTrack(TrackKind.SUBTITLE, null)
+                hideSubtitle(shown)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
@@ -2298,12 +2355,7 @@ class PlayerStore(
         burst.cancel()
         scan.stop()
         subtitleSeekRestarts = null
-        pendingSeek = target
-        pendingSeekJob?.cancel()
-        pendingSeekJob = scope.launch {
-            delay(SEEK_SETTLE_TIMEOUT)
-            update { pendingSeek = null }
-        }
+        awaitSeek(target)
         val window = rewindWindow()
         if (window != null) {
             val behind = duration - target
@@ -2315,6 +2367,16 @@ class PlayerStore(
         return target
     }
 
+    /** The position shows [target] until the engine reports it there, or [SEEK_SETTLE_TIMEOUT] passed. */
+    private fun awaitSeek(target: Double) {
+        pendingSeek = target
+        pendingSeekJob?.cancel()
+        pendingSeekJob = scope.launch {
+            delay(SEEK_SETTLE_TIMEOUT)
+            update { pendingSeek = null }
+        }
+    }
+
     /** [seconds] within what the controls seek in ([seekDuration]). */
     private fun seekTarget(seconds: Double): Double {
         val duration = seekDuration()
@@ -2322,22 +2384,46 @@ class PlayerStore(
     }
 
     /**
-     * Moves the drag's preview to [fraction]. A video seeks along ([Scrubber]); a live window (each seek reopens the
-     * stream) and a watch-together room (each seek is the room's) wait for the release.
+     * Moves the drag's preview to [fraction]. A video seeks along ([Scrubber]); a live window, a transcode and a video
+     * in several files (a seek reopens the stream) and a watch-together room (each seek is the room's) wait for the
+     * release.
      */
     private fun scrubTo(fraction: Double) = update {
         val duration = seekDuration()
         if (!engineState.loaded || duration <= 0) return@update
-        val follow = rewindWindow() == null && !info.live && watch?.routesControls != true
-        scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, from = displayPosition(), follow = follow)
+        val follow = rewindWindow() == null && !info.live && !info.transcoding && !info.multipart && watch?.routesControls != true
+        if (!scrubber.active) endedInScrub = false
+        scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, duration, from = displayPosition(), follow = follow)
     }
 
     private fun commitScrub() = update { scrubber.commitNow() }
+
+    private fun cancelScrub() = update {
+        val back = scrubber.cancel() ?: return@update
+        awaitSeek(back)
+        playOnFromEnd()
+    }
+
+    /**
+     * Released before the end, a video that had played to it under the finger ([endedInScrub]) plays on. In a room the
+     * room's playback says whether it does.
+     */
+    private fun playOnFromEnd() {
+        if (endedInScrub && endWaits() && host.playbackAllowed && watch?.routesControls != true) setPaused(false)
+        endedInScrub = false
+    }
+
+    /**
+     * The end of the video leads nowhere yet: a scrub is under way (its release says where the video goes on), or a
+     * seek away from the end is on its way.
+     */
+    private fun endWaits(): Boolean = scrubber.active || pendingSeek?.let { it < engineState.durationSeconds - SEEK_SETTLED_SECONDS } == true
 
     /** The release: the seek to [seconds], left out when the drag's last seek went [alreadyThere]. */
     private fun onScrubCommitted(seconds: Double, alreadyThere: Boolean) {
         val target = seekTo(seconds, engineSeek = !alreadyThere)
         watch?.onLocalSeek(target)
+        playOnFromEnd()
         show()
     }
 
@@ -2404,9 +2490,13 @@ class PlayerStore(
         }
     }
 
-    /** [PlayerUiState.keepAwake]: playing, or on the way to it, unpaused and in sight. */
+    /**
+     * [PlayerUiState.keepAwake]: playing, or on the way to it, unpaused and in sight. While another video resolves the
+     * engine is still paused at the end of the last: the new one's own start counts.
+     */
     private fun keepAwake(status: PlaybackStatus, paused: Boolean): Boolean =
-        !released && !paused && (visible || pictureInPicture) && (status == PlaybackStatus.PLAYING || status.isLoading)
+        !released && (!paused || info.resolving && session.opensPlaying()) && (visible || pictureInPicture) &&
+            (status == PlaybackStatus.PLAYING || status.isLoading)
 
     private fun controlsVisible(): Boolean = lock == null && chrome.visible
 
@@ -2598,7 +2688,9 @@ class PlayerStore(
         // Credits to the end of a room already at its end have nothing left to skip, unless they play the next episode.
         val segments = segments().filterNot { it.toEnd && watchUi?.atMediaEnd == true && !playsNextEpisode(it) }
         skip.follow(displayPosition(), segments, info.skipping, ::autoSkipAllowed)
-        skip.tickWhile(playing = !scrubber.active && status() == PlaybackStatus.PLAYING)
+        // Credits don't move on to the next episode while the sleep timer asks whether anyone is still watching.
+        val asking = sleep.asking != null && skip.segment?.let(::playsNextEpisode) == true
+        skip.tickWhile(playing = !scrubber.active && !asking && status() == PlaybackStatus.PLAYING)
     }
 
     /**
@@ -2610,11 +2702,13 @@ class PlayerStore(
     private fun evaluateUpNext() {
         val next = info.nextEpisode
         val duration = engineState.durationSeconds
+        if (!atItemEnd()) stoppedAtEnd = false
         followEnd()
         // In picture in picture nobody answers a countdown: with auto-play on, the end plays the next episode at once,
-        // unless the server stopped this playback. Without it, up next waits at the end for the viewer's return.
-        if (pictureInPicture && atItemEnd() && next != null && next.autoplay && upNextEligible() && !info.stoppedByServer && !stoppedAtEnd &&
-            advancedInPictureInPicture != engineState.loadId
+        // unless the server stopped this playback or the sleep timer asks. Without it, up next waits at the end for the
+        // viewer's return.
+        if (pictureInPicture && atItemEnd() && !endWaits() && sleep.asking == null && next != null && next.autoplay && upNextEligible() &&
+            !info.stoppedByServer && !stoppedAtEnd && advancedInPictureInPicture != engineState.loadId
         ) {
             advancedInPictureInPicture = engineState.loadId
             return playNextEpisode()
@@ -2631,20 +2725,24 @@ class PlayerStore(
         // A server that stopped this playback lets the video play out, but the next one waits for the viewer.
         val countdown = next?.countdownSeconds?.takeIf { next.autoplay && !info.stoppedByServer }
         // While the skip button counts down to the next episode, it is up next; while the sleep timer asks whether
-        // anyone is still watching, up next waits for the answer.
-        val held = skip.counting && skip.segment?.toEnd == true || sleep.asking != null
-        if (upNext.follow(displayPosition(), duration, atItemEnd(), start, countdown, held)) playNextEpisode()
+        // anyone is still watching, up next waits for the answer, and during a scrub for its release.
+        val waits = endWaits()
+        val held = skip.counting && skip.segment?.toEnd == true || sleep.asking != null || waits
+        if (upNext.follow(displayPosition(), duration, atItemEnd(), start, countdown, held) && !waits) playNextEpisode()
         // A retry's countdown runs at the end, the finished video standing still; in the background, or while video may
         // not play (the profile picker over the player), neither runs.
-        upNext.tickWhile(playing = !scrubber.active && !backgrounded && host.playbackAllowed && (status() == PlaybackStatus.PLAYING || upNext.retrying))
+        upNext.tickWhile(
+            playing = !scrubber.active && !backgrounded && host.playbackAllowed && (status() == PlaybackStatus.PLAYING || upNext.retrying),
+            speed = engineState.speed.takeIf { it > 0 } ?: 1.0,
+        )
     }
 
     /**
      * The end with nothing after it ([SessionInfo.ended]) leaves the player: not for a guest whom the room keeps, nor
-     * where the sleep timer stopped the video at its end.
+     * where the sleep timer stopped the video at its end, nor while [endWaits].
      */
     private fun followEnd() {
-        if (!info.ended || !atItemEnd() || leavingAtEnd || stoppedAtEnd || watchUi?.canChangeEpisode == false) return
+        if (!info.ended || !atItemEnd() || endWaits() || leavingAtEnd || stoppedAtEnd || watchUi?.canChangeEpisode == false) return
         leavingAtEnd = true
         scope.launch { host.close() }
     }
@@ -2761,8 +2859,30 @@ class PlayerStore(
 
     // Sleep timer
 
+    /**
+     * Out of minutes, the timer asks whether anyone is still watching. While up next counts down it asks nothing: it
+     * then stands for the end of this video, which nothing moves on from. At the end it stops up next's countdown (a
+     * retry's) and goes off.
+     */
     private fun onSleepSecond(): Unit = update {
-        if (sleep.tick(mayAsk = !upNext.shown)) pauseForSleep()
+        when {
+            sleep.due && upNext.shown && atItemEnd() -> {
+                sleep.cancel()
+                upNext.interrupt()
+            }
+            sleep.due && upNext.counting -> sleep.setAtEndOfVideo()
+            sleep.tick() -> {
+                stopAtItemEnd()
+                pauseForSleep()
+            }
+        }
+    }
+
+    /** The sleep timer's stop, with the video at its end: nothing moves on from it. */
+    private fun stopAtItemEnd() {
+        if (!atItemEnd()) return
+        stoppedAtEnd = true
+        upNext.finish()
     }
 
     /**
@@ -2771,6 +2891,7 @@ class PlayerStore(
      * on.
      */
     private fun pauseForSleep() {
+        endedInScrub = false
         val room = watch?.takeIf { it.routesControls }
         when {
             stopsHereAlone() -> stopHere()
@@ -2897,7 +3018,8 @@ class PlayerStore(
             }
         }
         // A new file: nothing about the old one carries over, not even a track choice still on its way (the new file's
-        // ids are other tracks). A live rewind's reopen is the same file, its window kept.
+        // ids are other tracks), but what the viewer chose for the item while the same one loads anew ([startItem]). A
+        // live rewind's reopen is the same file, its window kept.
         if (old.loaded && !new.loaded && rewindWindow() == null) {
             scrubber.end()
             scan.stop()
@@ -2907,21 +3029,38 @@ class PlayerStore(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            // A download loads the item anew to show its subtitle.
+            if (hiddenSubtitle != null && downloadingSubtitle == null) hideNextSubtitle = true
             hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
-            skip.reset()
-            upNext.reset()
-            nextRetries = 0
+            startItem()
             dismissSkipBadge()
         }
-        if (old.eof && !new.eof) stoppedAtEnd = false
+        if (!old.loaded && new.loaded) startItem()
+        if (hideNextSubtitle && new.loaded) new.selection(TrackKind.SUBTITLE).id?.let(::hideSubtitle)
+        if (!old.eof && new.eof && scrubber.active) endedInScrub = true
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true
             upNext.finish()
             pauseForSleep()
         }
+    }
+
+    /**
+     * The file going or the one loaded is the session's item now: another one than before starts afresh. The same one
+     * again (another quality or version, the next of its files) keeps the prompts the viewer stopped and the subtitles
+     * hidden. The session names a new item around the time its file loads, before or after the old one goes.
+     */
+    private fun startItem() {
+        val item = session.info.value.item?.globalKey
+        if (item != null && item == startedItem) return
+        startedItem = item
+        hideNextSubtitle = false
+        skip.reset()
+        upNext.reset()
+        nextRetries = 0
     }
 
     private fun onSessionInfo(new: SessionInfo) = update {
@@ -2935,6 +3074,7 @@ class PlayerStore(
         val another = previous != null && new.item != null && new.item.id != previous.id
         if (failed || another) chrome.show()
         info = new
+        if (another) resetSubtitleSearch()
         watchLiveUnasked()
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons

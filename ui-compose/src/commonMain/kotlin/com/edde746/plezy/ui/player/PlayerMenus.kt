@@ -154,6 +154,7 @@ internal fun PlayerMenuSheet(
     if (visible) pages.show(menu, state) else pages.forget()
     val title = pages.title
     val queueTab = remember(menu) { mutableStateOf(state.chapters.isEmpty()) }
+    val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
     val tabs = menu == PlayerMenu.CONTENT_STRIP && state.chapters.isNotEmpty() && state.queue.isNotEmpty()
     // A page shows a back button beside its title on every device, as the library sheets' pages do; Back does the same.
     val pageHeader = menu.back != null
@@ -170,7 +171,10 @@ internal fun PlayerMenuSheet(
         modifier = Modifier
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) onActivity()
-                false
+                // The desktop's Space plays and pauses as it does without the page, but where it types.
+                val pauses = desktop && event.key == Key.Spacebar && menu != PlayerMenu.SUBTITLE_SEARCH
+                if (pauses && event.type == KeyEventType.KeyDown) onCommand(PlayerCommand.TogglePause)
+                pauses
             }
             .onKeyEvent(onKey),
         // The room's session sheet heads its pages itself.
@@ -190,7 +194,9 @@ internal fun PlayerMenuSheet(
         CompositionLocalProvider(LocalMovedBarButtons provides moved, LocalPictureInPictureHost provides pip, LocalPictureInPictureFailed provides pipFailed) {
             // The sheet focuses the menu it opens with; one that follows in it takes focus here, in the sheet's composition.
             FocusOnChange(menu, initial, onOpen = false)
-            PlayerMenuContent(menu, state, initial, pages, queueTab.value, onCommand, Modifier.weight(1f, fill = false))
+            // Without chapters, or once they go with the video that had them, the page is the queue's.
+            val queueShown = queueTab.value || state.chapters.isEmpty() && state.queue.isNotEmpty()
+            PlayerMenuContent(menu, state, initial, pages, queueShown, onCommand, Modifier.weight(1f, fill = false))
         }
     }
 }
@@ -453,9 +459,9 @@ private fun PlayerMenuContent(
 }
 
 /**
- * The chapters and the queue of the page with both tabs: both lists measured and only [queueTab]'s placed, so the page
- * is as tall as the taller list whichever tab shows and a tab never resizes the sheet. The other list, never placed,
- * draws nothing and takes no touch or focus.
+ * The chapters and the queue of the page with both tabs: both lists measured (what fits of them) and only [queueTab]'s
+ * placed, so the page is as tall as the taller list whichever tab shows and a tab never resizes the sheet. The other
+ * list, never placed, draws nothing and takes no touch or focus.
  */
 @Composable
 private fun StripPages(queueTab: Boolean, modifier: Modifier, chapters: @Composable () -> Unit, queue: @Composable () -> Unit) {

@@ -311,7 +311,8 @@ data class QueueItem(
  * The subtitle search sheet: the [language] searched (its name, [languageCode] ISO 639-1; [languages] the choices),
  * the [title] searched, [searching] while a search runs, the [results] once one answered (each with the command that
  * downloads it), [downloading] the result being downloaded (one at a time), [message] the outcome or the failure to
- * show ("No subtitles found", "Search failed: …", "Subtitle downloaded").
+ * show ("No subtitles found", "Search failed: …", "Subtitle downloaded"). [item] is the video searched for: another
+ * one starts the title's field over.
  */
 data class SubtitleSearchState(
     val language: String,
@@ -322,6 +323,7 @@ data class SubtitleSearchState(
     val results: List<SubtitleResult>,
     val downloading: String?,
     val message: String?,
+    val item: String? = null,
 )
 
 /** One subtitle a provider has: [label] its file name, [detail] the provider, rating and flags (forced, SDH). */

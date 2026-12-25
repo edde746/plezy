@@ -22,8 +22,8 @@ import com.edde746.plezy.input.TouchPhase
  * and edge swipes apart. Their changes are consumed, in [pass]. Mice and pens pass by untouched ([videoClicks]). A
  * finger, or a mouse's or pen's press, that goes down in [holdArea] (the locked screen's unlock button, in pixels from
  * the element's top-left; null: none) is [onHold] (true) right after the finger's down reached the store, and (false)
- * as it lifts or is cancelled. A gesture the system takes from the player (its pointer input cancelled) lifts its
- * fingers as [TouchPhase.CANCEL].
+ * as it lifts or is cancelled. A gesture the system takes from the player (its pointer input cancelled, or its fingers
+ * lifted with the lift consumed already) lifts its fingers as [TouchPhase.CANCEL].
  */
 internal fun Modifier.playerTouch(
     onInput: (InputEvent) -> Boolean,
@@ -74,7 +74,7 @@ internal fun Modifier.playerTouch(
                         }
                         change.changedToUpIgnoreConsumed() -> {
                             downs.remove(change.id) ?: continue
-                            send(TouchPhase.UP, change)
+                            send(if (change.isConsumed) TouchPhase.CANCEL else TouchPhase.UP, change)
                             release(change.id)
                         }
                         change.pressed && change.position != change.previousPosition -> send(TouchPhase.MOVE, change)
@@ -98,12 +98,12 @@ internal fun Modifier.playerTouch(
  * A mouse's or a pen's click on the video: [onInput] gets [InputEvent.Click] as it lifts where it went down (a drag
  * is nothing). A press held still past the long-press time is a hold instead:
  * [InputEvent.Hold] as it passes that time, and again (not held) as it lifts or is cancelled; no click follows it.
- * Touches are [playerTouch]'s.
+ * Touches are [playerTouch]'s, and a press in its [holdArea] too.
  */
-internal fun Modifier.videoClicks(onInput: (InputEvent) -> Boolean): Modifier = pointerInput(Unit) {
+internal fun Modifier.videoClicks(holdArea: () -> Rect? = { null }, onInput: (InputEvent) -> Boolean): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (down.type == PointerType.Touch) return@awaitEachGesture
+        if (down.type == PointerType.Touch || holdArea()?.contains(down.position) == true) return@awaitEachGesture
         if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         var last = down
         // Lifted where it went down (true), moved away or gone (false), or still held past the long-press time (null).

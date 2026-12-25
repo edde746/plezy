@@ -57,7 +57,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
@@ -267,12 +267,13 @@ fun PlayerScreen(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue
-                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too.
+                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too;
+                        // one the system takes away (a back swipe, another window) comes as a lift already consumed.
                         for (pointer in event.changes) {
                             if (pointer.changedToDown() && regions.contains(pointer.position) && pressed.add(pointer.id.value)) {
                                 input(InputEvent.PointerDown(pointer.id.value))
                             }
-                            if (pointer.changedToUp() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
+                            if (pointer.changedToUpIgnoreConsumed() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
                         }
                         if (change.type != PointerType.Mouse) continue
                         when (event.type) {
@@ -404,6 +405,8 @@ fun PlayerScreen(
             }
             // The phone and tablet sheets give focus back themselves (to the player, in touch mode).
             closed != null && formFactor == FormFactor.HANDHELD -> Unit
+            // A prompt that comes or goes beside the controls: the keyboard stays on the one it is on.
+            closed == null && state.controlsVisible && focus.onControl -> Unit
             else -> rootFocus.requestFocus()
         }
     }
@@ -802,10 +805,11 @@ private fun PlayPauseMessage(flash: TransportFlash?, hdr: Boolean, modifier: Mod
 
 /**
  * The locked screen ([ScreenLockState]): a shield over the whole player that takes every touch and gives it to the
- * store as it is ([playerTouch]), which makes a tap show or hide the unlock button and a second finger hide it. The
- * unlock button sits at the top centre, inside the safe area: a finger, or a mouse's or pen's press, that goes down on
- * it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once held long enough. TalkBack reaches the button as a
- * button, which unlocks at once ([PlayerCommand.UnlockPress]). Harness names: `player.lockShield`, `player.unlock`.
+ * store as it is ([playerTouch]), and a mouse's or pen's click ([videoClicks]), which makes a tap show or hide the
+ * unlock button and a second finger hide it. The unlock button sits at the top centre, inside the safe area: a finger,
+ * or a mouse's or pen's press, that goes down on it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once
+ * held long enough. TalkBack reaches the button as a button, which unlocks at once ([PlayerCommand.UnlockPress]).
+ * Harness names: `player.lockShield`, `player.unlock`.
  */
 @Composable
 private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCommand: (PlayerCommand) -> Unit, onInput: (InputEvent) -> Boolean) {
@@ -815,6 +819,7 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
     val shown by rememberUpdatedState(lock.unlock != null)
     val command by rememberUpdatedState(onCommand)
     val input by rememberUpdatedState(onInput)
+    val holdArea = { if (shown) button.translate(-shield.topLeft) else null }
     Box(
         Modifier
             .fillMaxSize()
@@ -824,9 +829,10 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
             .playerTouch(
                 { input(it) },
                 PointerEventPass.Initial,
-                holdArea = { if (shown) button.translate(-shield.topLeft) else null },
+                holdArea = holdArea,
                 onHold = { command(PlayerCommand.UnlockHold(it)) },
-            ),
+            )
+            .videoClicks(holdArea) { input(it) },
     ) {
         val lastUnlock = remember { arrayOfNulls<UnlockButton>(1) }
         lock.unlock?.let { lastUnlock[0] = it }

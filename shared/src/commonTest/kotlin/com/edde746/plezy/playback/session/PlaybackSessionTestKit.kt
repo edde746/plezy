@@ -207,6 +207,8 @@ internal class SessionRig(
     val backend: SessionBackend = SessionBackend(),
     queueServer: MediaBackend = backend,
     scrubPreviews: Boolean = true,
+    /** The servers the session resolves on; [FakePlaybackServers.online] says which answer. */
+    val servers: FakePlaybackServers = FakePlaybackServers(backend),
 ) {
     var subtitleServer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("no subtitle fetch expected") }
     val subtitleRequests = mutableListOf<HttpRequestData>()
@@ -229,9 +231,6 @@ internal class SessionRig(
     val playbackState = PlaybackStateStore()
     val settings = scope.testData().deviceSettings
     val downloads = FakeDownloads()
-
-    /** The servers the session resolves on; [FakePlaybackServers.online] says which answer. */
-    val servers = FakePlaybackServers(backend)
 
     /** The completed downloads of every show ([PlaybackEnvironment.downloadedEpisodes] picks the show's). */
     var downloadedEpisodes: List<MediaItem> = emptyList()

@@ -10,6 +10,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.player.SleepSetting
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.settings.AppSettings
@@ -79,6 +80,35 @@ class AppSessionPlayTest {
         assertSame(platform.playbacks[1].engine, assertNotNull(app.player.value).engine)
         // Still one player on the stack.
         assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+        app.close()
+    }
+
+    /** The sleep timer goes on over a new playback, replaced or opened after leaving; turned off, it stays off. */
+    @Test
+    fun theSleepTimerStartsAgainWithTheNextPlayback() = runTest {
+        val (app, _) = app()
+        app.play(FIRST)
+        runCurrent()
+        assertNotNull(app.player.value).store.dispatch(PlayerCommand.SetSleepTimer(30))
+        app.play(SECOND)
+        runCurrent()
+        val second = assertNotNull(app.player.value).store
+        assertEquals(SleepSetting(30), second.sleepSetting)
+        assertNotNull(second.state.value.sleepTimer, "it counts down")
+
+        second.dispatch(PlayerCommand.SleepAtEndOfVideo)
+        app.navigator.pop(Route.Player)
+        runCurrent()
+        assertNull(app.player.value)
+        app.play(FIRST)
+        runCurrent()
+        val third = assertNotNull(app.player.value).store
+        assertEquals(SleepSetting(minutes = null), third.sleepSetting)
+
+        third.dispatch(PlayerCommand.CancelSleepTimer)
+        app.play(SECOND)
+        runCurrent()
+        assertNull(assertNotNull(app.player.value).store.sleepSetting)
         app.close()
     }
 

@@ -582,6 +582,7 @@ class PlaybackSession(
                 versionIndex = source.mediaIndex,
                 quality = qualityChoice(playing),
                 transcoding = result.isTranscoding,
+                multipart = timeline != null,
                 sourceAudio = sourceAudio(playing),
                 sourceSubtitles = sourceSubtitles(playing),
                 subtitleSearch = playing.backend?.capabilities?.externalSubtitleSearch == true && !context.usesLocalMedia,
@@ -1304,11 +1305,14 @@ class PlaybackSession(
         reload(playing.target.copy(forceTranscode = true, autoStart = true), "transcode fallback", restoreFailure = restore)
     }
 
+    /** What the last subtitle search found, and for which item (its global key), however often that loads anew. */
+    private var foundSubtitles: Pair<String, List<PlexSubtitleSearchResult>>? = null
+
     override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
         val playing = current ?: return emptyList()
         val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
         val results = plex.searchSubtitles(playing.item.id, language, title)
-        playing.searchResults = results.associateBy { it.key }
+        foundSubtitles = playing.item.globalKey to results
         return results.map { r ->
             SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, listOfNotNull(r.providerTitle, r.codec?.uppercase()).joinToString(" · ").ifEmpty { null })
         }
@@ -1317,7 +1321,8 @@ class PlaybackSession(
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome {
         val playing = current ?: return SubtitleDownloadOutcome.NOT_APPLIED
         val plex = playing.backend as? PlexClient ?: error("subtitle download is Plex's")
-        val result: PlexSubtitleSearchResult = playing.searchResults[key] ?: error("no search result $key")
+        val result = foundSubtitles?.takeIf { (item, _) -> item == playing.item.globalKey }?.second?.firstOrNull { it.key == key }
+            ?: error("no search result $key")
         return PlexSubtitleDownloader(plex).downloadAndApply(
             ratingKey = playing.item.id,
             result = result,
@@ -2223,7 +2228,6 @@ class PlaybackSession(
         /** The server subtitle stream shown (a sidecar or burned in); null for none. */
         var subtitleSourceId: Int? = null
         var subtitleOffIsDeliberate = true
-        var searchResults: Map<String, PlexSubtitleSearchResult> = emptyMap()
     }
 
     /** What [suspendInBackground] kept: the item ([key]) and where it was. */

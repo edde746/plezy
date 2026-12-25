@@ -1333,7 +1333,8 @@ private fun ScrubBar(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null) break
+                            // Lifted and taken already: the system took the drag for a gesture of its own.
+                            if (change == null || !change.pressed && change.isConsumed) break
                             if (!change.pressed) {
                                 change.consume()
                                 ended = true
@@ -1347,8 +1348,8 @@ private fun ScrubBar(
                         }
                     } finally {
                         // Not released on the bar: the timeline stopped seeking mid-drag, which commits the preview
-                        // (the store refuses it where seeking went), or the pointer went or the bar did (picture in
-                        // picture), which drops it.
+                        // (the store refuses it where seeking went), or the pointer went, the system took it or the bar
+                        // went (picture in picture), which drops it.
                         if (!ended) onCommand(if (seekableNow) PlayerCommand.CancelScrub else PlayerCommand.CommitScrub)
                     }
                 }

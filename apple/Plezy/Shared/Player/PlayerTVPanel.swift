@@ -834,6 +834,8 @@ private struct SearchTitleField: View {
             .onSubmit {
                 store.dispatch(command: PlayerCommandSearchSubtitles(language: search.languageCode, title: title ?? search.title, now: true))
             }
+            // Another video under the open page: its own title.
+            .onChange(of: search.item) { title = nil }
             .accessibilityIdentifier("player.search.title")
     }
 }

@@ -109,7 +109,7 @@ final class PictureInPicture: NSObject {
     /// range is handed again, and how long after the window's skip it is handed again.
     private static let timelineInterval = Duration.milliseconds(500)
     private static let timelineTolerance = 0.25
-    private static let skipSettle = Duration.milliseconds(100)
+    private static let skipSettle = Duration.milliseconds(400)
 
     /// Reads of the layer after a trigger while it lags behind the video, 50 ms apart (`PictureInPictureRules`).
     private static let rechecks = Int(PictureInPictureRules.shared.READY_RETRIES)
@@ -432,7 +432,8 @@ extension PictureInPicture: AVPictureInPictureSampleBufferPlaybackDelegate {
         let completion = UncheckedBox(completionHandler)
         Task { @MainActor in
             self.perform(MediaCommandSeekBy(seconds: seconds))
-            // The seek lands on the engine's queue: the window reads the range once it has.
+            // The seek goes 300 ms after the last skip and lands on the engine's queue: the window reads the range once
+            // it has.
             try? await Task.sleep(for: Self.skipSettle)
             self.controller?.invalidatePlaybackState()
             completion.value()

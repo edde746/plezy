@@ -314,7 +314,9 @@ internal class TouchGestures(
         pinchStart = spread(first, second)
     }
 
+    /** Until a finger has moved too far for a two-finger tap, the touch is none: it never zooms and taps both. */
     private fun pinchMoved() {
+        if (contact?.moved != true) return
         val (first, second) = pinchPair ?: return
         if (pinchStart <= 0f || !actions.gesturesAllowed) return
         actions.pinch((spread(first, second) / pinchStart).toDouble())
@@ -507,13 +509,13 @@ private fun inZoneBand(y: Float, height: Float): Boolean {
 /**
  * A two-finger tap from raw touches: it arms when exactly two fingers are down and completes as the last lifts within
  * [timeout] of the first finger's down, none of them having moved past [slop]. A third finger, a cancelled one or a
- * move past the slop (a pinch, even one back where it started) undoes it. There is no double two-finger tap: each tap
- * stands alone, at once.
+ * move past the slop (a pinch, even one back where it started, or a finger's before the second came down) undoes it
+ * until every finger is up. There is no double two-finger tap: each tap stands alone, at once.
  */
 internal class TwoFingerTapTracker(
     private val timeSource: TimeSource,
     private val timeout: Duration = 300.milliseconds,
-    private val slop: Float = 100f,
+    private val slop: Float = TouchGestures.TAP_SLOP,
 ) {
     private class Touch(val x: Float, val y: Float, val down: TimeMark)
 
@@ -529,7 +531,6 @@ internal class TwoFingerTapTracker(
         touches[pointer] = Touch(x, y, timeSource.markNow())
         if (touches.size == 2) {
             armed = true
-            invalid = false
             start = touches.values.maxBy { it.down.elapsedNow() }.down
         } else if (touches.size > 2) {
             invalid = true

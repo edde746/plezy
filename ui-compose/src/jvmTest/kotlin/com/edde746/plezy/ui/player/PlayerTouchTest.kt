@@ -13,6 +13,8 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.TouchPhase
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.player.ScreenLockState
+import com.edde746.plezy.presentation.player.UnlockButton
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -57,6 +59,33 @@ class PlayerTouchTest {
         assertTrue(moves.size > 1, "the moves: $touches")
         assertTrue(moves.zipWithNext().all { (a, b) -> b.y <= a.y }, "up the player: $moves")
         assertEquals(0.3f, touches.last().y / touches.last().height, 0.02f)
+    }
+
+    /** A gesture the system takes (a swipe back or home) is no lift: the store drops it rather than act on it. */
+    @Test
+    fun aGestureTheSystemTakesCancelsItsFinger() {
+        val events = touches {
+            down(Offset(width * 0.5f, height * 0.5f))
+            cancel()
+        }.filterIsInstance<InputEvent.Touch>()
+        assertEquals(listOf(TouchPhase.DOWN, TouchPhase.CANCEL), events.map { it.phase })
+    }
+
+    /** On the locked screen a mouse's or a pen's click is a tap, which brings the unlock button back; one on the button is the button's. */
+    @Test
+    fun aMouseClickOnTheLockedScreenIsAClickButOnItsButton() = runComposeUiTest {
+        val events = mutableListOf<InputEvent>()
+        val probe = PlayerProbe()
+        player(FormFactor.HANDHELD, probe = probe, onInput = { events += it; true }) {
+            testPlayerState().copy(controlsVisible = false, screenLock = ScreenLockState(UnlockButton("Hold to unlock", holding = false)))
+        }
+        waitForIdle()
+        onRoot().performMouseInput { click(probe.bounds.getValue("player.unlock").center) }
+        waitForIdle()
+        assertEquals(emptyList(), events.filterIsInstance<InputEvent.Click>())
+        onRoot().performMouseInput { click(Offset(width * 0.8f, height * 0.5f)) }
+        waitForIdle()
+        assertEquals(1, events.filterIsInstance<InputEvent.Click>().size)
     }
 
     @Test
@@ -110,5 +139,27 @@ class PlayerTouchTest {
         }
         assertEquals(listOf(InputEvent.PointerDown::class, InputEvent.PointerUp::class), presses(), "let go as it lifts")
         assertEquals(listOf<PlayerCommand>(PlayerCommand.TogglePause), commands)
+    }
+
+    /** A press the system takes away (a back swipe from the edge) lets the controls go too, and does nothing. */
+    @Test
+    fun aFingerTakenAwayFromAControlLetsTheControlsGo() {
+        val events = mutableListOf<InputEvent>()
+        val commands = mutableListOf<PlayerCommand>()
+        runComposeUiTest {
+            val probe = PlayerProbe()
+            player(FormFactor.HANDHELD, probe = probe, onCommand = { commands += it }, onInput = { events += it; false }) {
+                testPlayerState()
+            }
+            waitForIdle()
+            val button = probe.bounds.getValue("player.playPause").center
+            onRoot().performTouchInput { down(button) }
+            waitForIdle()
+            onRoot().performTouchInput { cancel() }
+            waitForIdle()
+        }
+        val presses = events.filter { it is InputEvent.PointerDown || it is InputEvent.PointerUp }.map { it::class }
+        assertEquals(listOf(InputEvent.PointerDown::class, InputEvent.PointerUp::class), presses)
+        assertEquals(emptyList(), commands)
     }
 }

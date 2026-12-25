@@ -10,10 +10,16 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
+import com.edde746.plezy.playback.source.FakePlaybackServers
+import com.edde746.plezy.plex.TEST_SERVER_ID
+import com.edde746.plezy.plex.jsonResponse
+import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -40,6 +46,46 @@ class PlaybackSessionReloadTest {
             assertEquals(PlaybackFailureReason.SERVER_UNAVAILABLE, failure.reason)
             assertEquals(emptyList(), backend.initializations)
             assertEquals(emptyList(), engine.loads)
+        }
+    }
+
+    /** Plex's subtitle results are the item's: one found before or during a switch to another version still downloads. */
+    @Test
+    fun aSubtitleFoundWhileTheItemReloadsDownloads() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val puts = mutableListOf<String>()
+        fun media(id: Int) = """{"id":$id,"container":"mkv","Part":[{"id":$id,"key":"/library/parts/$id/file.mkv","Stream":[]}]}"""
+        val plex = testPlexClient(
+            { request ->
+                val path = request.url.encodedPath
+                when {
+                    request.method == HttpMethod.Put -> jsonResponse("").also { puts += path }
+                    path == "/library/metadata/42/subtitles" -> {
+                        answer.await()
+                        jsonResponse("""{"MediaContainer":{"Stream":[{"id":"7","key":"/sub/7","codec":"srt","languageCode":"en"}]}}""")
+                    }
+                    path == "/library/metadata/42" ->
+                        jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"movie","title":"Movie","Media":[${media(1)},${media(2)}]}]}}""")
+                    else -> jsonResponse("{}")
+                }
+            },
+            scope = backgroundScope,
+        )
+        with(SessionRig(this, servers = FakePlaybackServers(plex))) {
+            session.start(PlayRequest.Item(ServerId(TEST_SERVER_ID), "42", item = movie("42").copy(serverId = TEST_SERVER_ID)))
+            runCurrent()
+            open(600.0)
+            val search = async { session.searchSubtitles("en", null) }
+            runCurrent()
+            session.selectVersion(1)
+            idle()
+            assertEquals(2, engine.loads.size, "the other version loaded")
+            answer.complete(Unit)
+            val hit = search.await().single()
+            // It then waits for the server to list the subtitle, by the real clock.
+            backgroundScope.launch { session.downloadSubtitle(hit.key) }
+            runCurrent()
+            assertEquals(listOf("/library/metadata/42/subtitles"), puts.filter { it.endsWith("subtitles") })
         }
     }
 

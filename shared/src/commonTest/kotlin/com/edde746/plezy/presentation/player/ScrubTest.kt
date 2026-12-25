@@ -6,6 +6,8 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
+import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SessionInfo
 import dev.edde746.mpv.engine.Chapter
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
@@ -256,6 +258,101 @@ class ScrubTest {
         position(101.5)
         assertSame(scrubbing, state)
         assertEquals("6:00", timeline.scrub?.position)
+    }
+
+    /**
+     * A drag over the end only passes it: the video follows no closer than 5 s to its end, and nothing ends, however
+     * long the finger rests there. The release goes to the very end.
+     */
+    @Test
+    fun aDragToTheEndEndsNothingBeforeItsRelease() = playerTest {
+        sessionInfo { it.copy(nextEpisode = NextEpisode(title = "Chapter Two", subtitle = "S1E2")) }
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.ScrubTo(1.0))
+        assertEquals(listOf(595.0 to true), engine.seeks)
+        assertEquals("10:00", timeline.scrub?.position)
+        // The video plays on under the finger to its end.
+        engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+        advance(5.seconds)
+        assertEquals(0, session.nextEpisodes)
+
+        dispatch(PlayerCommand.CommitScrub)
+        assertEquals(600.0 to true, engine.seeks.last())
+        assertEquals(1, session.nextEpisodes, "released at the end, it ended")
+    }
+
+    /**
+     * Dragged back from the end, or cancelled there: the video plays on where it went, though it had ended under the
+     * finger, which pauses it. The engine still says so, or it follows the finger back, no longer ended but still paused.
+     */
+    @Test
+    fun aDragBackFromTheEndLeavesThePlayerOpenAndPlaying() = playerTest {
+        sessionInfo { it.copy(ended = true) }
+        playing(position = 100.0, duration = 600.0)
+        engine.echo = false
+        for (follows in listOf(false, true)) for (release in listOf(PlayerCommand.CommitScrub, PlayerCommand.CancelScrub)) {
+            dispatch(PlayerCommand.ScrubTo(1.0))
+            engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+            dispatch(PlayerCommand.ScrubTo(0.5))
+            if (follows) engineState { it.copy(positionSeconds = 300.0, eof = false) }
+            dispatch(release)
+            assertEquals(0, host.closed, "$release")
+            assertEquals(listOf(false), engine.paused, "$release")
+            engine.paused.clear()
+            playing(position = if (release == PlayerCommand.CommitScrub) 300.0 else 100.0, duration = 600.0)
+        }
+        assertEquals(0, host.closed)
+    }
+
+    /** A video paused before the drag, or by the viewer during it, stays paused. */
+    @Test
+    fun aDragLeavesAPausedVideoPaused() = playerTest {
+        playing(position = 100.0, duration = 600.0)
+        engineState { it.copy(paused = true) }
+        dispatch(PlayerCommand.ScrubTo(1.0))
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.CommitScrub)
+        assertEquals(emptyList(), engine.paused)
+
+        playing(position = 300.0, duration = 600.0)
+        dispatch(PlayerCommand.ScrubTo(1.0))
+        engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+        dispatch(PlayerCommand.Pause)
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.CommitScrub)
+        assertEquals(listOf(true), engine.paused)
+    }
+
+    /** The sleep timer set for the end of the video stops it there under the finger, wherever the drag then ends. */
+    @Test
+    fun aDragBackFromTheEndLeavesTheSleepTimersStop() {
+        for (release in listOf(PlayerCommand.CommitScrub, PlayerCommand.CancelScrub)) playerTest {
+            playing(position = 100.0, duration = 600.0)
+            dispatch(PlayerCommand.SleepAtEndOfVideo)
+            engine.echo = false
+            dispatch(PlayerCommand.ScrubTo(1.0))
+            engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+            dispatch(PlayerCommand.ScrubTo(0.5))
+            dispatch(release)
+            assertEquals(listOf(true), engine.paused, "$release")
+        }
+    }
+
+    /** Where a seek reopens the stream (a transcode's restart, another part's file) the video waits for the release. */
+    @Test
+    fun aDragOverAVideoWhoseSeeksReopenItSeeksOnceOnItsRelease() {
+        for (reopens in listOf<(SessionInfo) -> SessionInfo>({ it.copy(transcoding = true) }, { it.copy(multipart = true) })) playerTest {
+            sessionInfo(reopens)
+            playing(position = 100.0, duration = 600.0)
+            for (fraction in listOf(0.2, 0.4, 0.5)) {
+                dispatch(PlayerCommand.ScrubTo(fraction))
+                advance(300.milliseconds)
+            }
+            assertEquals(emptyList(), engine.seeks)
+            assertEquals("5:00", timeline.scrub?.position)
+            dispatch(PlayerCommand.CommitScrub)
+            assertEquals(listOf(300.0 to true), engine.seeks)
+        }
     }
 
     private fun PlayerHarness.preview(): Double = assertNotNull(timeline.scrub).seconds
