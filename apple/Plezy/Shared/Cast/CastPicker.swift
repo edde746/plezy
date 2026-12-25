@@ -185,7 +185,7 @@ struct CastPicker: View {
         Group {
             if let picker {
                 if let pairing = picker.pairing {
-                    CastPairingView(pairing: pairing, onCancel: cast.sender.closePicker)
+                    CastPairingView(pairing: pairing, onCancel: cast.sender.closePicker, onConfirm: cast.sender.confirmPairing)
                 } else {
                     list(picker)
                 }
@@ -323,12 +323,13 @@ private struct CastPickerRow: View {
 
 /// The picker while the chosen receiver asks its user (`CastPairingCode`): "Confirm on <device>", the 6-digit code
 /// both show, what to check, and Cancel, which closes the picker and cancels the pairing (as the remote's Menu,
-/// Escape and a swipe down do).
+/// Escape and a swipe down do), beside Continue: the receiver shows the code. Without it nothing is linked.
 ///
-/// Accessibility identifiers: `cast.pairing`, `cast.pairing.code`, `cast.pairing.cancel`.
+/// Accessibility identifiers: `cast.pairing`, `cast.pairing.code`, `cast.pairing.cancel`, `cast.pairing.confirm`.
 struct CastPairingView: View {
     let pairing: CastPairingCode
     let onCancel: () -> Void
+    let onConfirm: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -345,12 +346,22 @@ struct CastPairingView: View {
                 .font(.subheadline)
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-            Button(T.shared.common.cancel, action: onCancel)
+            HStack(spacing: 12) {
+                Button(action: onCancel) {
+                    Text(T.shared.common.cancel).frame(maxWidth: .infinity)
+                }
+                .buttonProminence(.secondary)
                 #if !os(tvOS)
-                .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
                 #endif
                 .accessibilityIdentifier("cast.pairing.cancel")
+                Button(action: onConfirm) {
+                    Text(T.shared.profiles.continueButton).frame(maxWidth: .infinity)
+                }
+                .buttonProminence(.primary)
+                .accessibilityIdentifier("cast.pairing.confirm")
+            }
+            .largeControl()
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

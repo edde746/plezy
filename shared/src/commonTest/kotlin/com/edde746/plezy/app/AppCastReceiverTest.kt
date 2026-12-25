@@ -433,7 +433,7 @@ class AppCastReceiverTest {
         app.castReceiver.accept(receiverEnd)
         val pairing = backgroundScope.async {
             runCatching {
-                senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+                senderHandshake(senderEnd, PHONE, null, { null }, pair = true, confirm = { _, _ -> }, remember = {}, scope = backgroundScope)
             }
         }
         app.castReceiver.state.first { it.prompt != null }
@@ -453,7 +453,7 @@ class AppCastReceiverTest {
             receiver.state.first { it.prompt != null }
             receiver.approve()
         }
-        return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+        return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, confirm = { _, _ -> }, remember = {}, scope = backgroundScope)
     }
 
     /** This device's announcements of its receiver, as the network's senders find them: [live] now, [made] in all. */

@@ -28,6 +28,7 @@ final class CastSenderTests: CastTestCase {
         requireCode(code)
         require("cast.pairing.cancel", "the pairing's Cancel")
         shot("pairing")
+        activate("cast.pairing.confirm", from: "cast.pairing.cancel", moving: .right, "Continue: Demo TV shows the code")
         // Demo TV allows it after 5 s: the picker closes by itself and the bar shows. (Apple TV's panel doesn't name
         // the pairing view to accessibility: the rows and the code tell what shows.)
         if !waitUntil(20, { !self.pickerShows() }) { fail("the picker stays up after Demo TV allowed this device") }

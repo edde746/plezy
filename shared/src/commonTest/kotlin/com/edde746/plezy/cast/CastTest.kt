@@ -50,6 +50,10 @@ class CastTest {
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status)
 
         tv.receiver.approve()
+        runCurrent()
+        assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status, "nothing links before the phone's user has compared the codes")
+        assertTrue(CastPeers(phone.secrets, CastPeers.RECEIVERS).load().isEmpty())
+        phone.sender.confirmPairing()
         val linked = phone.sender.state.first { it.status == CastLinkStatus.CONNECTED }
         assertEquals(TV.id, linked.target?.id)
         assertNull(linked.picker)
@@ -93,6 +97,10 @@ class CastTest {
         phone.pickAndChoose()
         tv.receiver.state.first { it.prompt != null }
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.first { it.status == CastLinkStatus.PAIRING }.status)
+        val known = CastPeers(phone.secrets, CastPeers.RECEIVERS)
+        val before = known.load().single()
+        phone.sender.closePicker()
+        assertEquals(before, known.load().single(), "whatever answers under its id can't make this device forget it")
     }
 
     @Test
@@ -524,6 +532,8 @@ class CastTest {
             pickAndChoose()
             tv.receiver.state.first { it.prompt != null }
             tv.receiver.approve()
+            sender.state.first { it.picker?.pairing != null }
+            sender.confirmPairing()
             return sender.state.first { it.status == CastLinkStatus.CONNECTED }
         }
     }

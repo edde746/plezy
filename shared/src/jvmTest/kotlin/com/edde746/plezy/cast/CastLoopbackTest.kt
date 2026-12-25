@@ -110,6 +110,7 @@ class CastLoopbackTest {
             sender.choose(TV.id)
             val code = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!.code
             assertEquals(code, receiver.state.first { it.prompt != null }.prompt!!.code)
+            sender.confirmPairing()
             receiver.approve()
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 

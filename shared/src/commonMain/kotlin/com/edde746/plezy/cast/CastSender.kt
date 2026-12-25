@@ -15,6 +15,7 @@ import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -53,7 +54,7 @@ internal data class SenderLimits(
 /**
  * This device as a cast sender: the picker over the receivers [discovery] finds, the target Play plays on, the target's
  * state and its controls. A receiver this device paired with ([receivers]) links without asking; another pairs first,
- * both devices showing the code. While the picker is open, the remembered receivers are linked to read what they play,
+ * both devices showing the code, and links once both users say it matches. While the picker is open, the remembered receivers are linked to read what they play,
  * so choosing one picks up control without restarting it. A target whose link breaks (a phone locked, its app suspended)
  * is linked again at once, else as the app returns to the [foreground]. Every other failure shows a notice and leaves the
  * target: Play plays on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
@@ -84,6 +85,9 @@ class CastSender internal constructor(
     private val peekJobs = HashMap<String, Job>()
     private val playing = HashMap<String, CastState?>()
     private var pairing: CastPairingCode? = null
+
+    /** The user's answer that [pairing]'s code is the one the receiver shows. */
+    private var confirmed: CompletableDeferred<Unit>? = null
 
     /** This device's own cast id, read as the picker first opens: its own receiver is never listed. */
     private var selfId: String? = null
@@ -182,6 +186,16 @@ class CastSender internal constructor(
         }
     }
 
+    /** The user says the receiver shows [CastPickerUiState.pairing]'s code: it links once its own user allows it too. */
+    fun confirmPairing() {
+        val answer = confirmed ?: return
+        confirmed = null
+        pairing = null
+        if (status == CastLinkStatus.PAIRING) status = CastLinkStatus.CONNECTING
+        publish()
+        answer.complete(Unit)
+    }
+
     /** "This device": drops the target, as [disconnect], and closes the picker. */
     fun chooseThisDevice() {
         drop(null)
@@ -265,12 +279,15 @@ class CastSender internal constructor(
             }
             return senderHandshake(
                 transport, me, id, receivers::get, pair,
-                onCode = { receiver, code ->
+                confirm = { receiver, code ->
+                    val answer = CompletableDeferred<Unit>()
+                    confirmed = answer
                     pairing = CastPairingCode(receiver.name, code, T.cast.pairing.senderTitle(receiver.name), T.cast.pairing.senderMessage(receiver.name))
                     if (target?.id == receiver.id) status = CastLinkStatus.PAIRING
                     publish()
+                    answer.await()
                 },
-                remember = receivers::remember, forget = receivers::forget, scope = scope, limits = limits.handshake,
+                remember = receivers::remember, scope = scope, limits = limits.handshake,
             )
         }
         throw failure
@@ -402,6 +419,7 @@ class CastSender internal constructor(
         remote = null
         controlsOpen = false
         pairing = null
+        confirmed = null
         if (why != null) notice = why
         publish()
     }
