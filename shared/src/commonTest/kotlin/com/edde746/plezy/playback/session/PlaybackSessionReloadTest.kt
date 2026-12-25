@@ -376,6 +376,22 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a retry in a room opens paused for the room to start`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            session.roomOwnsStart = { true }
+            engine.fail("demuxer died")
+            idle()
+            session.retry()
+            idle()
+            open(600.0)
+            assertEquals(2, engine.loads.size)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
     fun `a file that reaches its end while a failed switch resolved has ended`() = runTest {
         with(rig()) {
             play(movie())

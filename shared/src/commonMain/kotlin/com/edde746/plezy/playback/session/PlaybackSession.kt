@@ -375,8 +375,7 @@ class PlaybackSession(
                 quality = prepared.startup
                 noFile(prepared.target, prepared.context)?.let { return fail(it) }
                 val options = settle(prepared.context)
-                // A watch-together room starts the file itself, once everyone is ready.
-                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context, options)
+                open(prepared.target, prepared.context, options)
             }
         }
     }
@@ -415,7 +414,9 @@ class PlaybackSession(
      * target's position (the open part's time for a stacked item), and the tracks, reports and extras of the file
      * follow. Suspends nowhere, so nothing asked meanwhile is missed.
      */
-    private fun open(target: Target, context: PlaybackContext, options: PlaybackOptions, rollback: Rollback? = null) {
+    private fun open(asked: Target, context: PlaybackContext, options: PlaybackOptions, rollback: Rollback? = null) {
+        // A watch-together room starts the file itself, once everyone is ready.
+        val target = if (roomOwnsStart()) asked.copy(autoStart = false) else asked
         val result = context.result
         val url = checkNotNull(result.videoUrl)
         // The file replaced is no longer the way back for the one before it.
@@ -1020,7 +1021,7 @@ class PlaybackSession(
             audioStreamId = null,
             startPosition = resolveOpenResumePosition(null, shuffleFromStart, viewOffsetMs = resumeOffset(item)),
             forceTranscode = false,
-            autoStart = !roomOwnsStart(),
+            autoStart = true,
             itemChanged = true,
         )
         return reload(target, "item change", carries = tracks).await()
@@ -1215,7 +1216,7 @@ class PlaybackSession(
      * file playing's, at the playhead and resuming if it plays.
      */
     private fun switchBase(playing: Playing): Target =
-        reloading?.target ?: playing.target.copy(startPosition = currentItemSeconds().seconds, autoStart = resumesAfterReload(), itemChanged = false)
+        reloading?.target ?: playing.target.copy(startPosition = currentItemSeconds().seconds, autoStart = plays(), itemChanged = false)
 
     override fun cycleSourceSubtitles() {
         if (closed || current == null) return
@@ -1509,7 +1510,7 @@ class PlaybackSession(
     override fun opensPlaying(): Boolean {
         if (closed) return false
         return when {
-            reloading != null -> !roomOwnsStart() && plays()
+            reloading != null -> plays()
             attempt?.isActive == true -> !roomOwnsStart() && request?.roomStart != true && pauseAsked != true
             else -> file?.startsPlaying != null && mutableInfo.value.failure == null && plays()
         }
@@ -1784,12 +1785,12 @@ class PlaybackSession(
 
     /**
      * The recovery's reload of a dying stream at [atSeconds], with nothing shown ([SpuriousEofRecovery]): it plays on
-     * only if the viewer was playing before the stream died and no room owns the start.
+     * only if the viewer was playing before the stream died.
      */
     private suspend fun recover(atSeconds: Double): ReloadOutcome {
         val target = current?.target ?: return ReloadOutcome.REJECTED
         val play = file?.viewerPlaying ?: target.autoStart
-        return reload(target.copy(startPosition = atSeconds.seconds, autoStart = play && request?.roomStart != true && !roomOwnsStart()), "stream recovery", showError = false).await()
+        return reload(target.copy(startPosition = atSeconds.seconds, autoStart = play && request?.roomStart != true), "stream recovery", showError = false).await()
     }
 
     private fun classify(error: Exception): PlaybackFailure.Server {
@@ -2026,15 +2027,15 @@ class PlaybackSession(
 
     /**
      * Whether the video is to play: a file asked to start ([EngineFile.startsPlaying]) or to pause meanwhile
-     * ([pauseAsked]) as it was asked, whose engine may still report the pause before that, else as the engine says.
+     * ([pauseAsked]) as it was asked, whose engine may still report the pause before that, else as the engine says. A
+     * reload's file never while a watch-together room starts it ([roomOwnsStart]).
      */
     private fun plays(): Boolean {
-        val starts = reloading?.target?.autoStart ?: file?.startsPlaying ?: return isPlaying()
+        val reload = reloading
+        if (reload != null && roomOwnsStart()) return false
+        val starts = reload?.target?.autoStart ?: file?.startsPlaying ?: return isPlaying()
         return pauseAsked?.not() ?: starts
     }
-
-    /** A reload resumes a file that was playing, unless a watch-together room starts it ([roomOwnsStart]). */
-    private fun resumesAfterReload(): Boolean = plays() && !roomOwnsStart()
 
     private fun carry(tracks: CarriedTracks) {
         audioPreference = tracks.audio
