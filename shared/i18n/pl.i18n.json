@@ -942,7 +942,7 @@
     "textColor": "Kolor tekstu",
     "borderSize": "Rozmiar obramowania",
     "borderColor": "Kolor obramowania",
-    "backgroundOpacity": "Przezroczystość tła",
+    "backgroundOpacity": "Krycie tła",
     "backgroundColor": "Kolor tła",
     "position": "Pozycja",
     "assOverride": "Nadpisywanie ASS",

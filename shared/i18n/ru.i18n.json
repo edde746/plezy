@@ -936,7 +936,7 @@
     "textColor": "Цвет текста",
     "borderSize": "Размер обводки",
     "borderColor": "Цвет обводки",
-    "backgroundOpacity": "Прозрачность фона",
+    "backgroundOpacity": "Непрозрачность фона",
     "backgroundColor": "Цвет фона",
     "position": "Позиция",
     "assOverride": "Переопределение ASS",

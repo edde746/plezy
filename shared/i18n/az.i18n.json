@@ -516,7 +516,7 @@
       "textMuted": "Köməkçi mətn",
       "accent": "Vurğu"
     },
-    "opacity": "Şəffaflıq",
+    "opacity": "Qeyri-şəffaflıq",
     "hexHint": "#RRGGBB və ya #AARRGGBB",
     "fromOtherThemes": "Digər mövzulardan",
     "contrast": {
@@ -930,7 +930,7 @@
     "textColor": "Mətn rəngi",
     "borderSize": "Haşiyə ölçüsü",
     "borderColor": "Haşiyə rəngi",
-    "backgroundOpacity": "Arxa fon şəffaflığı",
+    "backgroundOpacity": "Arxa fonun qeyri-şəffaflığı",
     "backgroundColor": "Arxa fon rəngi",
     "position": "Mövqe",
     "assOverride": "ASS ləğvi",

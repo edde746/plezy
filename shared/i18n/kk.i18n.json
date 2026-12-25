@@ -516,7 +516,7 @@
       "textMuted": "Қосалқы мәтін",
       "accent": "Акцент"
     },
-    "opacity": "Мөлдірлік",
+    "opacity": "Мөлдір еместік",
     "hexHint": "#RRGGBB немесе #AARRGGBB",
     "fromOtherThemes": "Басқа тақырыптардан",
     "contrast": {
@@ -930,7 +930,7 @@
     "textColor": "Мәтін түсі",
     "borderSize": "Жиек өлшемі",
     "borderColor": "Жиек түсі",
-    "backgroundOpacity": "Фон мөлдірлігі",
+    "backgroundOpacity": "Фонның мөлдір еместігі",
     "backgroundColor": "Фон түсі",
     "position": "Орналасуы",
     "assOverride": "ASS қайта анықтау",

@@ -514,7 +514,7 @@
       "textMuted": "Sekundární text",
       "accent": "Zvýraznění"
     },
-    "opacity": "Průhlednost",
+    "opacity": "Neprůhlednost",
     "hexHint": "#RRGGBB nebo #AARRGGBB",
     "fromOtherThemes": "Z jiných motivů",
     "contrast": {
@@ -936,7 +936,7 @@
     "textColor": "Barva textu",
     "borderSize": "Velikost okraje",
     "borderColor": "Barva okraje",
-    "backgroundOpacity": "Průhlednost pozadí",
+    "backgroundOpacity": "Neprůhlednost pozadí",
     "backgroundColor": "Barva pozadí",
     "position": "Pozice",
     "assOverride": "Přepsání ASS",

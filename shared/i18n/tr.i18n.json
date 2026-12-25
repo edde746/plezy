@@ -930,7 +930,7 @@
     "textColor": "Metin Rengi",
     "borderSize": "Kenarlık Boyutu",
     "borderColor": "Kenarlık Rengi",
-    "backgroundOpacity": "Arka Plan Saydamlığı",
+    "backgroundOpacity": "Arka Plan Opaklığı",
     "backgroundColor": "Arka Plan Rengi",
     "position": "Konum",
     "assOverride": "ASS Geçersiz Kılma",
