@@ -668,8 +668,8 @@ private struct NativeMenu {
     }
 
     /// The options menu, with no title over it (the button's ellipsis says what it is, and the menu keeps the room): on a
-    /// touch screen Lock screen (`PlayerUiState.lockLabel`), which locks it once the menu has gone, and the rotation lock
-    /// (`PlayerUiState.rotationLocked`); then the options (`option`), the playback info's switch among them.
+    /// touch screen Lock screen (`PlayerUiState.lockLabel`), which locks it once the menu has gone, and on iPhone the rotation
+    /// lock (`PlayerUiState.rotationLocked`); then the options (`option`), the playback info's switch among them.
     static func options(_ state: PlayerUiState, store: PlayerStore, shaders: ShaderPrompts? = nil) -> NativeMenu {
         var first = [NativeMenu]()
         if let lockLabel = state.lockLabel {
@@ -680,7 +680,9 @@ private struct NativeMenu {
                 afterClose: { store.dispatch(command: PlayerCommandLockScreen.shared) }
             ))
         }
-        if let locked = state.rotationLocked?.boolValue {
+        #if os(iOS)
+        // An iPad's windows take any orientation, whatever the app asks for.
+        if let locked = state.rotationLocked?.boolValue, UIDevice.current.userInterfaceIdiom == .phone {
             first.append(NativeMenu(
                 title: InterfaceLocale.shared.menuTitle(text: locked ? T.shared.videoControls.unlockRotation : T.shared.videoControls.lockRotation),
                 systemImage: locked ? "lock.rotation" : "rotate.right",
@@ -688,6 +690,7 @@ private struct NativeMenu {
                 action: { store.dispatch(command: PlayerCommandToggleRotationLock.shared) }
             ))
         }
+        #endif
         let options = state.menuOptions.map { option(option: $0, state: state, store: store, shaders: shaders) }
         let groups = first.isEmpty ? [options] : [first, options]
         return NativeMenu(children: groups.map { NativeMenu(children: $0, inline: true) })
