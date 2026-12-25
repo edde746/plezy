@@ -44,6 +44,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -296,15 +298,19 @@ private fun ColumnScope.FiltersEditor(
                     modifier = Modifier.layoutProbe("libraries.filter.${filter.filter}"),
                 )
             } else {
-                FilterFieldRow(
-                    filter.title,
-                    filterFieldSummary(filter, staged, serverId, browse.libraryKey),
-                    onClick = {
-                        opened = filter.filter
-                        onField(filter)
-                    },
-                    modifier = Modifier.focusRequester(rows.getOrPut(filter.filter) { FocusRequester() }).layoutProbe("libraries.filter.${filter.filter}"),
-                )
+                key(filter.filter) {
+                    val row = remember { FocusRequester() }
+                    SideEffect { rows[filter.filter] = row }
+                    FilterFieldRow(
+                        filter.title,
+                        filterFieldSummary(filter, staged, serverId, browse.libraryKey),
+                        onClick = {
+                            opened = filter.filter
+                            onField(filter)
+                        },
+                        modifier = Modifier.focusRequester(row).layoutProbe("libraries.filter.${filter.filter}"),
+                    )
+                }
             }
         }
         return
