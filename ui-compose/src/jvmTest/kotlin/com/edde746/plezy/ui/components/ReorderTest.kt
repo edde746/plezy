@@ -141,4 +141,34 @@ class ReorderTest {
         waitForIdle()
         assertEquals(held, drawn())
     }
+
+    /** The queue goes on under the finger: the dragged row gets another index, or goes, and none stays lifted. */
+    @Test
+    fun aRowThatMovesUnderTheFingerEndsItsDrag() = runSkikoComposeUiTest(size = Size(400f, 400f), density = Density(1f)) {
+        val rows = mutableStateListOf("row0", "row1", "row2", "row3")
+        val moves = mutableListOf<Pair<String, Int>>()
+        lateinit var reorder: ReorderState
+        setContent {
+            val list = rememberLazyListState()
+            reorder = rememberReorderState(list, 0.dp)
+            LazyColumn(state = list) {
+                itemsIndexed(rows, key = { _, row -> row }) { index, row ->
+                    Box(Modifier.fillMaxWidth().height(40.dp).reorderItem(reorder, row, index).testTag(row)) {
+                        Box(Modifier.size(24.dp).testTag("$row handle").reorderHandle(reorder, row, index, rows.size) { key, to -> moves += key to to })
+                    }
+                }
+            }
+        }
+        onNodeWithTag("row2 handle").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(0f, 20f)) }
+        }
+        assertEquals("row2", reorder.dragging)
+        rows.removeAt(0)
+        waitForIdle()
+        assertEquals(null, reorder.dragging)
+        onRoot().performTouchInput { up() }
+        assertEquals(emptyList(), moves)
+        assertEquals(40.dp, onNodeWithTag("row2").getUnclippedBoundsInRoot().top)
+    }
 }

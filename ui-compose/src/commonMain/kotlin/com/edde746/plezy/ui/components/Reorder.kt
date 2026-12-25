@@ -220,15 +220,20 @@ internal fun Modifier.reorderDrag(state: ReorderState, key: String, index: Int, 
     val currentCount by rememberUpdatedState(count)
     val currentOnMove by rememberUpdatedState(onMove)
     return pointerInput(state, key, index) {
-        detectDragGestures(
-            onDragStart = { state.start(key, index) { currentCount } },
-            onDragEnd = { state.end(currentOnMove) },
-            onDragCancel = { state.cancel() },
-            onDrag = { change, amount ->
-                change.consume()
-                state.drag(amount.y)
-            },
-        )
+        try {
+            detectDragGestures(
+                onDragStart = { state.start(key, index) { currentCount } },
+                onDragEnd = { state.end(currentOnMove) },
+                onDragCancel = { state.cancel() },
+                onDrag = { change, amount ->
+                    change.consume()
+                    state.drag(amount.y)
+                },
+            )
+        } finally {
+            // The item left the list, or another took its index, under the finger.
+            if (state.dragging == key) state.cancel()
+        }
     }
 }
 
