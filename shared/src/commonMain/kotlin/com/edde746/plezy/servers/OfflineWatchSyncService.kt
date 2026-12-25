@@ -78,6 +78,8 @@ class OfflineWatchSyncService(
     private val minSyncInterval: Duration,
     /** Resume forces a full pass: phones and tablets, where the user switches devices. */
     private val forceSyncOnResume: Boolean,
+    /** The connections bound to a profile now (a Jellyfin or Emby connection's id is its user scope). */
+    private val boundConnections: suspend (profileId: String) -> Set<String>,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     /** Held while a push of queued actions runs. */
@@ -334,6 +336,7 @@ class OfflineWatchSyncService(
         adoptLegacyActions(profileId, availableProfileCount)
         val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
         val (exhausted, live) = queue.pendingActions(profileId).partition { it.syncAttempts >= MAX_SYNC_ATTEMPTS }
+        val bound = boundConnections(profileId)
         val pending = if (unsynced) exhausted else live
         if (pending.isNotEmpty()) Log.i(TAG) { "syncing ${pending.size} ${if (unsynced) "unsynced" else "pending"} watch actions" }
         // The items with an action that stays queued: their later ones wait for it.
@@ -351,8 +354,8 @@ class OfflineWatchSyncService(
                 Log.d(TAG) { "keeping action ${action.rowId} queued behind an earlier one of its item" }
                 continue
             }
-            if (queuedAsAnotherUser(action)) {
-                Log.w(TAG) { "keeping action ${action.rowId} queued: it names another user than the one its profile owns the download as" }
+            if (action.clientScopeId.let { it != null && isJellyfinUserScopeId(action.serverId, it) && it !in bound }) {
+                Log.w(TAG) { "keeping action ${action.rowId} queued: its user is no connection of its profile's" }
                 continue
             }
             if (action.serverId in unreachable || target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
@@ -805,17 +808,6 @@ class OfflineWatchSyncService(
         val downloaded = resolveActiveClientScopeId(serverId, downloads.downloadedClientScopeId(profileId, buildGlobalKey(serverId, itemId)))
         if (downloaded != null && isPlexProfileScopeId(downloaded) && !profileId.isNullOrEmpty()) return PlexProfileScopeId.of(serverId, profileId).value
         return downloaded
-    }
-
-    /**
-     * Whether [action] was queued (by an earlier release) as the user whose metadata a shared download holds rather than
-     * as the user its profile owns the download as: replayed, it would reach that other user's account.
-     */
-    private suspend fun queuedAsAnotherUser(action: OfflineWatchAction): Boolean {
-        val scope = action.clientScopeId ?: return false
-        if (isPlexProfileScopeId(scope)) return false
-        val own = downloads.downloadedClientScopeId(action.profileId, action.globalKey) ?: return false
-        return resolveActiveClientScopeId(action.serverId, own) != scope
     }
 
     /**

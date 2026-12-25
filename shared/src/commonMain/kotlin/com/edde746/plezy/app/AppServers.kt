@@ -254,7 +254,7 @@ class AppServers internal constructor(
         offlineMode = OfflineModeStore(manager, store, connectivity, profiles.bindState.map { it.binding }, scope)
         aggregation = DataAggregationService(manager) { playbackHistory.snapshot() }
         libraryEvents = LibraryEventService(manager, libraryContent, deletions, scope)
-        hiddenLibraries = HiddenLibrariesStore(data.libraryPrefs, scope = scope)
+        hiddenLibraries = HiddenLibrariesStore(data.libraryPrefs, scope = scope, activeProfileId = { profiles.active.value?.id })
         offlineWatchSync = OfflineWatchSyncService(
             queue = data.offlineWatch,
             downloads = downloads,
@@ -267,6 +267,7 @@ class AppServers internal constructor(
             scope = scope,
             minSyncInterval = if (formFactor == FormFactor.HANDHELD) Duration.ZERO else OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL,
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
+            boundConnections = { profileId -> bindings.bindingsForProfile(profileId).mapTo(mutableSetOf()) { it.connectionId } },
             timeSource = graph.timeSource,
         )
         offlineProgress = object : OfflineProgressQueue {
@@ -349,6 +350,7 @@ class AppServers internal constructor(
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
+            hiddenLibraries.refresh()
             profiles.activeId.drop(1).collect {
                 libraries.clear()
                 hiddenLibraries.refresh()

@@ -783,6 +783,7 @@ class AppSession(
             hidden = servers.hiddenLibraries,
             prefs = graph.data.libraryPrefs,
             profileId = profiles.active.value?.id,
+            activeProfileId = { profiles.active.value?.id },
             settings = graph.data.deviceSettings,
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
