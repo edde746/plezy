@@ -112,6 +112,7 @@ import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.BlankCard
+import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
@@ -203,6 +204,9 @@ internal class LibrariesFocus(val memory: FocusMemory) {
     var alphaBarReturns = false
     var alphaSettled: String? = null
 
+    /** The genre picked on Genres while Browse shows its titles ([GenrePickFocus]). */
+    var genre by mutableStateOf<GenrePick?>(null)
+
     /** The tab shows [id] first. */
     fun report(tab: LibraryTab, id: String?) {
         if (id == null) first.remove(tab) else first[tab] = itemKey(id)
@@ -225,6 +229,45 @@ internal class LibrariesFocus(val memory: FocusMemory) {
         RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback)
     }
 }
+
+/** A genre's tile picked ([key]); [back]: Back from Browse is returning to it. */
+internal data class GenrePick(val key: String, val back: Boolean = false)
+
+/**
+ * After a genre is picked on Genres, focus goes to Browse's first title once it shows, and Back from Browse returns to
+ * Genres ([onGenres]), focus on that genre. Leaving Browse another way forgets the pick.
+ */
+@Composable
+internal fun GenrePickFocus(tab: LibraryTab, focus: LibrariesFocus, touch: Boolean, onGenres: () -> Unit) {
+    val pick = focus.genre ?: return
+    val target = when {
+        touch -> null
+        !pick.back && tab == LibraryTab.BROWSE -> focus.first[LibraryTab.BROWSE]
+        pick.back && tab == LibraryTab.GENRES -> pick.key
+        else -> null
+    }
+    LaunchedEffect(pick, tab, target) {
+        if (tab != LibraryTab.BROWSE && tab != LibraryTab.GENRES) {
+            focus.genre = null
+            return@LaunchedEffect
+        }
+        target ?: return@LaunchedEffect
+        repeat(GENRE_FOCUS_FRAMES) {
+            withFrameNanos { }
+            if (focus.memory.place(target)) {
+                if (pick.back) focus.genre = null
+                return@LaunchedEffect
+            }
+        }
+    }
+    SystemBackHandler(enabled = !pick.back && tab == LibraryTab.BROWSE) {
+        focus.genre = pick.copy(back = true)
+        onGenres()
+    }
+}
+
+/** How many frames a genre's titles, or its tile on the way back, have to compose and take focus. */
+private const val GENRE_FOCUS_FRAMES = 30
 
 internal fun chipKey(tab: LibraryTab) = "$CHIP_PREFIX${tab.key}"
 
@@ -269,6 +312,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         store.selectTab(tab)
         focus.chip(tab)
     }
+    GenrePickFocus(state.tab, focus, touch) { store.selectTab(LibraryTab.GENRES) }
     // Browse's store, which a library with Browse makes as it shows: its options count on every tab.
     val browse = remember(store, state.selected?.globalKey, state.tabs) { if (LibraryTab.BROWSE in state.tabs) store.browse() else null }
     val optionsShown = browse == null || browseOptionsLoaded(browse)
@@ -1436,7 +1480,11 @@ private fun GenresTab(store: LibrariesScreenStore, focus: LibrariesFocus) {
                 ) {
                     items(state.items.size, key = { state.items[it].filterValue }) { index ->
                         val genre = state.items[index]
-                        GenreTile(genre, Modifier.rememberFocus(focus.memory, itemKey("genre/${genre.filterValue}"))) { store.openGenre(genre.filterValue) }
+                        val key = itemKey("genre/${genre.filterValue}")
+                        GenreTile(genre, Modifier.rememberFocus(focus.memory, key)) {
+                            focus.genre = GenrePick(key)
+                            store.openGenre(genre.filterValue)
+                        }
                     }
                 }
             }
