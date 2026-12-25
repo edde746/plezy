@@ -986,7 +986,8 @@ class MenuChoice(
 /**
  * The options of a choice (a sort order, a catalog, a genre, a setting's value), opened from an anchor: a
  * [PlezyDropdownMenu] at it (place both in a Box), on TV a [PlezySheet] titled [title] with the selected option
- * focused (in options that come in groups, the last group's: a sort's field under its directions), which a remote moves
+ * focused (in options that come in groups, the last group's: a sort's field under its directions; none selected there,
+ * that group's first: a sort's first field while the page's order is unknown), which a remote moves
  * through; a focused option already on screen and clear of the fades doesn't scroll it ([StayInViewSpec]), and it opens
  * at its top, scrolled to the selected option only when that is off screen. Fades over its top and bottom while it holds
  * more there ([scrollEdgeFades]), which a focused option is kept clear of. Picking an option calls [onPick] and closes
@@ -1010,7 +1011,7 @@ fun ChoiceMenu(
         onDismiss()
     }
     val lastGroup = choices.indexOfLast { it.heading != null }.coerceAtLeast(0)
-    val selectedIndex = (lastGroup until choices.size).firstOrNull { choices[it].selected } ?: choices.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val selectedIndex = (lastGroup until choices.size).firstOrNull { choices[it].selected } ?: choices.indexOfFirst { it.selected }.takeIf { it >= 0 } ?: lastGroup
     if (!menusAnchored()) {
         val initial = remember { FocusRequester() }
         PlezySheet(onDismiss = onDismiss, title = title, visible = expanded, initialFocus = initial, probe = "$probe.sheet") {

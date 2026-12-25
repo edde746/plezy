@@ -49,7 +49,8 @@ class SortChipTest {
         val tops = rows.map { onNode(hasText(it)).getBoundsInRoot().top }
         assertEquals(tops.sorted(), tops, "the rows in the order $rows")
         onAllNodes(hasText(T.common.clear)).assertCountEquals(0)
-        onNode(isFocused()).assert(hasText(T.libraries.ascending))
+        // Nothing is checked: the focus starts on the first order, as Libraries' starts on the order in effect.
+        onNode(isFocused()).assert(hasText(FIELDS[0].title))
         onNode(hasText(T.libraries.descending)).performClick()
         assertEquals(listOf(1), picks, "Descending")
     }
