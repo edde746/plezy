@@ -20,6 +20,13 @@ class DurationTextTest {
     }
 
     @Test
+    fun `the minutes unit alone is the languages own`() {
+        assertEquals("min", durationMinuteUnit("en"))
+        assertEquals("мин", durationMinuteUnit("bg"))
+        assertEquals("dk", durationMinuteUnit("tr"))
+    }
+
+    @Test
     fun `a duration writes at most its two largest units from the first above zero`() {
         assertEquals("1 w 5 d", formatDurationTextual(12.days + 3.hours + 17.minutes, "en"))
         assertEquals("1 w", formatDurationTextual(7.days + 3.hours, "en"), "a unit at zero ends it: no hours after zero days")

@@ -37,6 +37,10 @@ fun formatDurationTextual(duration: Duration, locale: String = T.locale): String
 /** [formatDurationTextual] of [milliseconds]. */
 fun formatDurationTextual(milliseconds: Long, locale: String = T.locale): String = formatDurationTextual(milliseconds.milliseconds, locale)
 
+/** The minutes' abbreviation [formatDurationTextual] uses. */
+internal fun durationMinuteUnit(locale: String = T.locale): String =
+    (DURATION_UNITS[Locales.resolve(locale)] ?: DURATION_UNITS.getValue("en")).minute
+
 private class DurationUnits(val week: String, val day: String, val hour: String, val minute: String, val second: String)
 
 /** Each shipped language's abbreviated units, CLDR's short forms where Plezy had none of its own. */

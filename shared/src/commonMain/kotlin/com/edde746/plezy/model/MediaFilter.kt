@@ -1,16 +1,25 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.format.durationMinuteUnit
 import com.edde746.plezy.net.UriComponent
 
 /** How the filter sheet edits a filter's value. */
 enum class FilterEditorKind { TOGGLE, VALUE_LIST, NUMBER, DATE, TEXT }
 
 /** The unit a numeric filter's value is entered in, and its scale to the server's. */
-enum class MediaFilterUnit(val scale: Long, val suffix: String?) {
-    NONE(1, null),
-    DURATION(60_000, "min"),
-    FILE_SIZE(1_000_000_000, "GB"),
+enum class MediaFilterUnit(val scale: Long) {
+    NONE(1),
+    DURATION(60_000),
+    FILE_SIZE(1_000_000_000),
     ;
+
+    /** The unit as the filter shows it after the number, in the interface language. */
+    val suffix: String?
+        get() = when (this) {
+            NONE -> null
+            DURATION -> durationMinuteUnit()
+            FILE_SIZE -> "GB"
+        }
 
     companion object {
         fun fromPlexSubType(subType: Any?): MediaFilterUnit = when (subType) {
