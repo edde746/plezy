@@ -238,13 +238,13 @@ fun NavigationScaffold(
         kind == NavigationKind.TV_SIDE -> TvCollapsedWidth
         else -> 0.dp
     }
-    val side = remember(start, sideWidth) { if (sideWidth > 0.dp) SideNavigation(start, sideWidth) else null }
+    val nav = remember { SideFocus() }
+    val side = remember(start, sideWidth) { if (sideWidth > 0.dp) SideNavigation(start, sideWidth) { nav.focused } else null }
     // A phone's top-level screen reaches up under the status bar (the window pads the app below the system bars, as
     // far whether they show or not: [appArea]).
     val density = LocalDensity.current
     val statusBar = if (show && kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } else 0.dp
     val overlap = remember(statusBar) { if (statusBar > 0.dp) StatusBarOverlap(statusBar) else null }
-    val nav = remember { SideFocus() }
     val entry = nav.entry
     val tv = side != null && kind == NavigationKind.TV_SIDE
     // Back on the desktop's rail and the TV column (a screen's own Back, a stack's pop, comes first): from the screen it
@@ -387,9 +387,9 @@ val statusBarOverlap: Dp
 
 /**
  * The rail or the TV column beside the current screen: the screen's place starts [inset] from the window's start edge,
- * and the navigation covers [width] from that edge.
+ * and the navigation covers [width] from that edge. [focused]: whether focus is on it.
  */
-class SideNavigation internal constructor(val inset: Dp, val width: Dp)
+class SideNavigation internal constructor(val inset: Dp, val width: Dp, val focused: () -> Boolean)
 
 /** The rail or the TV column beside the current screen; null without one (phones' bar, the player). */
 val LocalSideNavigation = staticCompositionLocalOf<SideNavigation?> { null }

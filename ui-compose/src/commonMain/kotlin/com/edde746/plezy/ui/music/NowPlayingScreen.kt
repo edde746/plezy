@@ -927,7 +927,7 @@ internal fun QueueList(state: NowPlayingUiState, store: NowPlayingStore, modifie
         if (from >= 0 && queue.currentIndex >= 0 && kotlin.math.abs(list.firstVisibleItemIndex - from) <= 1) list.animateScrollToItem(queue.currentIndex)
     }
     val touch = LocalWindowLayout.current.formFactor != FormFactor.TV
-    val reorder = rememberReorderState(GroupGap)
+    val reorder = rememberReorderState(list, GroupGap)
     val count = queue.rows.size
     val move = { key: String, to: Int -> store.reorder(queue.rows.indexOfFirst { it.key == key }, to) }
     LazyColumn(

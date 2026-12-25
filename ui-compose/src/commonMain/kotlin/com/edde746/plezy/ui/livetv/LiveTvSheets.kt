@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -495,7 +496,8 @@ internal const val LOGO_SIZE = 40
  */
 @Composable
 internal fun ReorderFavoritesSheet(reorder: ReorderFavoritesUiState, store: LiveTvStore, logo: (serverId: String?, thumb: String?) -> Artwork?) {
-    val drag = rememberReorderState(2.dp)
+    val list = rememberLazyListState()
+    val drag = rememberReorderState(list, 2.dp)
     var moving by remember { mutableStateOf<String?>(null) }
     val requesters = remember { HashMap<String, FocusRequester>() }
     val focusManager = LocalFocusManager.current
@@ -507,6 +509,7 @@ internal fun ReorderFavoritesSheet(reorder: ReorderFavoritesUiState, store: Live
     ) {
         LazyColumn(
             Modifier.weight(1f, fill = false),
+            state = list,
             contentPadding = PaddingValues(vertical = LocalPlezyDimens.current.focusReach),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

@@ -273,7 +273,7 @@ internal fun PlaylistRows(
     handles: EditHandles,
     list: LazyListState = rememberLazyListState(),
 ) {
-    val reorder = rememberReorderState(0.dp)
+    val reorder = rememberReorderState(list, 0.dp)
     // Resolved by key against the rows as they are at the drop.
     val current by rememberUpdatedState(rows)
     val drop = { key: String, to: Int ->

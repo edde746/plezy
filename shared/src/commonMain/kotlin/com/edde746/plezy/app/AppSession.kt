@@ -1802,8 +1802,16 @@ class AppSession(
     /** The settings pages' stores. */
     val settings: SettingsStores = SettingsStores(graph, platform, SessionSettings(), scope, externalPlayers)
 
-    /** Opens the web link [url] outside the app ([AppPlatform.openUrl]); any other link is dropped. */
+    /**
+     * Opens the web link [url] outside the app ([AppPlatform.openUrl]), or says that nothing on the device could
+     * ([notice]); any other link is dropped.
+     */
     fun openUrl(url: String) {
+        if (WebUrl.isWeb(url)) scope.launch { if (!platform.openUrl(url)) notify(T.explore.detail.linkUnavailable, isError = true) }
+    }
+
+    /** [openUrl] for a link the screen shows as a code as well: nothing is said where no app opens it. */
+    fun tryOpenUrl(url: String) {
         if (WebUrl.isWeb(url)) scope.launch { platform.openUrl(url) }
     }
 
