@@ -177,6 +177,18 @@ class TrackerPlaybackTest {
     }
 
     @Test
+    fun everyReportOfAPlaybackCarriesTheServersThreshold() = runTest {
+        val f = fixture(SIMKL)
+        // Jellyfin counts a watch strictly past 90 %.
+        f.backend.rule = WatchedRule.MediaBrowser.JELLYFIN
+        f.startAtZero()
+        f.moveTo(95)
+        f.stop(95)
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 95", "reconcile 95"), f.calls(SIMKL))
+        assertEquals(listOf(91, 91, 91), f.log.filter { it.service == SIMKL }.map { it.watchedPercent })
+    }
+
+    @Test
     fun theThresholdIsTheServersNotTheTrackersDefault() = runTest {
         val f = fixture(MYANIMELIST)
         f.resolver.animeTt[show] = 101

@@ -345,7 +345,7 @@ class TrackerCoordinator internal constructor(
                 }
                 if (!canWrite(current, p.item.libraryGlobalKey)) return@submit SendResult.NOT_SENT
                 if (owner.stopConfirmed) {
-                    reconcile(current, owner.tracker, p.item, percent)
+                    reconcile(current, owner.tracker, p.item, percent, p.watchedPercent)
                 } else {
                     // The stop never landed, so the service's own completion rule never ran: a history write instead.
                     applyWrite(owner.tracker, listOf(p.item), watched = true)
@@ -380,7 +380,7 @@ class TrackerCoordinator internal constructor(
                 }
                 if (held(target.service)) return@submit SendResult.NOT_SENT
                 try {
-                    target.tracker.scrobble(p.item.context, state, percent)
+                    target.tracker.scrobble(p.item.context, state, percent, p.watchedPercent)
                     if (state == ScrobbleState.STOP) target.stopConfirmed = true
                 } catch (e: CancellationException) {
                     throw e
@@ -394,13 +394,13 @@ class TrackerCoordinator internal constructor(
     }
 
     /** What went out, as [ServiceChannel.submit] asks; a stop's watch the service didn't take is queued. */
-    private suspend fun reconcile(b: BoundTracker, tracker: RealtimeScrobble, item: TrackedItem, percent: Double): SendResult {
+    private suspend fun reconcile(b: BoundTracker, tracker: RealtimeScrobble, item: TrackedItem, percent: Double, watchedPercent: Int): SendResult {
         if (held(b.service)) {
             retryLater(tracker, b, listOf(item), watched = true)
             return SendResult.NOT_SENT
         }
         try {
-            tracker.reconcileWatchedAfterStop(item.context, percent)
+            tracker.reconcileWatchedAfterStop(item.context, percent, watchedPercent)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -774,6 +774,9 @@ class TrackerCoordinator internal constructor(
             positionMillis = at.positionMillis
             if (at.durationMillis > 0) durationMillis = at.durationMillis
         }
+
+        /** Where the rule counts a watch, as the services take it: one number for the whole playback. */
+        val watchedPercent: Int = rule.watchedPercent
 
         /** The media server's own rule counts the position as watched. */
         val reachedThreshold: Boolean get() = rule.isWatched(positionMillis, durationMillis)

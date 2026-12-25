@@ -9,6 +9,12 @@ sealed interface WatchedRule {
     fun isWatched(positionMs: Long, durationMs: Long): Boolean
 
     /**
+     * The lowest whole percentage of the duration from which the rule counts every position as watched, for a service
+     * that takes one number. [isWatched] can count a position below it (credits, the last second, a short video).
+     */
+    val watchedPercent: Int
+
+    /**
      * Plex: `LibraryVideoPlayedThreshold` ([thresholdPercent], reached inclusively) and `LibraryVideoPlayedAtBehaviour`
      * ([playedAt]), with the item's own credits markers ([credits]). Where [playedAt] needs a credits marker the item
      * doesn't have, the threshold applies, as on the server.
@@ -18,6 +24,8 @@ sealed interface WatchedRule {
         val playedAt: PlayedAt = PlayedAt.EARLIEST,
         val credits: List<CreditsMarker> = emptyList(),
     ) : WatchedRule {
+        override val watchedPercent: Int get() = thresholdPercent
+
         override fun isWatched(positionMs: Long, durationMs: Long): Boolean {
             if (durationMs <= 0) return false
             val threshold = durationMs * thresholdPercent / 100.0
@@ -55,6 +63,9 @@ sealed interface WatchedRule {
      * or within a second of the end the video is played, and so is one shorter than [minResumeDurationSeconds].
      */
     data class MediaBrowser(val minResumePct: Int, val maxResumePct: Int, val minResumeDurationSeconds: Int) : WatchedRule {
+        /** Past [maxResumePct], strictly. */
+        override val watchedPercent: Int get() = maxResumePct + 1
+
         override fun isWatched(positionMs: Long, durationMs: Long): Boolean {
             if (positionMs <= 0 || durationMs <= 0) return false
             val percent = positionMs * 100.0 / durationMs
