@@ -372,7 +372,8 @@ class CollectionStore(
         val source = offlineSource ?: return
         val folder = collection ?: return
         scope.launch {
-            val feedback = source.delete(folder)
+            // The deletion goes ahead when the screen is left meanwhile.
+            val feedback = withContext(NonCancellable) { source.delete(folder) }
             message = feedback.message
             if (!feedback.isError) gone = true
             render()

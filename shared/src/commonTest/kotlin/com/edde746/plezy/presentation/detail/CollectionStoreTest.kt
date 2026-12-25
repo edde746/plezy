@@ -204,7 +204,7 @@ class CollectionStoreTest {
         var titles = listOf(movie("d1", 2001), movie("d2", 2002))
         val marks = mutableListOf<Boolean>()
 
-        /** Holds each mark until it completes. */
+        /** Holds each mark, and a deletion, until it completes. */
         var markGate: CompletableDeferred<Unit>? = null
         var deleted = 0
         var failDelete = false
@@ -220,6 +220,7 @@ class CollectionStoreTest {
             return DownloadFeedback(if (watched) "watched" else "unwatched", isError = false)
         }
         override suspend fun delete(folder: MediaItem): DownloadFeedback {
+            markGate?.await()
             deleted++
             return DownloadFeedback("deleted", isError = failDelete)
         }
@@ -276,6 +277,22 @@ class CollectionStoreTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(listOf(true), folder.marks)
+    }
+
+    @Test
+    fun `a deletion under way as a downloads folder is left still goes ahead`() = runTest {
+        val folder = Folder()
+        val gate = CompletableDeferred<Unit>()
+        folder.markGate = gate
+        val store = folderStore(folder)
+        runCurrent()
+        store.deleteDownloads()
+        store.confirmDelete(true)
+        runCurrent()
+        store.close()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1, folder.deleted)
     }
 
     @Test
