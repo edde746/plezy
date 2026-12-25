@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usa i tasti freccia per navigare nei controlli del lettore video",
     "watchTogetherRelay": "Relay di Guarda insieme",
     "watchTogetherRelayPublic": "Relay pubblico",
-    "watchTogetherRelayHint": "https://mio-relay.esempio.it",
+    "watchTogetherRelayHint": "https://mio-relay.example.com",
     "watchTogetherRelayInvalid": "Inserisci un URL di base HTTP o HTTPS valido per il relay.",
     "crashReporting": "Segnalazione degli arresti anomali",
     "crashReportingDescription": "Invia arresti anomali ed errori a Plezy con la versione dell'app, il modello del dispositivo e il sistema operativo. Percorsi dei file, indirizzi e token vengono rimossi.",

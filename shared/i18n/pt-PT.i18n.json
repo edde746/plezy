@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usar as teclas de seta para navegar pelos controlos do reprodutor",
     "watchTogetherRelay": "Servidor de retransmissão do Ver juntos",
     "watchTogetherRelayPublic": "Servidor de retransmissão público",
-    "watchTogetherRelayHint": "https://minha-retransmissao.exemplo.pt",
+    "watchTogetherRelayHint": "https://minha-retransmissao.example.com",
     "watchTogetherRelayInvalid": "Introduza um URL base de retransmissão HTTP ou HTTPS válido.",
     "crashReporting": "Relatórios de erros",
     "crashReportingDescription": "Envia falhas e erros ao Plezy com a versão da app, o modelo do dispositivo e o sistema operativo. Os caminhos de ficheiros, os endereços e os tokens são removidos.",

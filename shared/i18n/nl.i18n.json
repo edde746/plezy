@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Gebruik de pijltjestoetsen om door de videospelerbediening te navigeren",
     "watchTogetherRelay": "Relay voor Samen kijken",
     "watchTogetherRelayPublic": "Openbare relay",
-    "watchTogetherRelayHint": "https://mijn-relay.voorbeeld.nl",
+    "watchTogetherRelayHint": "https://mijn-relay.example.com",
     "watchTogetherRelayInvalid": "Voer een geldige HTTP- of HTTPS-basis-URL voor de relay in.",
     "crashReporting": "Crashrapportage",
     "crashReportingDescription": "Stuurt crashes en fouten naar Plezy met de appversie, het apparaatmodel en het besturingssysteem. Bestandspaden, adressen en tokens worden verwijderd.",

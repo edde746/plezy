@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Mit den Pfeiltasten durch die Videoplayer-Steuerung navigieren",
     "watchTogetherRelay": "Relay für gemeinsames Schauen",
     "watchTogetherRelayPublic": "Öffentliches Relay",
-    "watchTogetherRelayHint": "https://mein-relay.beispiel.de",
+    "watchTogetherRelayHint": "https://mein-relay.example.com",
     "watchTogetherRelayInvalid": "Gib eine gültige HTTP- oder HTTPS-Basis-URL für das Relay ein.",
     "crashReporting": "Absturzberichte",
     "crashReportingDescription": "Sendet Abstürze und Fehler mit App-Version, Gerätemodell und Betriebssystem an Plezy. Dateipfade, Adressen und Token werden entfernt.",

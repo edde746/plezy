@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Utiliser les touches fléchées pour parcourir les commandes du lecteur vidéo",
     "watchTogetherRelay": "Relais pour Regarder ensemble",
     "watchTogetherRelayPublic": "Relais public",
-    "watchTogetherRelayHint": "https://mon-relais.exemple.fr",
+    "watchTogetherRelayHint": "https://mon-relais.example.com",
     "watchTogetherRelayInvalid": "Saisissez une URL de base HTTP ou HTTPS valide pour le relais.",
     "crashReporting": "Rapports de plantage",
     "crashReportingDescription": "Envoie les plantages et les erreurs à Plezy avec la version de l’app, le modèle de l’appareil et le système. Les chemins de fichiers, les adresses et les jetons sont supprimés.",

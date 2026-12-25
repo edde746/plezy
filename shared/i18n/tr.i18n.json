@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Video oynatıcı kontrollerinde gezinmek için yön tuşlarını kullanın",
     "watchTogetherRelay": "Birlikte İzle Aktarıcısı (Relay)",
     "watchTogetherRelayPublic": "Herkese açık aktarıcı",
-    "watchTogetherRelayHint": "https://ornek-aktarici.com",
+    "watchTogetherRelayHint": "https://ornek-aktarici.example.com",
     "watchTogetherRelayInvalid": "Geçerli bir HTTP veya HTTPS aktarıcı adresi girin.",
     "crashReporting": "Çökme Bildirimi",
     "crashReportingDescription": "Çökmeleri ve hataları uygulama sürümü, cihaz modeli ve işletim sistemiyle birlikte Plezy'ye gönderir. Dosya yolları, adresler ve belirteçler kaldırılır.",

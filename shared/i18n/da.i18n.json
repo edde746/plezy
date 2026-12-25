@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Brug piletaster til at navigere videoafspillerkontroller",
     "watchTogetherRelay": "Relayserver til Se sammen",
     "watchTogetherRelayPublic": "Offentlig relayserver",
-    "watchTogetherRelayHint": "https://min-relay.eksempel.dk",
+    "watchTogetherRelayHint": "https://min-relay.example.com",
     "watchTogetherRelayInvalid": "Angiv en gyldig basis-URL til en HTTP- eller HTTPS-relayserver.",
     "crashReporting": "Fejlrapportering",
     "crashReportingDescription": "Sender nedbrud og fejl til Plezy med appversion, enhedsmodel og operativsystem. Filstier, adresser og tokens fjernes.",

@@ -299,7 +299,7 @@
     "videoPlayerNavigationDescription": "Użyj klawiszy strzałek do nawigacji kontrolkami odtwarzacza",
     "watchTogetherRelay": "Serwer pośredniczący funkcji „Oglądaj razem”",
     "watchTogetherRelayPublic": "Publiczny serwer pośredniczący",
-    "watchTogetherRelayHint": "https://moj-relay.przyklad.pl",
+    "watchTogetherRelayHint": "https://moj-relay.example.com",
     "watchTogetherRelayInvalid": "Wprowadź prawidłowy bazowy adres URL serwera pośredniczącego HTTP lub HTTPS.",
     "crashReporting": "Raportowanie błędów",
     "crashReportingDescription": "Wysyła awarie i błędy do Plezy razem z wersją aplikacji, modelem urządzenia i systemem operacyjnym. Ścieżki plików, adresy i tokeny są usuwane.",

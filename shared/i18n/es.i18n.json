@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usar las teclas de flecha para navegar por los controles del reproductor",
     "watchTogetherRelay": "Servidor de retransmisión de Ver juntos",
     "watchTogetherRelayPublic": "Servidor público",
-    "watchTogetherRelayHint": "https://mi-relay.ejemplo.com",
+    "watchTogetherRelayHint": "https://mi-relay.example.com",
     "watchTogetherRelayInvalid": "Introduce una URL base HTTP o HTTPS válida para el servidor de retransmisión.",
     "crashReporting": "Informes de errores",
     "crashReportingDescription": "Envía los cierres inesperados y los errores a Plezy con la versión de la app, el modelo del dispositivo y el sistema operativo. Se eliminan las rutas de archivos, las direcciones y los tokens.",
