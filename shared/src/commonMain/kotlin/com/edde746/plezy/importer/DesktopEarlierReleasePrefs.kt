@@ -41,6 +41,30 @@ fun readDesktopEarlierReleasePrefs(file: String): EarlierReleasePrefs? {
     return EarlierReleasePrefs.resolve(decodeDesktopPrefs(bytes))
 }
 
+/**
+ * Takes the credentials ([isCredentialKey]) out of the store [file]; a damaged one, which can still hold some, goes
+ * whole, as does the `.tmp` of an unfinished write.
+ */
+internal fun forgetDesktopCredentials(file: String) {
+    SystemFileSystem.delete(Path("$file.tmp"), mustExist = false)
+    val bytes = readFileOrNull(file) ?: return
+    val document = try {
+        parseStrictJson(bytes.decodeToString().removePrefix("\uFEFF")) as? JsonObject
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+    if (document == null) return SystemFileSystem.delete(Path(file))
+    val kept = document.filterKeys { !isCredentialKey(it.removePrefix(EarlierReleasePrefs.LEGACY_PREFIX)) }
+    if (kept.size < document.size) replaceFile(file, JsonObject(kept).toString().encodeToByteArray())
+}
+
+/** Replaces the file at [path] with [bytes] whole: a crash leaves the old one or the new one. */
+internal fun replaceFile(path: String, bytes: ByteArray) {
+    val staged = Path("$path.tmp")
+    SystemFileSystem.sink(staged).buffered().use { it.write(bytes) }
+    SystemFileSystem.atomicMove(staged, Path(path))
+}
+
 /** The bytes of the file at [path], or null if there is none. */
 internal fun readFileOrNull(path: String): ByteArray? {
     val file = Path(path)
@@ -149,7 +173,8 @@ private const val SEERR_SESSION_KEY = "seerr_session"
 private val SCOPED_CREDENTIAL = Regex("^(?:user_.+_)?(?:${(TRACKER_SESSION_KEYS + SEERR_SESSION_KEY).joinToString("|")})$")
 private val SEERR_METHODS = setOf("plex", "jellyfin", "emby", "local", "quickConnect")
 
-private fun isCredentialKey(key: String): Boolean =
+/** Whether [key], bare as [EarlierReleasePrefs] has it, holds the vault key, the legacy Plex token or a session. */
+internal fun isCredentialKey(key: String): Boolean =
     key == EarlierReleasePrefs.VAULT_KEY || key == LEGACY_PLEX_TOKEN || credentialBaseKey(key) != null
 
 /** The session slot [key] is, bare or scoped (`user_<scope>_trakt_session` → `trakt_session`). */

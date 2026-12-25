@@ -56,6 +56,13 @@ class TrackSelectionTest {
     }
 
     @Test
+    fun ofTwoRegionsOfALanguageTheIntentsOwnIsPicked() {
+        val rows = listOf(sub(1, "por", codec = "srt"), sub(2, "pob", codec = "srt"))
+        assertEquals(2, findSourceTrackForIntent(intent(language = "pt-BR", codec = "srt"), rows)?.id)
+        assertEquals(1, findSourceTrackForIntent(intent(language = "por", codec = "srt"), rows)?.id)
+    }
+
+    @Test
     fun forcedIntentPicksAFlagForcedRow() {
         val rows = listOf(sub(1, "fre", "French", codec = "srt"), sub(2, "fre", codec = "ass", forced = true))
         assertEquals(2, findSourceTrackForIntent(forcedIntent, rows)?.id)

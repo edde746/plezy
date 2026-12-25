@@ -118,7 +118,7 @@ fun StartupFailureScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "${T.startup.phaseLabel}: ${failure.phaseId} · ${failure.errorType}",
+                    "${T.startup.phaseLabel}: ${failure.phaseId} · ${failure.reason}",
                     Modifier.layoutProbe("startup.failure"),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

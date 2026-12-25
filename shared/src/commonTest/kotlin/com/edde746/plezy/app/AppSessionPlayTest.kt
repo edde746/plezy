@@ -414,6 +414,26 @@ class AppSessionPlayTest {
         app.close()
     }
 
+    @Test
+    fun aPlayAfterTheClosedPlayerWaitsForItsRoomToLetGoOfIt() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.play(FIRST)
+        runCurrent()
+        app.playbacks.roomRelease = { _, _ -> held }
+        assertNotNull(app.player.value).store.dispatch(PlayerCommand.Close)
+        app.play(SECOND)
+        runCurrent()
+        assertEquals(1, platform.playbacks.size, "two engines never play at once")
+
+        held.complete()
+        runCurrent()
+        assertTrue(platform.playbacks.first().scripted.released)
+        assertEquals(SECOND.url, platform.playbacks.last().scripted.loads.single().url)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
     /** A cast that gives up on its player after another play of the same was asked for. */
     @Test
     fun cancellingOnePlayLeavesALaterOneOfTheSameVideoOpening() = runTest {

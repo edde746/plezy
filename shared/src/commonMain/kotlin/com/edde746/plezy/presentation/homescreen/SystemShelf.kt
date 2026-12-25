@@ -92,7 +92,7 @@ class SystemShelf(private val homeScreen: HomeScreen?) {
             kind = kind,
             title = if (showEpisode) grandparentTitle!! else title.orEmpty(),
             episodeTitle = if (showEpisode) title else null,
-            description = summary,
+            description = summary.takeUnless { hideSpoilers && shouldHideSpoiler },
             posterSource = posterSource(client, artwork, hideSpoilers, episodePosterMode),
             durationMillis = durationMs ?: 0,
             positionMillis = viewOffsetMs ?: 0,

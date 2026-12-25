@@ -41,6 +41,20 @@ internal fun decodeDataStorePreferences(bytes: ByteArray): Map<String, DataStore
     return entries
 }
 
+/** The DataStore file [bytes] without the entries whose key is in [dropped]; the others keep their bytes. */
+internal fun withoutDataStoreEntries(bytes: ByteArray, dropped: (String) -> Boolean): ByteArray {
+    val kept = ArrayList<ByteArray>()
+    var start = 0
+    val reader = ProtoReader(bytes, 0, bytes.size)
+    reader.forEachField { field, r ->
+        var key: String? = null
+        if (field == 1) r.message().forEachField { entryField, entry -> if (entryField == 1) key = entry.string() else entry.skip() } else r.skip()
+        if (key?.let(dropped) != true) kept += bytes.copyOfRange(start, r.position)
+        start = r.position
+    }
+    return kept.fold(ByteArray(0), ByteArray::plus)
+}
+
 private fun decodeValue(reader: ProtoReader): DataStoreValue? {
     var value: DataStoreValue? = null
     reader.forEachField { field, r ->
@@ -68,7 +82,8 @@ private fun decodeValue(reader: ProtoReader): DataStoreValue? {
 
 /** Reads protobuf fields from [bytes] between [start] and [end]. */
 private class ProtoReader(private val bytes: ByteArray, start: Int, private val end: Int) {
-    private var position = start
+    var position = start
+        private set
     private var wireType = 0
 
     /** Calls [action] with each field number, positioned at its payload, which [action] must consume. */

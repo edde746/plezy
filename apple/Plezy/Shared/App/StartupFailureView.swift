@@ -119,7 +119,7 @@ struct StartupFailureView: View {
     }
 
     private var message: String {
-        let step = "\(T.shared.startup.phaseLabel): \(failure.phaseId) · \(failure.errorType)"
+        let step = "\(T.shared.startup.phaseLabel): \(failure.phaseId) · \(failure.reason)"
         switch fault {
         case .unreadable: return "\(T.shared.startup.dataUnreadableBody)\n\n\(T.shared.startup.resetExplanation)\n\n\(step)"
         case .newer: return "\(T.shared.startup.dataNewerBody)\n\n\(T.shared.startup.resetExplanation)\n\n\(step)"

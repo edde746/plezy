@@ -145,12 +145,18 @@ class AppBootstrap private constructor(
         /**
          * Resets the app's saved data after the start failed for it ([StartupFailureRecord.dataFault]) and the user
          * confirmed: [DataReset] over the start's [database] and [secrets], the app's own download folders under
-         * [downloads]' base directory and [downloadTempDirectory]. Nothing may have the database open; the platform
+         * [downloads]' base directory and [downloadTempDirectory], and the sign-ins left at [earlierRelease]. Nothing may have the database open; the platform
          * starts again afterwards, as a first run.
          */
         @Throws(Exception::class)
-        suspend fun resetData(database: DatabaseFactory, secrets: SecretStore, downloads: DownloadStoragePlatform?, downloadTempDirectory: String?) {
-            DataReset(database, secrets, downloads, downloadTempDirectory).reset()
+        suspend fun resetData(
+            database: DatabaseFactory,
+            secrets: SecretStore,
+            downloads: DownloadStoragePlatform?,
+            downloadTempDirectory: String?,
+            earlierRelease: EarlierReleaseLocations?,
+        ) {
+            DataReset(database, secrets, downloads, downloadTempDirectory, earlierRelease).reset()
         }
 
         /**

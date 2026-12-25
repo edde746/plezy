@@ -168,6 +168,12 @@ class MediaSourceInfoTest {
     }
 
     @Test
+    fun aPatternThatDoesNotCompileCountsAsUnset() {
+        val chapters = layout("Intro" to 84, "OP" to 90, "Episode" to 946, "ED" to 90, "Preview" to 15)
+        assertEquals(markersOf(fallback(chapters)), markersOf(fallback(chapters, introPattern = "(intro", creditsPattern = "[")))
+    }
+
+    @Test
     fun chaptersWithoutAnEndUseTheNextChapterStart() {
         val laid = layout("Prologue" to 60, "OP" to 90, "Part A" to 1140, "ED" to 90, "Preview" to 30)
         val extras = fallback(laid.take(4).map { MediaChapter(id = it.id, startTimeOffset = it.startTimeOffset, title = it.title) } + laid.last())

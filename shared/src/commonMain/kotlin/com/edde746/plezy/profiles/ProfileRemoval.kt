@@ -27,6 +27,7 @@ class ProfileRemoval(
     private val data: LocalData,
     private val downloads: ProfileDownloads?,
     private val seerr: SeerrAccounts,
+    private val forgetEarlierRelease: suspend () -> Unit = {},
 ) {
     private val teardown: ProfileTeardown get() = profiles.teardown
 
@@ -79,7 +80,8 @@ class ProfileRemoval(
 
     /**
      * Logs out of everything ([ProfileServices.logOutAll]), every profile's tracker connections, queued tracker writes
-     * and Seerr sessions first, so nothing below hands them to the next sign-in.
+     * and Seerr sessions first, so nothing below hands them to the next sign-in. The sign-ins an earlier release left on
+     * the device go too ([forgetEarlierRelease]).
      */
     suspend fun logOutAll() {
         val scopes = buildSet {
@@ -91,6 +93,7 @@ class ProfileRemoval(
         data.trackerAccounts.clear()
         seerr.forgetScopes(scopes)
         profiles.logOutAll()
+        forgetEarlierRelease()
     }
 
     private suspend fun forgetIntegrations(profileIds: Set<String>) {

@@ -19,6 +19,8 @@ internal class MemoryRecoveryStore(initial: Map<String, Any> = emptyMap()) : Rec
 
     override fun contains(key: String) = key in values
 
+    override fun keys(): Set<String> = values.keys
+
     override fun string(key: String) = values[key] as? String
 
     override fun boolean(key: String) = values[key] as? Boolean

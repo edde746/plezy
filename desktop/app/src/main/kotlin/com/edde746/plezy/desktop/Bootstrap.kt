@@ -65,7 +65,7 @@ internal object Bootstrap {
     suspend fun resetData(dataDir: Path? = null) {
         val device = Device(dataDir)
         val downloads = if (dataDir == null) DownloadStoragePlatform(BaseDirectory.APPLICATION_SUPPORT, { DesktopDownloads.appSupport() }, supportsSaf = false) else null
-        AppBootstrap.resetData(device.database, device.secrets, downloads, device.downloadTemp)
+        AppBootstrap.resetData(device.database, device.secrets, downloads, device.downloadTemp, earlierRelease(dataDir))
     }
 
     /** The database and secrets of this device, or of a `--data-dir` launch's device of its own. */

@@ -1,6 +1,7 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
+import com.edde746.plezy.importer.forgetEarlierReleaseCredentials
 import com.edde746.plezy.importer.retireRefused
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.ConfinedCatalogSource
@@ -399,7 +400,9 @@ class AppSession(
     )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */
-    private val removal = ProfileRemoval(profiles, graph.data, downloads?.controller, seerr)
+    private val removal = ProfileRemoval(profiles, graph.data, downloads?.controller, seerr) {
+        graph.earlierRelease?.let { forgetEarlierReleaseCredentials(it) }
+    }
 
     private val catalog = CatalogSources(
         trackerBindings = profiles.activeId.flatMapLatest { id -> id?.let(graph.trackers.accounts::bindings) ?: flowOf(emptyList()) },
@@ -1322,7 +1325,7 @@ class AppSession(
     private fun trackerMenuEntries(): List<MenuEntryProvider> {
         val online = { id: ServerId -> servers.manager.isClientOnline(id, null) }
         return listOf(
-            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated) { item, backend ->
+            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated, { profiles.active.value?.id }) { item, backend ->
                 val profileId = profiles.active.value?.id ?: return@RateMenuEntries
                 val store = RatingSheetStore.open(
                     graph.trackers.userRatings, profileId, item, backend, graph.scope,

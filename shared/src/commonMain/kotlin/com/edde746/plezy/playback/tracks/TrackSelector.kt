@@ -6,6 +6,7 @@ import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.SubtitlePlaybackMode
+import com.edde746.plezy.model.languageMatch
 import com.edde746.plezy.model.titleSaysSdh
 import com.edde746.plezy.playback.SystemMediaAccessibility
 import kotlinx.coroutines.CompletableDeferred
@@ -72,7 +73,7 @@ class TrackSelector(
     fun findAudioTrackByProfile(tracks: List<NativeAudioTrack>, profile: MediaServerUserProfile): NativeAudioTrack? {
         if (tracks.isEmpty() || !profile.autoSelectAudio) return null
         val preferred = profile.defaultAudioLanguage?.takeIf { it.isNotEmpty() } ?: return null
-        return tracks.firstOrNull { languageMatches(it.language, preferred) }
+        return tracks.firstInLanguage(preferred) { it.language }
     }
 
     private fun findSubtitleTrackByProfile(
@@ -82,7 +83,7 @@ class TrackSelector(
     ): NativeSubtitleTrack? {
         val candidates = if (forcedOnly) tracks.filter { it.effectiveForced } else tracks
         val preferred = profile.defaultSubtitleLanguage?.takeIf { it.isNotEmpty() } ?: return null
-        return candidates.firstOrNull { languageMatches(it.language, preferred) }
+        return candidates.firstInLanguage(preferred) { it.language }
     }
 
     private fun audioMatchesProfile(audio: NativeAudioTrack?, profile: MediaServerUserProfile): Boolean {
@@ -246,8 +247,14 @@ class TrackSelector(
         val full = tracks.filter { it.isReal && !it.effectiveForced }
         val order = compareBy<NativeSubtitleTrack> { !titleSaysSdh(it.title) }.thenBy { !it.isDefault }
         return listOfNotNull(profile?.defaultSubtitleLanguage?.takeIf { it.isNotEmpty() }, audio?.language)
-            .firstNotNullOfOrNull { language -> full.filter { languageMatches(it.language, language) }.minWithOrNull(order) }
+            .firstNotNullOfOrNull { language ->
+                full.filter { languageMatches(it.language, language) }.minWithOrNull(order.thenByDescending { languageMatch(it.language.orEmpty(), language) })
+            }
     }
+
+    /** The first of these tracks in [language], one of its region before another's; null when none is. */
+    private fun <T> List<T>.firstInLanguage(language: String, languageOf: (T) -> String?): T? =
+        maxByOrNull { languageMatch(languageOf(it).orEmpty(), language) }?.takeIf { languageMatches(languageOf(it), language) }
 
     /** [selectSubtitleTrack]'s rungs after the caller's preference: the server's selection, the profile's, the file's. */
     private fun selectSubtitleTrackBySource(
@@ -385,8 +392,8 @@ class TrackSelector(
         private val TRACK_LOAD_TIMEOUT = 10.seconds
 
         /**
-         * Whether [trackLanguage] is in [preferredLanguage]: case-insensitive, regions ignored (`en-US` is `en`), across
-         * ISO 639-1 and 639-2 codes; never by prefix (`est` is not `es`). Null never matches.
+         * Whether [trackLanguage] is in [preferredLanguage] ([languageMatch]): case-insensitive, regions ignored (`en-US`
+         * is `en`), across ISO 639-1 and 639-2 codes; never by prefix (`est` is not `es`). Null never matches.
          */
         fun languageMatches(trackLanguage: String?, preferredLanguage: String?): Boolean =
             languagesMatch(trackLanguage, preferredLanguage)

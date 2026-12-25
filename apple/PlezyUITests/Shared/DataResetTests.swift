@@ -39,9 +39,13 @@ final class DataResetTests: PlezyUITestCase {
         activate(skip)
         let cancel = require("startup.skipImportConfirm.cancel", "the question")
         #if os(tvOS)
-        // It takes no press while it still animates in.
+        let confirm = element("startup.skipImportConfirm.confirm")
         XCTAssertTrue(waitUntil(5) { cancel.hasFocus || self.focusedElement.frame == cancel.frame }, "the question opens on Cancel")
-        Thread.sleep(forTimeInterval: 1)
+        // It takes no press while it still animates in: it does once the focus moves.
+        XCTAssertTrue(waitUntil(5) {
+            XCUIRemote.shared.press(.up)
+            return confirm.hasFocus || self.focusedElement.frame == confirm.frame
+        }, "the question takes the remote")
         #endif
         shot("skip-question")
         #if os(tvOS)

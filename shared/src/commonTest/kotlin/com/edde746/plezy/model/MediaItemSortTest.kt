@@ -37,6 +37,15 @@ class MediaItemSortTest {
     }
 
     @Test
+    fun titlesOrderWordByWordThenByCase() {
+        val titles = listOf("Stargate", "star wars 2", "Star Trek", "Star Wars 1", "Star-Crossed", "Star")
+        assertEquals(
+            listOf("Star", "Star Trek", "Star Wars 1", "star wars 2", "Star-Crossed", "Stargate"),
+            titles.map { item(it, title = it) }.sortedWith(mediaItemSortComparator(MEDIA_SORT_KEY_TITLE, false, null)).map { it.id },
+        )
+    }
+
+    @Test
     fun titleDescendingReversesTheOrder() {
         val items = listOf(item("a", title = "Alpha"), item("b", title = "Beta"))
         assertEquals(listOf("b", "a"), sortedIds(items, MEDIA_SORT_KEY_TITLE, descending = true))

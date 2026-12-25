@@ -1,13 +1,7 @@
 package com.edde746.plezy.format
 
-import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
-
-internal actual fun localeOrder(locale: String): Comparator<String> {
-    val collator = Collator.getInstance(Locale.forLanguageTag(locale))
-    return Comparator { a, b -> collator.compare(a, b) }
-}
 
 internal actual fun localeContains(text: String, needle: String, locale: String): Boolean =
     localeFolded(needle, locale) in localeFolded(text, locale)

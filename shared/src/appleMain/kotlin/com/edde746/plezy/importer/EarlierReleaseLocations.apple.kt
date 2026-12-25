@@ -54,6 +54,19 @@ actual fun readEarlierReleasePrefs(location: EarlierReleasePreferencesLocation):
     is EarlierReleasePreferencesLocation.AndroidStores -> error("Android preference stores are read on Android")
 }
 
+internal actual fun forgetEarlierReleaseCredentials(location: EarlierReleasePreferencesLocation) = when (location) {
+    is EarlierReleasePreferencesLocation.UserDefaults -> forgetUserDefaultsCredentials(NSUserDefaults.standardUserDefaults, location.domain)
+    is EarlierReleasePreferencesLocation.JsonFile -> forgetDesktopCredentials(location.path)
+    is EarlierReleasePreferencesLocation.AndroidStores -> error("Android preference stores are changed on Android")
+}
+
+/** Takes the credentials ([isCredentialKey]) out of [domain], the domain [defaults] writes. */
+internal fun forgetUserDefaultsCredentials(defaults: NSUserDefaults, domain: String) {
+    for (key in defaults.persistentDomainForName(domain)?.keys.orEmpty()) {
+        if (key is String && isCredentialKey(key.removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) defaults.removeObjectForKey(key)
+    }
+}
+
 /**
  * Reads the earlier releases' preferences from the persistent domain [domain] of [defaults] (bare and `flutter.` keys
  * side by side). Numbers become bools, ints or doubles by their stored type; arrays of strings become lists; values of
@@ -65,7 +78,7 @@ actual fun readEarlierReleasePrefs(location: EarlierReleasePreferencesLocation):
  */
 fun readUserDefaultsEarlierReleasePrefs(defaults: NSUserDefaults, domain: String): EarlierReleasePrefs? {
     val stored = defaults.persistentDomainForName(domain) ?: return null
-    val written = stored.keys.any { it == EarlierReleasePrefs.MIGRATION_SENTINEL || (it is String && it.startsWith(EarlierReleasePrefs.LEGACY_PREFIX)) }
+    val written = stored.keys.any { it is String && EarlierReleasePrefs.isStoreKey(it) }
     if (!written) return null
     val values = LinkedHashMap<String, EarlierReleasePrefValue>()
     for ((key, value) in stored) {
