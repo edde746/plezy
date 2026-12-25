@@ -215,6 +215,22 @@ class DownloadManagerServiceRecoveryTest {
     }
 
     @Test
+    fun `a transfer that finished while the app was away completes instead of downloading again`() = runTest {
+        val finished = downloadTask("task-1", "srv:item-1", directory = "downloads/srv/item-1")
+        val manager = managerFor(records = listOf(TaskRecord(finished, TaskStatus.COMPLETE, 1.0)))
+        seedRow(DOWNLOADING, taskId = "task-1")
+        writeStored("downloads/srv/item-1/video.mp4")
+
+        manager.recoverInterruptedDownloads()
+        harness.idle()
+
+        val row = harness.library.getDownloadedMedia("srv:item-1")!!
+        assertEquals(COMPLETED.code, row.status)
+        assertNotNull(row.video_file_path)
+        assertNull(harness.library.getNextQueueItem())
+    }
+
+    @Test
     fun `cancels a stale task for a finished download without disturbing the row`() = runTest {
         val manager = managerFor(tasks = listOf(relocatedTask()))
         seedRow(COMPLETED, videoFilePath = "downloads/srv/item-1/video.mkv")

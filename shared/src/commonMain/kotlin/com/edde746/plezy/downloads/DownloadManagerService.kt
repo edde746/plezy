@@ -370,9 +370,10 @@ class DownloadManagerService internal constructor(
             failDownloadsWithoutFiles()
 
             CrashCapture.breadcrumb(Breadcrumb(BREADCRUMBS, "Scanning for orphaned downloads"))
-            for (item in database.getAllDownloads()) {
-                if (item.downloadStatus != DOWNLOADING) continue
-                if (item.global_key in completingKeys) continue
+            for (key in database.getAllDownloads().filter { it.downloadStatus == DOWNLOADING }.map { it.global_key }) {
+                if (key in completingKeys) continue
+                // Read anew: a report handled meanwhile may have moved it on.
+                val item = database.getDownloadedMedia(key)?.takeIf { it.downloadStatus == DOWNLOADING } ?: continue
                 // Every file stored, post-processing interrupted: the queue row keeps the supplementary intent.
                 if (item.nextMissingPartIndex == null) {
                     Log.i(TAG) { "Download ${item.global_key} has video but incomplete post-processing, completing" }
@@ -380,8 +381,14 @@ class DownloadManagerService internal constructor(
                     emitProgress(item.global_key, COMPLETED, 100)
                     continue
                 }
-                val task = item.bg_task_id?.let { downloader.taskForId(it) }
-                if (task == null) {
+                val taskId = item.bg_task_id
+                if (taskId == null || downloader.taskForId(taskId) == null) {
+                    // Its file is whole and its report on the way: the completion, whichever comes first, handles it once.
+                    val finished = taskId?.let { completedRecord(it) }
+                    if (finished != null) {
+                        scope.launch { logFailure("completion", finished.task) { onDownloadComplete(key, finished.task) } }
+                        continue
+                    }
                     Log.i(TAG) { "Re-queuing orphaned download: ${item.global_key}" }
                     database.updateDownloadStatus(item.global_key, QUEUED)
                     database.updateBgTaskId(item.global_key, null)
