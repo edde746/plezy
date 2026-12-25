@@ -128,9 +128,26 @@ jobs:
     name: Update WinGet manifest
     needs: resolve-release
     runs-on: ubuntu-latest
-    # komac authenticates with WINGET_TOKEN; GITHUB_TOKEN needs no scopes.
-    permissions: {}
+    # komac authenticates with WINGET_TOKEN.
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fill the manifest
+        run: |
+          curl --fail-with-body -L -o installer.exe \
+            "https://github.com/edde746/plezy/releases/download/$RELEASE_TAG/plezy-windows-installer.exe"
+          SHA256=$(sha256sum installer.exe | cut -d' ' -f1)
+          sed -i -e "s/RELEASE_VERSION/$RELEASE_TAG/g" -e "s/RELEASE_DATE/$(date -u +%F)/g" \
+            -e "s/INSTALLER_SHA256/${SHA256^^}/g" \
+            desktop/app/packaging/windows/winget/*.yaml
+
       # A new version: change the version and the checksum together.
       - name: Install komac
         env:
@@ -142,15 +159,13 @@ jobs:
           echo "$KOMAC_SHA256  komac.tar.gz" | sha256sum --check
           tar -xzf komac.tar.gz komac
 
-      # The manifest passes /WINGET=1 to the installer, which then records that WinGet installed it. cleanup deletes the
-      # fork's branches whose pull requests have merged.
+      # komac only submits the manifest: its update writes one of its own from the installer, which loses the switches.
+      # cleanup deletes the fork's branches whose pull requests have merged.
       - name: Open the manifest's pull request
         env:
-          RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
-          ./komac update edde746.Plezy --version "$RELEASE_TAG" --submit \
-            --urls "https://github.com/edde746/plezy/releases/download/$RELEASE_TAG/plezy-windows-installer.exe"
+          ./komac submit --yes desktop/app/packaging/windows/winget
           ./komac cleanup --only-merged
 
   update-appcast-branch:
