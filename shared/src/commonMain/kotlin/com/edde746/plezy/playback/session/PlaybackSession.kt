@@ -416,7 +416,8 @@ class PlaybackSession(
      */
     private fun open(asked: Target, context: PlaybackContext, options: PlaybackOptions, rollback: Rollback? = null) {
         // A watch-together room starts the file itself, once everyone is ready.
-        val target = if (roomOwnsStart()) asked.copy(autoStart = false) else asked
+        val roomStarts = roomOwnsStart() || request?.roomStart == true
+        val target = if (roomStarts) asked.copy(autoStart = false) else asked
         val result = context.result
         val url = checkNotNull(result.videoUrl)
         // The file replaced is no longer the way back for the one before it.
@@ -432,6 +433,8 @@ class PlaybackSession(
                 qualityPreset = if (quality?.explicit == true) target.quality else r.qualityPreset,
                 // A show's Play names its first item only: the next one plays on its own.
                 showPlay = r.showPlay && r.itemId == context.item.id,
+                // It names the play's own file: later ones ask [roomOwnsStart], and the viewer may have left the room.
+                roomStart = false,
             )
         }
         latch.reset()
@@ -492,7 +495,7 @@ class PlaybackSession(
         )
         // A room starts its files itself: neither what the viewer asked for nor the room's early commands do. They hold
         // for the file before, should this one be refused.
-        if (roomOwnsStart() || rollback == null && request?.roomStart == true) {
+        if (roomStarts) {
             pauseAsked?.let { rollback?.wasPlaying = !it }
             pauseAsked = null
         }
@@ -533,7 +536,7 @@ class PlaybackSession(
         newFile.rollback = rollback
         scope.launch { syncOffsets.applyFor(context.item) }
         // A room's speed is the room's, not the title's saved one.
-        if (request?.roomStart != true && !roomOwnsStart()) {
+        if (!roomStarts) {
             if (rollback != null && rollback.speed == null) rollback.speed = mutableEngineState.value.speed
             scope.launch { applySpeed(newFile) }
         }
@@ -1790,7 +1793,7 @@ class PlaybackSession(
     private suspend fun recover(atSeconds: Double): ReloadOutcome {
         val target = current?.target ?: return ReloadOutcome.REJECTED
         val play = file?.viewerPlaying ?: target.autoStart
-        return reload(target.copy(startPosition = atSeconds.seconds, autoStart = play && request?.roomStart != true), "stream recovery", showError = false).await()
+        return reload(target.copy(startPosition = atSeconds.seconds, autoStart = play), "stream recovery", showError = false).await()
     }
 
     private fun classify(error: Exception): PlaybackFailure.Server {

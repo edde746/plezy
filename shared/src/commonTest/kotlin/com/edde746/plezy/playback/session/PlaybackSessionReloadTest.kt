@@ -392,6 +392,24 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a stream a room started recovers playing once the viewer left the room`() = runTest {
+        with(rig()) {
+            play(movie()) { it.copy(roomStart = true, qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(600.0)
+            session.roomOwnsStart = { true }
+            session.engine.setPaused(false)
+            idle()
+            session.roomOwnsStart = { false }
+            at(300.0)
+            engine.report { it.copy(eof = true) }
+            idle()
+            assertEquals(2, engine.loads.size)
+            open(600.0)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
     fun `a file that reaches its end while a failed switch resolved has ended`() = runTest {
         with(rig()) {
             play(movie())
