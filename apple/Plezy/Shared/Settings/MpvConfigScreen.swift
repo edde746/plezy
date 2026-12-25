@@ -3,8 +3,7 @@ import PlezyKit
 
 /// mpv.conf: the one document, as a monospace text editor (iOS, macOS) or, on Apple TV, one field per line with
 /// Remove line and Add line; the Linux note; then the presets (Save as Preset..., each preset loading on a press, with
-/// Delete). Edits save on their own, debounced by the store; Back waits for the last one and stays, saying so, when
-/// it failed (on Apple TV, whose Back the system handles, a page left writes what is pending as it goes).
+/// Delete). Edits save on their own, debounced by the store, which writes what is pending as the page is left.
 /// Harness names: `settings.mpv.<text|line.i|line.i.number|line.i.remove|addLine|savePreset|preset.i|preset.i.delete>`.
 struct MpvConfigScreen: View {
     let app: AppModel
@@ -113,16 +112,6 @@ private struct MpvConfigContent: View {
             }
             .settingsForm()
         }
-        #if !os(tvOS)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(action: leave) { Image(systemName: "chevron.backward") }
-                    .accessibilityLabel(T.shared.common.back)
-                    .accessibilityIdentifier("settings.mpv.back")
-            }
-        }
-        #endif
         .appSheet(isPresented: $naming) {
             SettingTextSheet(
                 row: SettingTextRow(
@@ -155,9 +144,6 @@ private struct MpvConfigContent: View {
         .task {
             for await message in store.messages { toast = message }
         }
-        #if os(tvOS)
-        .onDisappear { Task { _ = await Self.flush(UncheckedBox(store)) } }
-        #endif
     }
 
     /// The TV line editor: a row per line, then Add line, which puts focus in the new line's field (Select opens its
@@ -177,18 +163,6 @@ private struct MpvConfigContent: View {
                 addedLine = nil
                 focusedLine = added
             }
-    }
-
-    /// Back: once what is pending is written; a write that failed keeps the page, saying so.
-    private func leave() {
-        let store = UncheckedBox(model.store)
-        Task {
-            if await Self.flush(store) {
-                app.navigator.back()
-            } else {
-                toast = SettingsEventMessage(text: T.shared.settings.saveFailed, error: true)
-            }
-        }
     }
 
     /// Writes what is pending, after the last edit; then stores the document as the preset `name`.

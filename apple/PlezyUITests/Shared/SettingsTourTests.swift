@@ -1099,14 +1099,12 @@ final class SettingsTourTests: PlezyUITestCase {
         return pages.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width > 0 })?.identifier
     }
 
-    /// Back one page, to `page`: the system's back button, or mpv.conf's own (the Mac's toolbar has Show Sidebar before
-    /// it).
+    /// Back one page, to `page`: the system's back button (the Mac's toolbar has Show Sidebar before it).
     private func backOne(to page: String) {
         #if os(iOS)
-        let back = element("settings.mpv.back").exists ? element("settings.mpv.back") : backButton
-        if back.exists { back.tap() }
+        if backButton.exists { backButton.tap() }
         #else
-        let back = element("settings.mpv.back").exists ? element("settings.mpv.back") : app.toolbars.buttons["chevron.backward"]
+        let back = app.toolbars.buttons["chevron.backward"]
         if back.exists { back.click() }
         #endif
         if !element(page).exists(within: 10) {
