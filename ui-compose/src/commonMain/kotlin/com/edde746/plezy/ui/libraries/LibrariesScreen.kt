@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.collapse
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.expand
 import com.edde746.plezy.ui.components.LocalHeaderExtraRoom
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.edde746.plezy.app.AppSession
@@ -160,6 +162,9 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.LocalPlezyColors
+import androidx.compose.material3.LocalContentColor
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -1290,9 +1295,11 @@ private fun FolderTree(browse: LibraryBrowseStore, store: LibrariesScreenStore, 
 }
 
 /**
- * A row of the folder tree, indented by its depth. A folder that plays ([playable]) ends in Play and Shuffle, and its
- * long press, secondary click or Menu key opens a Play and Shuffle menu; dismissed, focus goes back to the row. An
- * item's long press or secondary click opens its menu ([onMenu]).
+ * A row of the folder tree, indented by its depth. A folder that plays ([playable]) ends in Play and Shuffle, drawn over
+ * the row's end (in its focused colours while it has focus) rather than inside it, so a move toward the end from the
+ * row reaches them and one back from Play returns; its long press, secondary click or Menu key opens a Play and
+ * Shuffle menu; dismissed, focus goes back to the row. An item's long press or secondary click opens its menu
+ * ([onMenu]).
  */
 @Composable
 internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit, onPlay: (shuffle: Boolean) -> Unit) {
@@ -1300,10 +1307,17 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
     var menuOpen by remember { mutableStateOf(false) }
     val self = remember { FocusRequester() }
     val openMenu = { if (folderMenu) menuOpen = true else if (!row.folder) onMenu() }
+    val play = remember { FocusRequester() }
+    var rowFocused by remember { mutableStateOf(false) }
+    // The buttons' side by the app's direction, which its language sets; a search's start and end follow the window's.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box {
         PlezySurface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth().focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
+            modifier = modifier.fillMaxWidth().focusRequester(self)
+                .focusProperties { if (folderMenu) { if (rtl) left = play else right = play } }
+                .onFocusChanged { rowFocused = it.isFocused }
+                .menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
                 .semantics {
                     if (row.folder || row.expandable) {
                         if (row.expanded) collapse { onClick(); true } else expand { onClick(); true }
@@ -1330,10 +1344,8 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
                 if (row.folder) {
                     Icon(PlezyIcons.Folder, contentDescription = null, Modifier.size(24.dp))
                     Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (playable) {
-                        PlezyIconButton(PlezyIcons.PlayArrow, T.common.play, onClick = { onPlay(false) }, style = IconButtonStyle.PLAIN, size = 36.dp)
-                        PlezyIconButton(PlezyIcons.Shuffle, T.common.shuffle, onClick = { onPlay(true) }, style = IconButtonStyle.PLAIN, size = 36.dp)
-                    }
+                    // Play and Shuffle's room, as wide and tall as they are: they lie over it.
+                    if (playable) Spacer(Modifier.size(FolderButton * 2 + 12.dp, FolderButton))
                 } else {
                     val thumb = if (row.wide) Modifier.size(128.dp, 72.dp) else Modifier.size(48.dp, 72.dp)
                     RemoteImage(
@@ -1351,6 +1363,23 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
                         row.metadata?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1) }
                     }
                     if (row.watched) Icon(PlezyIcons.CheckCircle, contentDescription = null, Modifier.size(20.dp))
+                }
+            }
+        }
+        if (folderMenu) {
+            val colors = LocalPlezyColors.current
+            val content = if (rowFocused && isFocusVisible()) colors.onFocusFill(LocalPlezyDimens.current.focusGrows) else LocalContentColor.current
+            CompositionLocalProvider(LocalContentColor provides content) {
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlezyIconButton(
+                        PlezyIcons.PlayArrow,
+                        T.common.play,
+                        onClick = { onPlay(false) },
+                        modifier = Modifier.focusRequester(play).focusProperties { if (rtl) right = self else left = self },
+                        style = IconButtonStyle.PLAIN,
+                        size = FolderButton,
+                    )
+                    PlezyIconButton(PlezyIcons.Shuffle, T.common.shuffle, onClick = { onPlay(true) }, style = IconButtonStyle.PLAIN, size = FolderButton)
                 }
             }
         }
@@ -1416,6 +1445,9 @@ private fun GenresTab(store: LibrariesScreenStore, focus: LibrariesFocus) {
 }
 
 private val GENRE_TILE_WIDTH = 160.dp
+
+/** A folder row's Play and Shuffle. */
+private val FolderButton = 36.dp
 
 /** A genre: its art under its accent colour, its name over it. */
 @Composable

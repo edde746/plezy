@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -16,7 +18,29 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.navigation.TopLevelDestination
+import com.edde746.plezy.presentation.theme.Appearance
+import com.edde746.plezy.presentation.theme.AppearanceSettings
+import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
+import com.edde746.plezy.ui.components.OverlayHostBox
+import com.edde746.plezy.ui.navigation.NavigationScaffold
+import com.edde746.plezy.ui.theme.LocalAppearance
+import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.edde746.focus.LocalScreenFocus
+import dev.edde746.focus.ScreenFocus
+import dev.edde746.focus.arrowKeyFocus
+import dev.edde746.focus.focusGate
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
@@ -61,6 +85,53 @@ class MusicDetailFocusTest {
             onNode(track(track)).assertIsFocused()
         }
         onNode(play).assertExists()
+    }
+
+    /**
+     * Left from Play, the first of an artist's buttons, goes into the TV navigation column beside the page, never to an
+     * album card further down that lies more to the left.
+     */
+    @Test
+    fun leftFromAnArtistsPlayGoesToTheNavigationColumn() = towardTheColumn(LayoutDirection.Ltr)
+
+    /** Right to left, the column on the right: Right from Play goes into it, Left to Shuffle. */
+    @Test
+    fun inARightToLeftLayoutRightFromAnArtistsPlayGoesToTheNavigationColumn() = towardTheColumn(LayoutDirection.Rtl)
+
+    private fun towardTheColumn(direction: LayoutDirection) = runComposeUiTest {
+        val artist = screens.artist(Route.MusicArtist(SERVER, "artist"))
+        setContent {
+            val owner = remember { backOwner() }
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalLayoutDirection provides direction) {
+                PlezyTheme {
+                    Box(Modifier.size(960.dp, 540.dp)) {
+                        AdaptiveLayout(FormFactor.TV, Modifier.arrowKeyFocus()) {
+                            CompositionLocalProvider(LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.TV, supporterUnlocked = false)) {
+                                OverlayHostBox {
+                                    NavigationScaffold(TopLevelDestination.entries, TopLevelDestination.LIBRARIES, onSelect = {}, showNavigation = true, atRoot = false) {
+                                        val screen = remember { ScreenFocus { true } }
+                                        Box(Modifier.fillMaxSize().then(screen.modifier).focusGate { true }) {
+                                            CompositionLocalProvider(LocalScreenFocus provides screen) { ArtistScreen(artist, menu, onBack = {}) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        val toColumn = if (direction == LayoutDirection.Ltr) Key.DirectionLeft else Key.DirectionRight
+        val toShuffle = if (direction == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
+        onNode(play).assertIsFocused()
+        key(toShuffle)
+        onNode((hasText(T.common.shuffle) or hasContentDescription(T.common.shuffle)) and hasClickAction()).assertIsFocused()
+        key(toColumn)
+        onNode(play).assertIsFocused()
+        key(toColumn)
+        val libraries = TopLevelDestination.LIBRARIES.label
+        onNode(isFocused() and (hasText(libraries) or hasContentDescription(libraries))).assertExists()
     }
 
     @Test

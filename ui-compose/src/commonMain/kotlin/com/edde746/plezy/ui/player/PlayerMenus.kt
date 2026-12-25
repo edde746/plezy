@@ -26,7 +26,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToLong
 import androidx.compose.foundation.background
@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import dev.edde746.focus.isFocusVisible
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -844,14 +849,31 @@ private fun TrackList(
     modifier: Modifier,
     footer: @Composable () -> Unit,
 ) {
-    val selected = if (focusSelected) tracks.indexOfFirst { it.selected } else -1
+    val picked = tracks.indexOfFirst { it.selected }
+    val selected = if (focusSelected) picked else -1
+    // The tracks go while the next video opens, and the focus a track had goes to the entries after them: it comes back
+    // to the selected track once they return, unless a key has moved it on meanwhile.
+    val onTrack = remember { booleanArrayOf(false) }
+    val pickedRow = remember { FocusRequester() }
+    var regain by remember { mutableStateOf(false) }
+    LaunchedEffect(tracks.isEmpty()) { if (tracks.isEmpty() && onTrack[0]) regain = true }
+    LaunchedEffect(regain, picked) {
+        if (!regain || picked < 0) return@LaunchedEffect
+        // The rows are laid out by the next frame.
+        withFrameNanos { }
+        pickedRow.requestFocus()
+        regain = false
+    }
     CentredList(
         tracks.size,
         selected,
-        modifier,
+        modifier.onPreviewKeyEvent {
+            if (regain && it.type == KeyEventType.KeyDown) regain = false
+            false
+        },
         footer = {
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = PlezyColors.Hairline)
-            footer()
+            Column(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onTrack[0] = false }) { footer() }
         },
     ) { index, rowModifier ->
         val track = tracks[index]
@@ -862,6 +884,8 @@ private fun TrackList(
             track.label,
             onClick = { onCommand(select(track)) },
             modifier = rowModifier.menuItem(index, index == selected, initial)
+                .then(if (index == picked) Modifier.focusRequester(pickedRow) else Modifier)
+                .onFocusChanged { if (it.isFocused) onTrack[0] = true }
                 .then(if (secondAction != null) Modifier.menuGestures(toggleSecond) else Modifier),
             selected = track.selected,
             detail = track.detail,
@@ -1074,9 +1098,9 @@ private fun CustomSpeedControl(speed: SpeedControl, initial: FocusRequester, onC
 }
 
 /**
- * A page's slider (a delay's, the custom speed's): a 3 dp line under a round knob (12 dp, 18 dp with focus). With
- * focus, D-pad or arrow left and right step it ([onStep], up to the right in a left-to-right layout). Screen readers
- * name it by [label] and read [valueLabel].
+ * A page's slider (a delay's, the custom speed's): a 3 dp line under a round knob ([StepKnob]). With focus, D-pad or
+ * arrow left and right step it ([onStep], up to the right in a left-to-right layout). Screen readers name it by [label]
+ * and read [valueLabel].
  */
 @Composable
 private fun StepSlider(
@@ -1101,7 +1125,7 @@ private fun StepSlider(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactions,
-        thumb = { SliderDefaults.Thumb(interactions, colors = colors, thumbSize = if (focused) DpSize(18.dp, 18.dp) else DpSize(12.dp, 12.dp)) },
+        thumb = { StepKnob(focused && isFocusVisible()) },
         track = { state -> SliderDefaults.Track(state, Modifier.height(3.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
         modifier = modifier
             .fillMaxWidth()
@@ -1121,6 +1145,24 @@ private fun StepSlider(
             },
     )
 }
+
+/**
+ * [StepSlider]'s knob: 12 dp, and with focus 18 dp in a halo, as the timeline's thumb shows it. It lays out at 12 dp
+ * either way, so the line keeps its length and the row its height.
+ */
+@Composable
+private fun StepKnob(focused: Boolean) {
+    val color = PlezyColors.Text
+    Spacer(
+        Modifier.size(StepKnobSize).drawBehind {
+            if (focused) drawCircle(color.copy(alpha = 0.24f), radius = (StepKnobFocused + 12.dp).toPx() / 2)
+            drawCircle(color, radius = (if (focused) StepKnobFocused else StepKnobSize).toPx() / 2)
+        },
+    )
+}
+
+private val StepKnobSize = 12.dp
+private val StepKnobFocused = 18.dp
 
 /** A held − or + steps the delay by this much, every [RepeatMillis]. */
 internal const val RepeatSeconds = 1.0
