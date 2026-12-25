@@ -368,7 +368,9 @@ final class PlayerSheetsTests: PlezyUITestCase {
     func testTheKeypadsEnterIsReturn() throws {
         try openPlayer()
         for key in [XCUIKeyboardKey.return, .enter] {
+            // In the credits the first Escape takes down the next episode's offer, the second the controls.
             app.typeKey(.escape, modifierFlags: [])
+            if !waitUntil(2, { self.state("controls") == "false" }) { app.typeKey(.escape, modifierFlags: []) }
             if !waitUntil(5, { self.state("controls") == "false" }) { return fail("Escape left the controls up: \(stateReading)") }
             app.typeKey(key, modifierFlags: [])
             if !waitUntil(5, { self.state("controls") == "true" }) { return fail("\(key == .enter ? "Enter" : "Return") did nothing: \(stateReading)") }
