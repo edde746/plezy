@@ -106,6 +106,11 @@ class ActiveProfileBinder(
     private var awaitsPick = false
     private var pendingRebind = false
     private var pendingSameIdRebind = false
+    private var networkCameUp = false
+
+    // The next pass repeats a failed one because the network came up: it asks for no PIN, and uses the token the
+    // failed one had for the profile.
+    private var networkRetry = false
     private var bindGeneration = 0
     private var hasBoundOnce = false
     private var initialBindMayPromptPin = true
@@ -141,20 +146,25 @@ class ActiveProfileBinder(
         work.launch {
             connectivityChanges.collectLatest {
                 delay(NETWORK_SETTLES)
-                if (it.hasNetwork) work.launch { rebindUnregistered() }
+                if (!it.hasNetwork) return@collectLatest
+                if (switching) networkCameUp = true else if (failedUnregistered()) work.launch { retryForNetwork() }
             }
         }
     }
 
     /**
-     * Binds the active profile again when its last bind failed offline before registering every server (a Plex token
-     * plex.tv couldn't be asked for): the manager reconnects only registered ones.
+     * The last bind failed offline before registering every server (a Plex token plex.tv couldn't be asked for): the
+     * manager reconnects only registered ones, so the profile takes a bind once the network is up.
      */
-    private suspend fun rebindUnregistered() {
-        val bind = state.value
-        if (bind.binding || !bind.connectivityOnlyFailure) return
+    private fun failedUnregistered(): Boolean {
+        if (!lastFailureConnectivityOnly) return false
         val registered = manager.registeredServerIds.toSet()
-        if (servers.state.value.expectedServerIds.any { it !in registered }) rebindActive()
+        return servers.state.value.expectedServerIds.any { it !in registered }
+    }
+
+    private suspend fun retryForNetwork() {
+        networkRetry = true
+        rebindActive()
     }
 
     /** The outcome of the bind running now, or of the last one. */
@@ -210,8 +220,8 @@ class ActiveProfileBinder(
             pendingRebind = true
             return
         }
-        if (id == lastBoundProfileId) return
-        if (id != null && id == lastFailedProfileId) return
+        // No profile always takes its pass: the servers of the one that went are dropped, also after a failed bind.
+        if (id != null && (id == lastBoundProfileId || id == lastFailedProfileId)) return
         // Undispatched: the bind is marked started before the change's caller goes on.
         work.launch(start = CoroutineStart.UNDISPATCHED) { rebind() }
     }
@@ -239,7 +249,9 @@ class ActiveProfileBinder(
             do {
                 pendingRebind = false
                 pendingSameIdRebind = false
+                networkCameUp = false
                 success = runRebindOnce()
+                if (networkCameUp && failedUnregistered()) retryForNetwork()
                 // A change during the pass gets a pass of its own, also back to the profile bound before: the
                 // superseded pass may have touched its servers already.
             } while (pendingSameIdRebind || pendingRebind)
@@ -254,6 +266,9 @@ class ActiveProfileBinder(
         bindingProfileId = provider.active.value?.id
         markBindingStarted()
         val generation = ++bindGeneration
+        val retry = networkRetry
+        networkRetry = false
+        val triedToken = provider.active.value?.let { active -> plexBindTokens[active.parentConnectionId]?.profileId == active.id } == true
         plexBindTokens.clear()
         var success = false
         lastFailureConnectivityOnly = false
@@ -285,7 +300,7 @@ class ActiveProfileBinder(
             if (!isCurrentBind(profile.id, generation)) return false
 
             // Only a bind the user started, or the session's first, may ask for a PIN.
-            val allowPinPrompt = userInitiated || (!hasBoundOnce && initialBindMayPromptPin)
+            val allowPinPrompt = userInitiated || (!retry && !hasBoundOnce && initialBindMayPromptPin)
             initialBindMayPromptPin = true
 
             val profileServers = expectedServerIds(profile, joinRows, connectionsById)
@@ -296,7 +311,7 @@ class ActiveProfileBinder(
 
             val results = coroutineScope {
                 listOfNotNull(
-                    (profile as? PlexHomeProfile)?.let { async { bindPlexHome(it, joinRows, connectionsById, allowPinPrompt, generation) } },
+                    (profile as? PlexHomeProfile)?.let { async { bindPlexHome(it, joinRows, connectionsById, allowPinPrompt, retry && triedToken, generation) } },
                     async { bindJoinRows(profile, joinRows, connectionsById, allowPinPrompt, generation) },
                 ).awaitAll()
             }
@@ -399,6 +414,7 @@ class ActiveProfileBinder(
         joinRows: List<ProfileConnection>,
         connectionsById: Map<String, StoredConnection>,
         allowPinPrompt: Boolean,
+        reuseToken: Boolean,
         generation: Int,
     ): BindResult {
         val parentId = profile.parentConnectionId
@@ -417,7 +433,7 @@ class ActiveProfileBinder(
         if (!isCurrentBind(profile.id, generation)) return BindResult.EMPTY
         val preVerified = plexHomePreVerified.remove(profile.id)
         val allowPin = allowPinPrompt || preVerified
-        val useCache = shouldUsePlexHomeTokenCache(preVerified, hasBoundOnce)
+        val useCache = reuseToken || shouldUsePlexHomeTokenCache(preVerified, hasBoundOnce)
         val cachedToken = if (useCache) joinRows.firstOrNull { it.connectionId == parentId }?.userToken?.ifEmpty { null } else null
         return bindPlexWithTokenPolicy(
             auth = auth,

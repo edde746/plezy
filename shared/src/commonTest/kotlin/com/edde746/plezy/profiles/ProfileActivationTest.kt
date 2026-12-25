@@ -314,6 +314,20 @@ class ProfileActivationTest {
     }
 
     @Test
+    fun aProfileKeptOfflineThatGoesLeavesNoServer() = profileTest { h ->
+        h.twoUsersOfOneServer()
+        h.mediaBrowser.health += mapOf(jfA.id to HealthStatus.OFFLINE, jfB.id to HealthStatus.OFFLINE)
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+        assertEquals(listOf(jfB.serverId), h.manager.registeredServerIds)
+
+        h.data.profiles.remove("local-b")
+        h.services.active.first { it == null }
+        h.settled()
+
+        assertEquals(emptyList(), h.manager.registeredServerIds)
+    }
+
+    @Test
     fun aServerThatAnswersOnlyTheOtherUserIsNeverTheOtherUsers() = profileTest { h ->
         h.twoUsersOfOneServer()
         h.mediaBrowser.health[jfB.id] = HealthStatus.OFFLINE
@@ -372,6 +386,84 @@ class ProfileActivationTest {
         assertTrue(h.settled().succeeded)
         assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
         assertFalse(h.manager.isRegisteredForOtherProfile(ServerId("srv-1"), "local-b"))
+    }
+
+    @Test
+    fun aNetworkThatComesUpWhileTheBindStillFailsIsNotMissed() = profileTest { h ->
+        h.plexUserWithoutToken { true }
+        val answer = h.plexTv
+        val asked = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        h.plexTv = { request ->
+            if (request.url.encodedPath.endsWith("/switch") && asked.complete(Unit)) {
+                gate.await()
+                // Not retried by the client, so the bind fails.
+                jsonResponse("{}", 404)
+            } else {
+                answer(request)
+            }
+        }
+        h.data.profiles.upsert(local("local-a"))
+        h.identity.setActiveProfileId("local-a")
+        assertTrue(h.startAndSettle())
+        val switch = async { h.services.switchProfile(h.profile("local-b"), h.pinPrompt) }
+        asked.await()
+
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(3.seconds)
+        gate.complete(Unit)
+
+        assertEquals(ProfileSwitchResult.SWITCHED, switch.await())
+        assertTrue(h.services.bindState.value.succeeded)
+        assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
+    }
+
+    @Test
+    fun aProtectedHomeUserKeptOfflineBindsWithTheTokenItsPinGave() = profileTest { h ->
+        var online = false
+        h.plexTv = { request ->
+            val body = resources(serverJson(accessToken = "fresh-user-token"))
+            if (online || request.url.encodedPath.endsWith("/switch")) plexTvAnswer(request, "fresh-user-token", body) else jsonResponse("{}", 503)
+        }
+        h.services.pinPrompt = h.pinPrompt
+        h.store(plexAccount())
+        h.cacheHomeUsers("plex.account", user)
+        h.data.downloadLibrary.addDownloadOwner(homeId, "srv-1:item-1")
+        h.data.profiles.upsert(local("local-a"))
+        h.identity.setActiveProfileId("local-a")
+        assertTrue(h.startAndSettle())
+        h.pins = mutableListOf("1234")
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile(homeId), h.pinPrompt))
+        assertFalse(h.services.bindState.value.succeeded)
+
+        online = true
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(5.seconds)
+
+        assertTrue(h.settled().succeeded)
+        assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
+        assertEquals(1, h.requestsTo("/switch").size)
+        assertEquals(1, h.prompts.size)
+    }
+
+    @Test
+    fun aNetworkThatComesBackAsksForNoPin() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token") }
+        h.services.pinPrompt = h.pinPrompt
+        h.store(plexAccount())
+        h.cacheHomeUsers("plex.account", user)
+        h.identity.setActiveProfileId(homeId)
+        h.services.start(allowInitialPinPrompt = false)
+        h.services.bootRoute()
+        assertFalse(h.services.awaitBindingSettle())
+
+        repeat(2) {
+            h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+            advanceTimeBy(5.seconds)
+        }
+
+        assertEquals(emptyList(), h.prompts)
+        assertFalse(h.settled().succeeded)
     }
 
     @Test
