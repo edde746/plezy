@@ -267,8 +267,9 @@ data class QueueEntry(
  *   from the end.
  * @param stoppedByServer the server ended this playback's session (an admin's stop) and the viewer hasn't played since:
  *   the video may play out what it buffered, but nothing starts the next item for the viewer.
- * @param nextFailures how often the next item, started by the end of the video or its credits, failed to open because its server
- *   didn't answer: each one offers it again ([com.edde746.plezy.playback.session.playNextRetryPresentation]).
+ * @param nextFailures how often the next item, started by the end of the video or its credits, failed to open because
+ *   its server didn't answer: each one offers it again
+ *   ([com.edde746.plezy.playback.session.playNextRetryPresentation]).
  * @param connectionLost the video waits for data from its server, and that server didn't answer when asked as the wait
  *   began: the stream keeps reconnecting meanwhile. False again once the stream plays.
  */

@@ -1531,8 +1531,7 @@ class PlaybackSession(
     /**
      * The app sat in the background on a TV: the video, paused, gives the engine's decoders back for other apps (the
      * engine unloads it) and its server session ends (the stopped report, retried while the TV's network wakes), keeping
-     * where it was for [restoreAfterBackground]. False while a reload or the first frame is on its way:
-     * ask again later.
+     * where it was for [restoreAfterBackground]. False while a reload or the first frame is on its way: ask again later.
      */
     override fun suspendInBackground(): Boolean {
         val file = file
