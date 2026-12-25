@@ -23,12 +23,16 @@ interface LinkProfiles {
     /** The main screen shows, no sign-in or required profile choice over it; [DeepLinks.pump] once it does. */
     val entered: Boolean
 
+    /** The picker a return to the app owes covers it: a link's profile is picked there, the active one's PIN asked too. */
+    val picking: Boolean
+
     val profiles: List<Profile>
 
     val activeProfileId: String?
 
     /**
-     * Activates [profile], asking for its PIN when it is protected. Cancelled while it asks, it takes the PIN off the
+     * Activates [profile], asking for its PIN when it is protected, and closes the picker it was picked in ([picking];
+     * one still up otherwise stays). Cancelled while it asks, it takes the PIN off the
      * screen and changes nothing.
      */
     suspend fun switchTo(profile: Profile): ProfileSwitchResult
@@ -54,7 +58,7 @@ class LinkSession(val profileId: String?, val launch: suspend (DeepLink) -> Unit
  * ([cancel]), wherever it is, a PIN it waits at included; it reports nothing from then on. A link waits until the app
  * is [entered][LinkProfiles.entered]. A link that names a profile is applied first: at startup by the profile start, which activates that profile instead of the previous one and the picker
  * ([claimStartupProfile]/[settleStartupProfile]), and later through [host], which switches (a PIN still asked; backing
- * out drops the link). Only then does the attached [LinkSession] of that profile get the link. An unknown profile and
+ * out drops the link). Under the picker a return owes, that is a tap on the profile there. Only then does the attached [LinkSession] of that profile get the link. An unknown profile and
  * an invalid link are reported ([report]). External player return links go straight to [returnFromExternalPlayer].
  *
  * Main thread only.
@@ -86,9 +90,6 @@ class DeepLinks(
     private var switch: Job? = null
     private var lastUrl: String? = null
     private var lastUrlAt: TimeMark? = null
-
-    /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
-    val selectsProfile: Boolean get() = switch != null || pending?.awaitsProfile == true
 
     /** Accepts [url] from any source. */
     fun receive(url: String) {
@@ -178,7 +179,12 @@ class DeepLinks(
         val pending = pending ?: return
         val session = session ?: return
         val host = host ?: return
-        if (!host.entered || switch != null) return
+        if (switch != null) return
+        if (!host.entered) {
+            // A profile that isn't there is reported once one is picked.
+            if (host.picking && pending.awaitsProfile) resolveLinkProfile(host.profiles, pending.link.profile!!)?.let { switchFor(pending, it, host) }
+            return
+        }
 
         if (pending.awaitsProfile) {
             val ref = pending.link.profile!!

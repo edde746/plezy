@@ -37,9 +37,6 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
 
     private val queue = DeepLinks(scope, ::report, { returnFromExternalPlayer(it) })
 
-    /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
-    val selectsProfile: Boolean get() = queue.selectsProfile
-
     /** Takes a link the OS handed the app. */
     fun open(url: String) = queue.receive(url)
 
@@ -64,6 +61,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
      * is [entered] (read again at each of [enteredChanges]), external player returns to [externalPlayerReturn]. A
      * link's profile switch, its PIN accepted, first ends the video playing ([beforeSwitch]), so its last progress
      * report goes out as the profile it played for; backing out of the PIN leaves the video.
+     * Under the picker a return owes ([picking]) a link picks its profile, and [picked] closes the picker.
      */
     internal fun start(
         servers: AppServers,
@@ -73,6 +71,8 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         beforeSwitch: suspend () -> Unit,
         screensFor: suspend (profileId: String) -> Unit,
         entered: () -> Boolean,
+        picking: () -> Boolean,
+        picked: suspend () -> Unit,
         enteredChanges: Flow<*>,
         launch: suspend (DeepLink, PlayLinkResolver) -> Unit,
         externalPlayerReturn: suspend (String) -> Unit,
@@ -81,11 +81,17 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         returnFromExternalPlayer = externalPlayerReturn
         queue.host = object : LinkProfiles {
             override val entered: Boolean get() = entered()
+            override val picking: Boolean get() = picking()
             override val profiles: List<Profile> get() = profiles.profiles.value
             override val activeProfileId: String? get() = profiles.active.value?.id
 
-            override suspend fun switchTo(profile: Profile): ProfileSwitchResult =
-                profiles.switchProfile(profile, profiles.pinPrompt ?: { _, _ -> null }, beforeSwitch)
+            override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
+                val result = profiles.switchProfile(profile, profiles.pinPrompt ?: { _, _ -> null }) {
+                    if (profile.id != activeProfileId) beforeSwitch()
+                }
+                if (result == ProfileSwitchResult.SWITCHED) picked()
+                return result
+            }
 
             override val switchCommitted: Boolean get() = profiles.switching.value
 

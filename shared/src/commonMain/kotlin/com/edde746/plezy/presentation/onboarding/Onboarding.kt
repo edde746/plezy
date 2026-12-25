@@ -110,6 +110,11 @@ class Onboarding(
         if (navigator.backStack.value.first() == from) enterApp(from) else navigator.pop(from)
     }
 
+    /** A link made its profile active: closes the picker covering the app, as a tap on the profile there does. */
+    suspend fun profilePickedByLink() {
+        navigator.backStack.value.cover.firstOrNull()?.let { profileChosen(it) }
+    }
+
     override fun leavePicker(from: Route) {
         // A return's pick has no answer but a profile: whoever woke the device may not know the last one's PIN.
         if (from is Route.ProfilePicker && from.covers) return exitApp()

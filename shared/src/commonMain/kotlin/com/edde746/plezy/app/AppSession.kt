@@ -236,6 +236,7 @@ import com.edde746.plezy.settings.AccountPreferencesController
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.edde746.plezy.settings.PreferencesAccount
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -326,6 +327,9 @@ class AppSession(
         if (platformDownloads == null) NothingDownloaded else DownloadOfflineWatchItems(graph.data.downloadLibrary) { checkNotNull(downloads).controller }
 
     private val mutablePrimed = MutableStateFlow(true)
+
+    /** Out of sight, or back without the return having settled whether a profile must be picked: links wait. */
+    private val away = MutableStateFlow(false)
 
     /**
      * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
@@ -623,7 +627,7 @@ class AppSession(
         userMenu.dismissConfirm()
         downloads?.let {
             it.dialogs.abandon()
-            it.warning?.dismiss()
+            it.warning.dismiss()
         }
     }
 
@@ -1067,8 +1071,10 @@ class AppSession(
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
             beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
-            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it is Route.ProfilePicker && it.required } },
-            enteredChanges = merge(mutablePrimed, navigator.backStack),
+            entered = { primed && !away.value && navigator.backStack.value.none { it == Route.SignIn || it is Route.ProfilePicker && it.required } },
+            picking = { !away.value && navigator.pickerCovers },
+            picked = { onboarding.profilePickedByLink() },
+            enteredChanges = merge(mutablePrimed, away, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
         )
@@ -2048,27 +2054,39 @@ class AppSession(
         scope.launch {
             // Visibility, not activation: a Mac window left in sight while another app is in front was never away.
             graph.visible.drop(1).collect { foreground ->
-                if (!foreground) return@collect resumeGate.backgrounded(videoInSight = playbacks.videoStaysInSight)
-                val resume = resumeGate.resumed() ?: return@collect
-                if (!primed) return@collect
-                scope.launch { seerr.refreshUser() }
-                if (resume.staleRefresh && !offline && playbacks.active.value == null && servers.store.state.value.hasConnectedServers) {
-                    Log.i(TAG) { "back after a long background: reloading the content" }
-                    scope.launch { servers.libraries.loadLibraries() }
-                    refreshContentTabs()
+                if (!foreground) {
+                    away.value = true
+                    return@collect resumeGate.backgrounded(videoInSight = playbacks.videoStaysInSight)
                 }
-                val prompt = shouldPromptProfileOnResume(
-                    resumedFromBackground = resume.prompt,
-                    offline = offline,
-                    pickerShown = navigator.gated || navigator.pickerCovers,
-                    desktop = platform.formFactor == FormFactor.DESKTOP,
-                    castReceiving = castReceiver.state.value.castingFrom != null,
-                )
-                // The picker covers the app; an open player stays paused under it until a profile is chosen.
-                if (prompt && !links.selectsProfile && profiles.requiresSelectionOnOpen()) {
-                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfileOnReturn() } }
+                try {
+                    onReturn()
+                } finally {
+                    away.value = false
                 }
             }
+        }
+    }
+
+    private suspend fun onReturn() {
+        val resume = resumeGate.resumed() ?: return
+        if (!primed) return
+        scope.launch { seerr.refreshUser() }
+        if (resume.staleRefresh && !offline && playbacks.active.value == null && servers.store.state.value.hasConnectedServers) {
+            Log.i(TAG) { "back after a long background: reloading the content" }
+            scope.launch { servers.libraries.loadLibraries() }
+            refreshContentTabs()
+        }
+        val prompt = shouldPromptProfileOnResume(
+            resumedFromBackground = resume.prompt,
+            offline = offline,
+            pickerShown = navigator.gated || navigator.pickerCovers,
+            desktop = platform.formFactor == FormFactor.DESKTOP,
+            castReceiving = castReceiver.state.value.castingFrom != null,
+        )
+        // The picker covers the app; an open player stays paused under it until a profile is chosen.
+        if (prompt && profiles.requiresSelectionOnOpen()) {
+            // At once, before a link that brought the app back is let in.
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { playbacks.holdForProfilePick { onboarding.pickProfileOnReturn() } }
         }
     }
 

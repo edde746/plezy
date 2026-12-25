@@ -92,7 +92,6 @@ class AppLinksTest {
         app.links.open("plezy://open")
         runCurrent()
         assertNull(pin.request.value)
-        assertFalse(app.links.selectsProfile)
         assertNull(app.links.message.value)
         assertEquals("a", app.profiles.active.value?.id)
         app.close()
