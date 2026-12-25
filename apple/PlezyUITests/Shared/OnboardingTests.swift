@@ -222,6 +222,31 @@ final class OnboardingTests: PlezyUITestCase {
         XCTAssertFalse(element("signin.qr").exists, "still the QR page after Retry")
     }
 
+    /// A profile's name changed in its detail shows Save under it, which saves it: the detail's title and the picker's
+    /// tile have it. Unchanged, it shows none.
+    func testProfileNameSavedWithItsButton() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.tile.0.manage", "the profile's Manage")
+        require("profile.name", "the profile's name")
+        XCTAssertFalse(element("profile.name.save").exists, "Save shows with the name unchanged")
+        type("X", into: "profile.name", "the profile's name")
+        shot("profile name changed")
+        activate("profile.name.save", "the name's Save")
+        requireGone("profile.name.save", "Save goes once the name is saved")
+        shot("profile name saved")
+        #if os(tvOS)
+        pressAndSettle(.menu)
+        #elseif os(macOS)
+        app.typeKey("[", modifierFlags: .command)
+        #else
+        backButton.tap()
+        #endif
+        let tile = require("picker.tile.0", "the picker again")
+        XCTAssertTrue(waitUntil(10) { tile.label.contains("X") }, "the picker's tile has no new name: \(tile.label)")
+    }
+
     #if os(iOS)
     func testSecondProfileBorrowsAndSwitches() {
         // Settings is the session's destination, so the app enters there once signed in.
