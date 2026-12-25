@@ -198,11 +198,12 @@ internal class AppWindow(private val test: TestLaunch?) {
     /**
      * In front, restored if minimized: a later start (a link opened, the app started again) or MPRIS's Raise. Windows
      * restores a minimized window to the placement it had, fullscreen included; under Wayland a minimized window is
-     * the app's own request ([minimize]), which it takes back.
+     * the app's own request ([minimize]), which it takes back, and it comes to the front only with the
+     * [activationToken] the desktop gave the later start.
      */
-    fun raise() {
+    fun raise(activationToken: String? = null) {
         if (!isWindows && state.placementMode == WindowPlacementMode.Minimized) state.placementMode = WindowPlacementMode.Normal
-        state.bringToFront()
+        state.bringToFront(activationToken)
     }
 
     /** Off the screen at once; the window stays until [close]. */
