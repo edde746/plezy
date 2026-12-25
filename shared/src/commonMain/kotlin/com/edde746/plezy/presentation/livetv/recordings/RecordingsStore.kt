@@ -90,6 +90,8 @@ class RecordingsStore(
     private var use24HourClock: Boolean,
     appForeground: StateFlow<Boolean>,
     parentScope: CoroutineScope,
+    /** A recording was cancelled or a rule changed here: the guide's airings carry their rules. */
+    private val onChanged: () -> Unit = {},
     private val now: () -> Instant = { Clock.System.now() },
     private val utcOffset: (Long) -> Int = ::localUtcOffsetSeconds,
 ) : LiveTvRecordingsTab {
@@ -199,7 +201,10 @@ class RecordingsStore(
         scope.launch {
             val change = action.change()
             update { it.copy(message = change.message) }
-            if (change.done) reload().join()
+            if (change.done) {
+                onChanged()
+                reload().join()
+            }
             action.busy -= action.key
             publish()
         }
@@ -229,7 +234,10 @@ class RecordingsStore(
         val options = RecordOptionsStore(rule.client, serverSettings, RecordOptionsMode.Edit(rule.rule), scope) { outcome ->
             state.value.recordOptions?.release()
             update { it.copy(recordOptions = null, message = editOutcomeMessage(outcome) ?: it.message) }
-            if (outcome == RecordOutcome.UPDATED) reload()
+            if (outcome == RecordOutcome.UPDATED) {
+                onChanged()
+                reload()
+            }
         }
         update { it.copy(recordOptions = options) }
     }

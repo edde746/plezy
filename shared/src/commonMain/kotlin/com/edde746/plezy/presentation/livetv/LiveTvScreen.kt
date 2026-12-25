@@ -59,7 +59,7 @@ class LiveTvScreen(
 
     val guide = GuideStore(servers, scope, appForeground, isTv, use24HourClock)
     val whatsOn = WhatsOnStore(servers, serverSettings, play, openShowSchedule, use24HourClock, appForeground, scope)
-    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope)
+    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope, onChanged = { guide.reload() })
     val screen = LiveTvStore(servers, guide, whatsOn, recordings, favoritesOnly, loadFavoriteOrder, saveFavoriteOrder, scope, use24HourClock)
 
     private val mutableDetails = MutableStateFlow<ProgramDetailsStore?>(null)
@@ -94,7 +94,7 @@ class LiveTvScreen(
 
     private fun serversChanged() {
         screen.serversChanged()
-        guide.serversChanged()
+        guide.reload()
         whatsOn.reload()
         recordings.reload()
     }

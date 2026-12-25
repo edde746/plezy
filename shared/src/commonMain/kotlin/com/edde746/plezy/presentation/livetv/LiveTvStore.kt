@@ -449,6 +449,7 @@ class LiveTvStore(
             dvr.reloadGuide(entry.dvrKey)
         }
         loadChannels().join()
+        guide.reload().join()
     }
 
     private suspend fun processRecordingRules() {

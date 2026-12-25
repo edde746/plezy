@@ -82,6 +82,8 @@ class GuideStore(
     private var scheduledByRequest: Map<String, Set<String>> = emptyMap()
     private var scheduledKeys: Set<String> = emptySet()
     private var recordingOverrides: Map<String, Boolean> = emptyMap()
+    /** Every recordings list came since the last override: the next airings that land replace them all. */
+    private var recordingsCameSinceOverride = false
 
     private var isLoading = true
     private var hasLoadedOnce = false
@@ -261,17 +263,21 @@ class GuideStore(
     }
 
     /**
-     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until
-     * the recordings are next asked for and all come, whatever the servers' lists, asked for now, say meanwhile.
+     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until the
+     * recordings are next asked for and all come, and the airings after them, whatever the servers' answers, asked for
+     * now, say meanwhile.
      */
     fun setRecordingOverride(program: LiveTvProgram, scheduled: Boolean) {
         val keys = guideRecordingKeys(program)
         if (keys.isNotEmpty()) {
             recordingOverrides = recordingOverrides + keys.associateWith { scheduled }
+            recordingsCameSinceOverride = false
             invalidateRows()
             publish()
         }
         refreshScheduledKeys(keepsOverrides = true)
+        // The other airings of a rule made or deleted carry it themselves.
+        reloadWindow()
     }
 
     /** A key went down ([repeat]: the platform's auto-repeat). Returns whether the guide used it. */
@@ -556,14 +562,16 @@ class GuideStore(
         if (!isLoading) load()
     }
 
-    /** The servers with Live TV changed: the window's airings again, those that show staying in place meanwhile. */
-    fun serversChanged() {
+    override fun reload(): Job {
         refreshScheduledKeys()
-        load(quiet = !isLoading && loadError == null)
+        return reloadWindow()
     }
 
+    /** The window's airings again, those that show staying in place meanwhile. */
+    private fun reloadWindow(): Job = load(quiet = !isLoading && loadError == null)
+
     /** Loads the window; [quiet] keeps the airings and the view that show, also when it fails. */
-    private fun load(quiet: Boolean = false) {
+    private fun load(quiet: Boolean = false): Job {
         loadJob?.cancel()
         if (!quiet) {
             isLoading = true
@@ -602,11 +610,13 @@ class GuideStore(
             }
         }
         job.complete()
+        return job
     }
 
     private fun commit(loaded: List<LiveTvProgram>, quiet: Boolean) {
         programs = loaded
         programsByScope = indexGuidePrograms(loaded, channels)
+        if (recordingsCameSinceOverride) recordingOverrides = emptyMap()
         isLoading = false
         hasLoadedOnce = true
         invalidateRows()
@@ -638,7 +648,8 @@ class GuideStore(
 
     /**
      * The servers' scheduled recordings and their rules' grabs that still record; a request that fails keeps what it
-     * last answered. Once all came the dots follow the servers again, unless [keepsOverrides] ([setRecordingOverride]).
+     * last answered. Once all came the airings, which carry their rules, are asked for too, and the dots follow the
+     * servers again, unless [keepsOverrides] ([setRecordingOverride]).
      */
     private fun refreshScheduledKeys(keepsOverrides: Boolean = false) {
         scheduledKeysJob?.cancel()
@@ -664,9 +675,11 @@ class GuideStore(
             }
             scheduledByRequest = answered
             scheduledKeys = answered.values.flatMapTo(HashSet()) { it }
-            if (!keepsOverrides && !failed) recordingOverrides = emptyMap()
             invalidateRows()
             publish()
+            if (keepsOverrides || failed || recordingOverrides.isEmpty()) return@launch
+            recordingsCameSinceOverride = true
+            reloadWindow()
         }
     }
 

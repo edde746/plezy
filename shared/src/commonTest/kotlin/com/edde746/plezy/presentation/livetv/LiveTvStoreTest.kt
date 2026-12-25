@@ -411,9 +411,11 @@ class LiveTvStoreTest {
         screen.store.perform(LiveTvAction.REFRESH)
         runCurrent()
         assertEquals(1, reloads)
+        assertEquals(0, screen.tabs.guide.reloads)
         reload.complete(Unit)
         runCurrent()
         assertFalse(busy(LiveTvAction.REFRESH))
+        assertEquals(1, screen.tabs.guide.reloads, "the airings too")
         assertEquals(LiveTvMessage(T.liveTv.guideReloadRequested), screen.state.message)
 
         screen.store.selectTab(LiveTvTab.RECORDINGS)
