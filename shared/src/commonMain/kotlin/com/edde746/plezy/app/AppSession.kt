@@ -5,6 +5,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.FribbIndexSource
@@ -731,13 +732,16 @@ class AppSession(
     }
 
     /**
-     * The View All grid's store of an Explore shelf, kept while its route is on a stack; null while Explore is on no
-     * stack or no longer shows the shelf (its source was switched), or for a route on no stack.
+     * The View All grid's store of an Explore shelf, kept while its route is on a stack, also once Explore no longer
+     * shows the shelf; null when Explore didn't show it as it opened, or for a route on no stack.
      */
     fun exploreRow(route: Route.ExploreRow): ExploreRowStore? {
+        (navigator.retained(route) as ExploreRowStore?)?.let { return it }
         val explore = explore(Route.Explore) ?: return null
+        val source = explore.activeSource ?: return null
         val row = (explore.state.value.body as? ExploreBody.Rows)?.rows?.firstOrNull { it.hub.id == route.hubId } ?: return null
-        return navigator.retain(route, { ExploreRowStore(row, explore::loadAll, scope) }, ExploreRowStore::release)
+        val changes = if (row.row == CatalogRowId.WATCHLIST) source.watchlistMutations else emptyFlow()
+        return navigator.retain(route, { ExploreRowStore(row, { explore.loadAll(it, source) }, scope, changes) }, ExploreRowStore::release)
     }
 
     /**
