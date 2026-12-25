@@ -28,7 +28,7 @@ internal fun desktopSecretStore(directory: Path): SecretStore {
 private class KitSecrets(private val store: KitSecretStore) : SecretStore {
     override suspend fun get(key: String): ByteArray? = store.get(key)
 
-    override suspend fun getCertain(key: String): ByteArray? = if (store is LinuxSecretStore) store.getCertain(key) else store.get(key)
+    override suspend fun getCertain(key: String): ByteArray? = store.getCertain(key)
 
     override suspend fun put(key: String, value: ByteArray) = store.put(key, value)
 
