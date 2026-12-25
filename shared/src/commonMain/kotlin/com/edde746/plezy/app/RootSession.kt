@@ -5,6 +5,7 @@ import com.edde746.plezy.crash.StartupMark
 import com.edde746.plezy.crash.StartupMarks
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.crash.osDescription
+import com.edde746.plezy.data.isPassingStorageError
 import com.edde746.plezy.data.isStorageFullError
 import com.edde746.plezy.data.recovery.DatabaseRecovery
 import com.edde746.plezy.downloads.discardDownloaderTempFiles
@@ -47,10 +48,11 @@ sealed interface RootScreen {
      * The start failed: the database couldn't open or migrate, the data Plezy's earlier releases left on this device
      * couldn't be imported, or the stored settings couldn't be read or the app built over them. The startup failure
      * screen shows [record] (already kept for the crash reporter and the Logs screen) and its Retry
-     * ([RootSession.retry]) starts again. After a failed import the app doesn't start until an import succeeds: nothing
+     * ([RootSession.retry]) starts again. [canSkipImport]: the import failed, over nothing that passes by itself, so the
+     * screen offers to start without that data ([RootSession.startWithoutEarlierRelease]). After a failed import the app doesn't start until an import succeeds: nothing
      * it would store can collide with the data still to come.
      */
-    data class Failed(val record: StartupFailureRecord) : RootScreen
+    data class Failed(val record: StartupFailureRecord, val canSkipImport: Boolean = false) : RootScreen
 
     /**
      * The running app, entered at [entry]: the sign-in when no account is stored, the profile picker when no profile
@@ -137,7 +139,7 @@ class RootSession(
      */
     fun startWithoutEarlierRelease() {
         val failed = mutableScreen.value as? RootScreen.Failed
-        if (closed || failed?.record?.phase != StartupPhase.EARLIER_RELEASE_IMPORT) return
+        if (closed || failed?.canSkipImport != true) return
         mutableScreen.value = RootScreen.Starting
         start(skipImport = true)
     }
@@ -246,7 +248,10 @@ class RootSession(
             } catch (e: Exception) {
                 // Shown, not thrown, in a development build too: the data it reads isn't the app's own.
                 Log.e(TAG, e) { "the import of the earlier release's data failed" }
-                fail(StartupFailureRecord.of(e, graph.buildLabel, osDescription(), StartupPhase.EARLIER_RELEASE_IMPORT))
+                fail(
+                    StartupFailureRecord.of(e, graph.buildLabel, osDescription(), StartupPhase.EARLIER_RELEASE_IMPORT),
+                    canSkipImport = !isPassingStorageError(e),
+                )
                 return null
             }
         }
@@ -284,10 +289,10 @@ class RootSession(
     }
 
     /** Keeps [failure] and shows it ([RootScreen.Failed]), whose Retry starts again. */
-    private suspend fun fail(failure: StartupFailureRecord) {
+    private suspend fun fail(failure: StartupFailureRecord, canSkipImport: Boolean = false) {
         graph.startupFailures.record(failure)
         startup.finish()
-        mutableScreen.value = RootScreen.Failed(failure)
+        mutableScreen.value = RootScreen.Failed(failure, canSkipImport)
     }
 
     /** [startupAppearance] from the stored settings; one that can't be read leaves the device's default. */

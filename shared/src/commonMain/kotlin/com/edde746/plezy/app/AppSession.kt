@@ -2,6 +2,7 @@ package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
 import com.edde746.plezy.importer.forgetEarlierReleaseCredentials
+import com.edde746.plezy.importer.retireRefused
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
@@ -390,6 +391,7 @@ class AppSession(
         plexToken = { activePlexToken()?.token },
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
+        onSessionChange = { key -> graph.data.db.write { retireRefused { it == key } } },
     )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */

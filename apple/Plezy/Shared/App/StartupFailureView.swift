@@ -15,7 +15,7 @@ import UIKit
 /// newer version wrote, which updating the app opens. The reset runs once the user confirms; `onReset` starts the app
 /// again when it's done, and a failure says so here.
 ///
-/// When the earlier releases' data couldn't be imported, it offers to start without that data after Retry
+/// When the earlier releases' data couldn't be imported for good, it offers to start without that data after Retry
 /// (`onSkipImport`), once the user confirms.
 struct StartupFailureView: View {
     let failure: StartupFailureRecord
@@ -67,7 +67,7 @@ struct StartupFailureView: View {
             .accessibilityIdentifier("startup.retry")
             .focused($focus, equals: .retry)
             if fault == .newer { resetButton }
-            if onSkipImport != nil, failure.phase == .earlierReleaseImport { skipImportButton }
+            if onSkipImport != nil { skipImportButton }
             #if !os(tvOS)
             Button {
                 Pasteboard.copy(failure.describe())
