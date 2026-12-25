@@ -1016,6 +1016,18 @@ func TestOAuthRoutesReturn503WhenDisabled(t *testing.T) {
 	}
 }
 
+func TestOAuthOffersAniListOnlyWithItsSecret(t *testing.T) {
+	t.Setenv("OAUTH_BASE_URL", "https://relay.invalid")
+	t.Setenv("ANILIST_CLIENT_ID", "id")
+	for secret, want := range map[string]bool{"": false, "secret": true} {
+		t.Setenv("ANILIST_CLIENT_SECRET", secret)
+		proxy, _ := oauthConfigFromEnv(newClientIPResolver(nil))
+		if _, offered := proxy.services["anilist"]; offered != want {
+			t.Fatalf("secret %q: offered=%v want %v", secret, offered, want)
+		}
+	}
+}
+
 func TestOAuthAuthRootRejectsBadPaths(t *testing.T) {
 	h := newOAuthHarness(t)
 	for _, path := range []string{"/auth/mal/weird", "/auth/unknown", "/auth/mal/callback/extra"} {

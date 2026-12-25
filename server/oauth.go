@@ -173,10 +173,10 @@ func oauthConfigFromEnv(clientIPs clientIPResolver) (*oauthProxy, bool) {
 			PKCEMethod:   "plain", // MAL rejects S256 despite RFC 7636
 		}
 	}
-	if id := os.Getenv("ANILIST_CLIENT_ID"); id != "" {
+	if id, secret := os.Getenv("ANILIST_CLIENT_ID"), os.Getenv("ANILIST_CLIENT_SECRET"); id != "" && secret != "" {
 		services["anilist"] = oauthServiceConfig{
 			ClientID:     id,
-			ClientSecret: os.Getenv("ANILIST_CLIENT_SECRET"),
+			ClientSecret: secret,
 			AuthorizeURL: "https://anilist.co/api/v2/oauth/authorize",
 			TokenURL:     "https://anilist.co/api/v2/oauth/token",
 		}
