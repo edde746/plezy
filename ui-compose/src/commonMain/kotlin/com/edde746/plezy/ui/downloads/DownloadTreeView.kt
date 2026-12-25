@@ -48,12 +48,15 @@ import com.edde746.plezy.ui.components.icon
 import androidx.compose.runtime.CompositionLocalProvider
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.rememberHeaderListState
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
 
 /**
  * The Manage tab: every download as a tree (movies, shows → seasons → episodes, albums → tracks), [rows] already
  * flattened by what is expanded. A container row toggles with a tap or Select ([onToggle]), a title opens its page
- * ([onOpen]); each row ends in its actions ([downloadRowActions]) as plain icon buttons, reached with D-pad right. With
- * none, the titles tabs' empty
+ * ([onOpen]); each row ends in its actions ([downloadRowActions]) as plain icon buttons, reached with D-pad right. A
+ * row and its buttons are one element of the screen's [memory]: focus comes back to the row from the page it opened,
+ * and stays on it as a button it was on goes (Cancel as the download finishes). With none, the titles tabs' empty
  * state ("No downloads yet" and what shows here).
  */
 @Composable
@@ -62,6 +65,7 @@ fun DownloadTreeView(
     onToggle: (key: String) -> Unit,
     onOpen: (MediaItem) -> Unit,
     onAction: (DownloadTreeNode, DownloadRowAction) -> Unit,
+    memory: FocusMemory,
     modifier: Modifier = Modifier,
 ) {
     if (rows.isEmpty()) {
@@ -81,7 +85,7 @@ fun DownloadTreeView(
         itemsIndexed(rows, key = { _, row -> row.node.key }) { index, row ->
             // Expanded: its children follow it, one level deeper.
             val expanded = rows.getOrNull(index + 1)?.let { it.depth > row.depth } == true
-            DownloadTreeRowView(row, expanded, onToggle, onOpen, onAction)
+            DownloadTreeRowView(row, expanded, onToggle, onOpen, onAction, memory)
         }
     }
 }
@@ -93,8 +97,10 @@ private fun DownloadTreeRowView(
     onToggle: (key: String) -> Unit,
     onOpen: (MediaItem) -> Unit,
     onAction: (DownloadTreeNode, DownloadRowAction) -> Unit,
+    memory: FocusMemory,
 ) {
     val node = row.node
+    val focusKey = "row/${node.key}"
     val canExpand = node.hasChildren
     val actions = downloadRowActions(node)
     // A child's mark lines up under its parent's: each level indents by the arrow and its gap, which only containers
@@ -105,7 +111,7 @@ private fun DownloadTreeRowView(
     ) {
         PlezySurface(
             onClick = { if (canExpand) onToggle(node.key) else node.metadata?.let(onOpen) },
-            modifier = Modifier.weight(1f).layoutProbe("downloads.row.${node.key}"),
+            modifier = Modifier.weight(1f).rememberFocus(memory, focusKey).layoutProbe("downloads.row.${node.key}"),
             shape = RoundedCornerShape(8.dp),
             color = Color.Transparent,
             grows = false,
@@ -133,7 +139,7 @@ private fun DownloadTreeRowView(
                         onClick = { onAction(node, action) },
                         style = IconButtonStyle.PLAIN,
                         size = 36.dp,
-                        modifier = Modifier.layoutProbe("downloads.row.${node.key}.${action.name.lowercase()}"),
+                        modifier = Modifier.rememberFocus(memory, focusKey).layoutProbe("downloads.row.${node.key}.${action.name.lowercase()}"),
                     )
                 }
             }

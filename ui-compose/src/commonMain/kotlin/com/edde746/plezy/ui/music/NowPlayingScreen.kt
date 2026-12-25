@@ -145,6 +145,7 @@ import dev.edde746.focus.focusGrowth
 import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.sliderKeys
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.libraries.handsFocusBack
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.image.reducedEffects
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -580,11 +581,19 @@ private const val HEARD_STEP_SECONDS = 10L
 /** Shuffle, previous, the round play button (a spinner while loading), next, repeat. */
 @Composable
 private fun Transport(p: Pieces, modifier: Modifier = Modifier.fillMaxWidth()) {
+    // Previous or Next turning off under the focus (Next at the last track) hands it to play/pause, as the player does.
+    val toPlay: () -> Unit = { p.playFocus.requestFocus() }
     TransportRow(LocalAppearance.current.automotive, modifier) {
         TransportIcon(PlezyIcons.Shuffle, T.common.shuffle, p.state.shuffled, 22, "music.np.shuffle", toggle = true, onClick = p.store::toggleShuffle)
-        TransportIcon(PlezyIcons.SkipPrevious, T.music.previousTrack, true, 32, "music.np.previous", enabled = p.state.canGoPrevious, onClick = p.store::previous)
+        TransportIcon(
+            PlezyIcons.SkipPrevious, T.music.previousTrack, true, 32, "music.np.previous", enabled = p.state.canGoPrevious,
+            modifier = Modifier.handsFocusBack(p.state.canGoPrevious, toPlay), onClick = p.store::previous,
+        )
         PlayPause(p)
-        TransportIcon(PlezyIcons.SkipNext, T.music.nextTrack, true, 32, "music.np.next", enabled = p.state.canGoNext, onClick = p.store::next)
+        TransportIcon(
+            PlezyIcons.SkipNext, T.music.nextTrack, true, 32, "music.np.next", enabled = p.state.canGoNext,
+            modifier = Modifier.handsFocusBack(p.state.canGoNext, toPlay), onClick = p.store::next,
+        )
         TransportIcon(p.state.repeatMode.icon, p.state.repeatMode.tooltip, p.state.repeatMode != MusicRepeatMode.OFF, 22, "music.np.repeat", toggle = true, onClick = p.store::cycleRepeat)
     }
 }
@@ -680,6 +689,7 @@ internal fun TransportIcon(
     probe: String,
     toggle: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides if (active) PlezyColors.Text else PlezyColors.TextMuted) {
@@ -687,7 +697,7 @@ internal fun TransportIcon(
             icon,
             label,
             onClick,
-            Modifier.overlayOpener().layoutProbe(probe),
+            modifier.overlayOpener().layoutProbe(probe),
             style = if (toggle && active) IconButtonStyle.SELECTED else IconButtonStyle.PLAIN,
             size = (size + 24).dp,
             selected = if (toggle) active else null,

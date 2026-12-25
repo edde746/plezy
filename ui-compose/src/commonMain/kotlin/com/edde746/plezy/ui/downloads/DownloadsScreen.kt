@@ -271,7 +271,7 @@ fun DownloadsContentView(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (tabState == null) {
-                        DownloadTreeView(state.tree, actions.toggle, actions.open, actions.rowAction)
+                        DownloadTreeView(state.tree, actions.toggle, actions.open, actions.rowAction, memory)
                     } else {
                         TabContent(tabState.tab, tabState.content, card, actions)
                     }
