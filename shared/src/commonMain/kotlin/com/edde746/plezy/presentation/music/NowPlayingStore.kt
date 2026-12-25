@@ -294,19 +294,26 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
                 status = music.status,
                 pending = pending != null,
             )
-            if (pending == null && !closed) {
-                closed = true
-                screens.closeNowPlaying()
+            if (pending == null) {
+                // The session ended: the same track coming back is a new session and inherits no seek.
+                keySeek.cancel()
+                resetStepSeek()
+                trackKey = null
+                if (!closed) {
+                    closed = true
+                    screens.closeNowPlaying()
+                }
             }
             return
         }
         val backend = screens.backend(track.serverId)
         if (track.globalKey != trackKey) {
-            // A new track: a pending D-pad seek belonged to the old one, the bar starts from 0 at once.
+            // A new track: a pending D-pad seek belonged to the old one, the bar starts from 0 at once. A session that
+            // comes back (a restore, a profile switched back) stands where its playhead already is.
             keySeek.cancel()
             resetStepSeek()
+            livePosition = if (trackKey == null) playback.position.value else Duration.ZERO
             trackKey = track.globalKey
-            livePosition = Duration.ZERO
             lyrics = null
             lyricsKey = null
             lyricsJob?.cancel()

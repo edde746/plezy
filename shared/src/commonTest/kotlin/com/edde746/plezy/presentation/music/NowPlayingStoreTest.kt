@@ -117,6 +117,39 @@ class NowPlayingStoreTest {
     }
 
     @Test
+    fun aSessionThatComesBackToAnOpenStoreStandsWhereItsPlayheadIs() = test { h, store ->
+        // The Mac's bar has its store before a restart's saved session is read back: the playhead arrives before the track.
+        h.playback.lyrics = { Lyrics(synced = true, lines = listOf(LyricLine("a", 0), LyricLine("b", 60_000))) }
+        store.toggleLyrics()
+        h.playback.position.value = 90.seconds
+        h.playback.state.value = h.playback.state.value.copy(
+            status = MusicPlaybackStatus.PAUSED,
+            currentTrack = first,
+            queue = listOf(first),
+            currentIndex = 0,
+            duration = 3.minutes,
+        )
+        assertEquals(90.seconds, store.progress.value.position)
+        assertEquals("1:30", store.progress.value.positionLabel)
+        assertEquals(1, store.activeLyricLine.value)
+    }
+
+    @Test
+    fun aStoppedSessionLeavesNothingToTheSameTrackComingBack() = test(tv = true) { h, store ->
+        h.playback.playing(first)
+        store.stepSeek(forward = true, repeat = false)
+        val playing = h.playback.state.value
+        h.playback.state.value = playing.copy(currentTrack = null, status = MusicPlaybackStatus.IDLE)
+
+        h.playback.position.value = 30.seconds
+        h.playback.state.value = playing.copy(status = MusicPlaybackStatus.PAUSED)
+        assertEquals(30.seconds, store.progress.value.position)
+        store.endStepSeek()
+        testScheduler.advanceUntilIdle()
+        assertEquals(emptyList(), h.playback.seeks)
+    }
+
+    @Test
     fun aFailureShowsOnceWhateverNowPlayingStoresAreOpen() = test { h, _ ->
         // The Mac's playback bar keeps a store of its own beside the Now Playing route's.
         val bar = h.screens.nowPlaying()
