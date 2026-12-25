@@ -266,9 +266,7 @@ class DetailDownload(
     }
 
     private suspend fun confirmAndDelete(item: MediaItem): DownloadFeedback? {
-        dialogs.confirm(
-            DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
-        ) ?: return null
+        if (!confirmDeletion(controller, dialogs, item.displayTitle, controller.syncRuleKeyOf(item))) return null
         return deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
     }
 

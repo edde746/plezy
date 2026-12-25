@@ -5,6 +5,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
+import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.BackgroundWorkStatus
 import com.edde746.plezy.downloads.ControllerHarness
@@ -26,6 +27,7 @@ import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -195,6 +197,26 @@ class DownloadsStoreTest {
 
         assertEquals(COMPLETED, h.controller.downloads[movie.globalKey]?.status)
         assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+    }
+
+    @Test
+    fun deletingAShowWithARuleOffersToRemoveTheRuleToo() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val episode = testMediaItem("e1", MediaKind.EPISODE, "srv", grandparentId = "show", grandparentTitle = "The Show", parentId = "season")
+        for (keepsRule in listOf(true, false)) {
+            h.seed(downloads = mapOf(episode.globalKey to DownloadProgress(episode.globalKey, COMPLETED)), metadata = mapOf(episode.globalKey to episode))
+            val rule = h.controller.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 5)
+            val store = store(h)
+
+            store.perform(store.state.value.tree.first().node, DownloadRowAction.DELETE_ALL)
+            val asked = store.dialogs.dialog.filterIsInstance<DownloadDialog.Confirm>().first()
+            assertEquals(true, asked.switch?.value)
+            if (keepsRule) store.dialogs.setToggle(false)
+            store.dialogs.confirm()
+            h.controller.changes.first { h.controller.downloads.isEmpty() }
+
+            assertEquals(keepsRule, h.controller.getSyncRule(rule.globalKey) != null)
+        }
     }
 
     @Test

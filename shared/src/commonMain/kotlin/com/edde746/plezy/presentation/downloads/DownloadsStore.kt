@@ -165,7 +165,7 @@ class DownloadsStore(
      */
     fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
         scope.launch {
-            if (action.confirms && !confirmDelete(shown.title)) return@launch
+            if (action.confirms && !confirmDeletion(controller, dialogs, shown.title, ruleKeyOf(shown))) return@launch
             val node = buildDownloadTree(controller.downloads, controller.metadata).find(shown.key) ?: return@launch
             if (!action.confirms && action !in downloadRowActions(node)) return@launch
             when (action) {
@@ -257,9 +257,9 @@ class DownloadsStore(
 
     private fun clientOf(globalKey: String): MediaBackend? = clientFor(parseGlobalKey(globalKey)?.first?.value ?: globalKey)
 
-    private suspend fun confirmDelete(title: String): Boolean = dialogs.confirm(
-        DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = title), T.common.delete, destructive = true),
-    ) != null
+    /** The key a sync rule of the container row [node] would have; null for a download's row. */
+    private fun ruleKeyOf(node: DownloadTreeNode): String? =
+        resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::parseGlobalKey)?.let { (serverId, id) -> controller.syncRuleKeyFor(serverId, id) }
 
     private fun show(feedback: DownloadFeedback) {
         message = feedback

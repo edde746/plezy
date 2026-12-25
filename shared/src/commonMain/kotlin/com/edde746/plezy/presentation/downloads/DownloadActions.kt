@@ -40,6 +40,25 @@ import kotlinx.coroutines.withContext
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
 
+/**
+ * Asks whether to delete [title]'s downloads; false when cancelled. With a rule of its own ([ruleKey]), which would
+ * download them again, the question offers to remove it too, on unless turned off.
+ */
+internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: DownloadDialogs, title: String, ruleKey: String?): Boolean {
+    val rule = ruleKey?.let(controller::getSyncRule)
+    val answer = dialogs.confirm(
+        DownloadDialog.Confirm(
+            T.downloads.deleteDownload,
+            T.downloads.deleteConfirm(title = title),
+            T.common.delete,
+            destructive = true,
+            switch = rule?.let { DownloadDialogSwitch(T.downloads.removeSyncRule, true) },
+        ),
+    ) ?: return false
+    if (rule != null && answer.switch) controller.deleteSyncRule(rule.globalKey)
+    return true
+}
+
 /** The answer to a download of an item or list while it is still being queued. */
 internal fun alreadyQueueing() = DownloadFeedback(T.downloads.alreadyQueueing, isError = false)
 
