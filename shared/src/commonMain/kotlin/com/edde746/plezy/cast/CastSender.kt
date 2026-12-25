@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
@@ -53,8 +54,9 @@ internal data class SenderLimits(
  * This device as a cast sender: the picker over the receivers [discovery] finds, the target Play plays on, the target's
  * state and its controls. A receiver this device paired with ([receivers]) links without asking; another pairs first,
  * both devices showing the code. While the picker is open, the remembered receivers are linked to read what they play,
- * so choosing one picks up control without restarting it. Every failure shows a notice and leaves the target: Play plays
- * on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
+ * so choosing one picks up control without restarting it. A target whose link breaks (a phone locked, its app suspended)
+ * is linked again at once, else as the app returns to the [foreground]. Every other failure shows a notice and leaves the
+ * target: Play plays on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
  */
 class CastSender internal constructor(
     parentScope: CoroutineScope,
@@ -63,6 +65,7 @@ class CastSender internal constructor(
     private val discovery: CastDiscovery?,
     private val connect: suspend (host: String, port: Int) -> FrameTransport,
     private val source: CastSource,
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
     private val limits: SenderLimits = SenderLimits(),
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
@@ -91,6 +94,9 @@ class CastSender internal constructor(
     private var link: CastLink? = null
     private var connectJob: Job? = null
     private var linkJob: Job? = null
+
+    /** What was cast while the target's link was down, sent once it is back. */
+    private var waiting: CastMessage.Load? = null
     private var remote: CastState? = null
     private var controlsOpen = false
     private var notice: CastNotice? = null
@@ -170,7 +176,7 @@ class CastSender internal constructor(
             status = CastLinkStatus.CONNECTED
             val handOver = fromPlayer
             closePicker()
-            linkJob = scope.launch { follow(opened, device) }
+            linkJob = scope.launch { stay(opened, service, device) }
             if (handOver) source.current()?.let { (serverId, item) -> if (cast(serverId, item)) source.stopLocal() }
             publish()
         }
@@ -228,9 +234,12 @@ class CastSender internal constructor(
      * connected or this device has no access to hand over (the play then happens here).
      */
     fun cast(serverId: String, item: CastItem): Boolean {
-        val open = link?.takeIf { status == CastLinkStatus.CONNECTED } ?: return false
+        if (status != CastLinkStatus.CONNECTED) return false
         val access = source.access(serverId) ?: return false
-        return open.send(CastMessage.Load(access, item))
+        val load = CastMessage.Load(access, item)
+        val open = link
+        if (open == null) waiting = load else if (!open.send(load)) return false
+        return true
     }
 
     /** Whether Play plays on a receiver now. */
@@ -305,8 +314,40 @@ class CastSender internal constructor(
         }
     }
 
-    /** Follows the target's link until it ends; an end that isn't this device's own drops the target. */
-    private suspend fun follow(open: CastLink, device: CastDevice) {
+    /** Follows the target's link and every one after it, until one can't be opened again: that drops the target. */
+    private suspend fun stay(first: CastLink, service: CastService, device: CastDevice) {
+        var open = first
+        while (follow(open, device)) {
+            if (link !== open) return
+            link = null
+            open = relink(service, device) ?: break
+            link = open
+            waiting?.let(open::send)
+            waiting = null
+        }
+        if (link === open || link == null) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
+    }
+
+    /** A new link to the target, tried at once and, for an app out of sight, whose network may be off, again on its return. */
+    private suspend fun relink(service: CastService, device: CastDevice): CastLink? {
+        suspend fun link(): CastLink? = try {
+            open(service, pair = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Couldn't link to ${device.name} again" }
+            null
+        }
+        val shown = foreground.value
+        link()?.let { return it }
+        if (shown && foreground.value) return null
+        foreground.first { it }
+        return link()
+    }
+
+    /** Follows the target's link until it ends; whether the receiver was heard on it. */
+    private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
+        var answered = false
         var heard = timeSource.markNow()
         val watchdog = scope.launch {
             while (true) {
@@ -321,6 +362,7 @@ class CastSender internal constructor(
         try {
             open.incoming.collect { message ->
                 heard = timeSource.markNow()
+                answered = true
                 when (message) {
                     is CastMessage.State -> remote = message.state
                     CastMessage.Ended -> {
@@ -342,7 +384,7 @@ class CastSender internal constructor(
         } finally {
             watchdog.cancel()
         }
-        if (link === open) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
+        return answered
     }
 
     /** Leaves the target (with [why] to show): its link closes, Play plays here again. */
@@ -356,6 +398,7 @@ class CastSender internal constructor(
         open?.close()
         target = null
         status = CastLinkStatus.IDLE
+        waiting = null
         remote = null
         controlsOpen = false
         pairing = null

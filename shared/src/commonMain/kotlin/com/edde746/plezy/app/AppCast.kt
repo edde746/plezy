@@ -122,6 +122,7 @@ internal class AppCast(
         discovery = platform.castDiscovery,
         connect = { host, port -> connectCast(selector, scope, host, port) },
         source = Source(),
+        foreground = graph.foreground,
     )
 
     /** The senders this device lets cast without asking: Settings lists them. */

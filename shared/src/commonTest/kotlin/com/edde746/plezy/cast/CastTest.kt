@@ -96,6 +96,46 @@ class CastTest {
     }
 
     @Test
+    fun `a link that breaks is opened again and the target stays`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        net.breakLinks()
+        runCurrent()
+        phone.sender.togglePause()
+        assertTrue(phone.sender.state.first { it.nowPlaying?.paused == true }.nowPlaying!!.paused, "linked again")
+        assertNull(phone.sender.state.value.notice)
+    }
+
+    @Test
+    fun `a phone that lost the receiver out of sight links again on its return`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        // Locked: its network goes, and the link with it.
+        phone.foreground.value = false
+        net.reachable = false
+        net.breakLinks()
+        runCurrent()
+        assertEquals(TV.id, phone.sender.state.value.target?.id)
+        assertNull(phone.sender.state.value.notice)
+        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "it goes to the receiver once linked")
+
+        net.reachable = true
+        phone.foreground.value = true
+        phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals(TV.id, phone.sender.state.value.target?.id)
+    }
+
+    @Test
     fun `the handed over access lives in memory for the cast and goes when it ends`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
@@ -376,6 +416,14 @@ class CastTest {
         /** The addresses of the machine the senders run on. */
         var local = emptySet<String>()
 
+        private val links = mutableListOf<FrameTransport>()
+
+        /** Every connection drops, as a phone's do that goes to sleep. */
+        fun breakLinks() {
+            links.toList().forEach { it.close() }
+            links.clear()
+        }
+
         val discovery = object : CastDiscovery {
             override fun advertise(instance: String, port: Int, txt: Map<String, String>): AutoCloseable {
                 val service = CastService(instance, listOf("10.0.0.$port"), port, txt)
@@ -409,6 +457,7 @@ class CastTest {
             val accept = endpoints[port]?.takeIf { reachable } ?: throw IllegalStateException("nothing listens on $port")
             val (receiverEnd, senderEnd) = memoryConnection(from, "10.0.0.$port")
             accept(receiverEnd)
+            links += senderEnd
             return senderEnd
         }
     }
@@ -440,6 +489,7 @@ class CastTest {
 
     private class Phone(net: Net, device: CastPeerInfo, known: suspend () -> Unit) {
         val secrets = MemorySecretStore()
+        val foreground = MutableStateFlow(true)
         val sender = CastSender(
             parentScope = net.test.backgroundScope,
             me = {
@@ -458,6 +508,7 @@ class CastTest {
 
                 override fun artworkUrl(serverId: String, thumb: String): String? = null
             },
+            foreground = foreground,
             timeSource = net.test.testScheduler.timeSource,
         )
 
