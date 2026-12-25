@@ -239,7 +239,7 @@ final class OnboardingTests: PlezyUITestCase {
         #if os(tvOS)
         pressAndSettle(.menu)
         #elseif os(macOS)
-        app.typeKey("[", modifierFlags: .command)
+        app.buttons.matching(identifier: "chevron.backward").firstMatch.click()
         #else
         backButton.tap()
         #endif

@@ -585,7 +585,8 @@ struct SettingsChoicePicker: View {
         }
         ForEach(row.options, id: \.id) { option in
             if let subtitle = option.subtitle {
-                VStack {
+                // A button's second text is the menu item's subtitle, which any other view with two loses on the Mac.
+                Button {} label: {
                     Text(option.label)
                     Text(subtitle)
                 }

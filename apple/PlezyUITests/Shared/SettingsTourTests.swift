@@ -379,6 +379,16 @@ final class SettingsTourTests: PlezyUITestCase {
         let shown = explained.exists(within: 10)
         shotOfMenu("audio channels explained", settled: true)
         XCTAssertTrue(shown, "no value of Audio Channels says what it does")
+        #if !os(tvOS)
+        // The value picked is taken, its name alone in the row.
+        let stereo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stereo' OR title BEGINSWITH 'Stereo'")).firstMatch
+        press(stereo)
+        let row = element(id)
+        let reads = { "\(row.label) \(row.value as? String ?? "")" }
+        XCTAssertTrue(waitUntil(5) { reads().contains("Stereo") }, "Audio Channels reads \(reads()) with Stereo picked")
+        XCTAssertFalse(reads().contains("passthrough off"), "the row shows the value's explanation: \(reads())")
+        shot("audio channels picked", settled: true)
+        #endif
     }
 
     #if !os(macOS)

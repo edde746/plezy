@@ -450,7 +450,7 @@ private struct GamepadInputHost: ViewModifier {
     /// A controller's B: closes the sheet or cover over the app, else the shell's Back short of its root, where iPhone and
     /// iPad have no exit to arm.
     private static func back(_ app: AppModel) {
-        if let presented {
+        if let presented = GamepadInput.presented {
             presented.dismiss(animated: true)
             return
         }
