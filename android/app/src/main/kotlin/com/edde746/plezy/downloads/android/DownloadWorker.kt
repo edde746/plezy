@@ -9,6 +9,7 @@ import com.edde746.plezy.log.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -56,6 +57,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Coro
                 val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) " (reason $stopReason)" else ""
                 Log.i(TAG) { "Download worker stopped$reason" }
             }
+            withContext(NonCancellable + Dispatchers.Main) { downloads.notifications.workerEnded() }
         }
         return end(downloads)
     }

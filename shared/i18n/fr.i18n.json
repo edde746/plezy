@@ -55,7 +55,7 @@
     "useBrowser": "Utiliser le navigateur",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Utiliser Quick Connect",
-    "quickConnectInstructions": "Ouvrez Quick Connect dans Jellyfin et saisissez ce code.",
+    "quickConnectInstructions": "Ouvrez « Connexion rapide » (Quick Connect) dans Jellyfin et saisissez ce code.",
     "quickConnectWaiting": "En attente d'approbation…",
     "quickConnectCancel": "Annuler",
     "quickConnectExpired": "Quick Connect a expiré. Réessayez.",
@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Utiliser les touches fléchées pour parcourir les commandes du lecteur vidéo",
     "watchTogetherRelay": "Relais pour Regarder ensemble",
     "watchTogetherRelayPublic": "Relais public",
-    "watchTogetherRelayHint": "https://mon-relais.exemple.fr",
+    "watchTogetherRelayHint": "https://mon-relais.example.com",
     "watchTogetherRelayInvalid": "Saisissez une URL de base HTTP ou HTTPS valide pour le relais.",
     "crashReporting": "Rapports de plantage",
     "crashReportingDescription": "Envoie les plantages et les erreurs à Plezy avec la version de l’app, le modèle de l’appareil et le système. Les chemins de fichiers, les adresses et les jetons sont supprimés.",
@@ -367,7 +367,7 @@
     "downloadLocation": "Emplacement de téléchargement",
     "downloadLocationAppStorage": "Stockage de l'app",
     "selectFolder": "Sélectionner un dossier",
-    "resetToDefault": "Réinitialiser les paramètres par défaut",
+    "resetToDefault": "Rétablir la valeur par défaut",
     "currentPath": "Actuel : ${path}",
     "downloadLocationChanged": "Emplacement de téléchargement modifié",
     "downloadLocationReset": "Emplacement de téléchargement réinitialisé à la valeur par défaut",
@@ -576,8 +576,8 @@
       "zoomIn": "Zoom avant",
       "zoomOut": "Zoom arrière",
       "zoomReset": "Réinitialiser le zoom",
-      "subSeekNext": "Rechercher le sous-titre suivant",
-      "subSeekPrev": "Rechercher le sous-titre précédent",
+      "subSeekNext": "Aller au sous-titre suivant",
+      "subSeekPrev": "Aller au sous-titre précédent",
       "shaderToggle": "Activer/désactiver les shaders",
       "skipMarker": "Passer l'intro/le générique",
       "screenshot": "Prendre une capture d'écran"
@@ -908,7 +908,7 @@
     "sleepTimerSet": "Minuterie de mise en veille réglée sur ${label}",
     "noItemsAvailable": "Aucun élément disponible",
     "failedToCreatePlayQueueNoItems": "Impossible de créer la file d’attente de lecture : aucun élément",
-    "failedPlayback": "Échec de ${action} : ${error}",
+    "failedPlayback": "Impossible de démarrer la lecture : ${error}",
     "serverLimitTitle": "Échec de la lecture",
     "serverLimitBody": "Erreur serveur (HTTP 500). Une limite de bande passante/transcodage a probablement rejeté cette session. Demandez au propriétaire de l'ajuster.",
     "serverLimitTranscode": "Essayer le transcodage",
@@ -1177,7 +1177,6 @@
     "cast": "Distribution",
     "extras": "Bandes-annonces et bonus",
     "studio": "Studio",
-    "rating": "Évaluation",
     "director": "Réalisateur",
     "directors": "Réalisateurs",
     "movie": "Film",
@@ -1200,7 +1199,7 @@
   "errors": {
     "searchFailed": "Échec de la recherche : ${error}",
     "searchUnavailable": "La recherche n'a pu atteindre aucun serveur multimédia.",
-    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement ${context}",
+    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement de ${context}",
     "connectionFailed": "Impossible de se connecter au serveur multimédia",
     "noNetwork": "Aucune connexion réseau",
     "unableToLoad": "Impossible de charger ${context}. Réessayez.",
@@ -1317,7 +1316,6 @@
       "playCount": "Lectures",
       "productionYear": "Année de production",
       "runtime": "Durée",
-      "officialRating": "Classification officielle",
       "premiereDate": "Date de première",
       "airTime": "Heure de diffusion",
       "studio": "Studio",
@@ -1480,7 +1478,7 @@
       "rankAiring": "#${n} en diffusion",
       "rankRated": "#${n} mieux noté",
       "rankTrending": "#${n} tendance",
-      "rankSeasonal": "#${n} de ${season}",
+      "rankSeasonal": "#${n} – ${season}",
       "watchingNow": {
         "one": "${count} regarde",
         "other": "${count} regardent"
@@ -1511,20 +1509,20 @@
         "other": "${count} répertoriés"
       },
       "viewersDay": {
-        "one": "${count} vu aujourd'hui",
-        "other": "${count} vus aujourd'hui"
+        "one": "${count} l'a vu aujourd'hui",
+        "other": "${count} l'ont vu aujourd'hui"
       },
       "viewersWeek": {
-        "one": "${count} vu cette semaine",
-        "other": "${count} vus cette semaine"
+        "one": "${count} l'a vu cette semaine",
+        "other": "${count} l'ont vu cette semaine"
       },
       "viewersMonth": {
-        "one": "${count} vu ce mois-ci",
-        "other": "${count} vus ce mois-ci"
+        "one": "${count} l'a vu ce mois-ci",
+        "other": "${count} l'ont vu ce mois-ci"
       },
       "viewersYear": {
-        "one": "${count} vu cette année",
-        "other": "${count} vus cette année"
+        "one": "${count} l'a vu cette année",
+        "other": "${count} l'ont vu cette année"
       },
       "viewersAllTime": {
         "one": "${count} spectateur",

@@ -53,7 +53,7 @@ data class HomeScreenShelf(val ownerId: String?, val generation: Long, val secti
  *   own request only (see [HomeScreen]); null for none.
  * @param positionMillis where Play resumes it; 0 when it starts from the beginning (up next).
  * @param durationMillis the video's length; 0 when unknown.
- * @param lastEngagedMillis when it was last watched, else when it was published.
+ * @param lastEngagedMillis when it was last watched, else when it was added to its server; 0 when neither is known.
  */
 data class HomeScreenItem(
     val contentId: String,

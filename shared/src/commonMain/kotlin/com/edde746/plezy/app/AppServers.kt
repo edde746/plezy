@@ -30,6 +30,7 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.profiles.mediaBrowser
+import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.profiles.updateMediaBrowser
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ConnectivityProbe
@@ -292,7 +293,10 @@ class AppServers internal constructor(
     private fun start() {
         scope.launch {
             try {
-                clientIdentifier = identity.getOrCreateClientIdentifier()
+                clientIdentifier = identity.settleClientIdentifier(graph.clientIdentifierCopy) {
+                    val stored = connections.list()
+                    stored.isNotEmpty() && stored.all { (it.plexAccount()?.accountToken ?: it.mediaBrowser()?.accessToken).isNullOrEmpty() }
+                }
                 thresholds.load()
                 offlineMode.initialize()
             } finally {

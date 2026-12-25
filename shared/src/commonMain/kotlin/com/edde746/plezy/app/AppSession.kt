@@ -1361,7 +1361,7 @@ class AppSession(
         }
         // The TV's home screen shows Home's Continue Watching.
         HomeScreenSync(
-            SystemShelf(platform.homeScreen) { graph.clock.now().toEpochMilliseconds() },
+            SystemShelf(platform.homeScreen),
             profiles.active,
             profiles.profiles,
             continueWatching,
