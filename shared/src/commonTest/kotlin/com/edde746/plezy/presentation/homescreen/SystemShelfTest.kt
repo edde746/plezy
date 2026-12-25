@@ -165,14 +165,16 @@ class SystemShelfTest {
 
     @Test
     fun watchNextKeeps640x360EpisodeThumbnailsAndTheSpoilerSafeOverride() {
-        val shelf = shelf(FakeHomeScreen(HomeScreenArtwork.LANDSCAPE))
+        val home = FakeHomeScreen(HomeScreenArtwork.LANDSCAPE)
+        val shelf = shelf(home)
         shelf.beginProfileSession("owner-a", mayPublish = true)
         val client = ShelfClient()
-        val episode = episode(parentThumbPath = "/season-poster", grandparentThumbPath = "/series-poster")
+        val episode = episode(parentThumbPath = "/season-poster", grandparentThumbPath = "/series-poster").copy(summary = "What happens")
 
         assertTrue(shelf.sync("owner-a", listOf(episode), client, hideSpoilers = true))
         assertTrue(shelf.sync("owner-a", listOf(episode), client))
         assertEquals(listOf("/spoiler-safe-art", "/episode-still"), client.thumbnailRequests.map { it.first })
+        assertEquals(listOf(null, "What happens"), home.published.takeLast(2).map { it.items.single().description })
         assertTrue(client.thumbnailRequests.all { it.second == 640 && it.third == 360 })
     }
 
