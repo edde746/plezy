@@ -235,7 +235,7 @@ final class ShellScreens: PlezyUITestCase {
         open("live_tv", screen: "livetv.screen", settings: ["theme_mode=dark"])
         shot("header live tv")
 
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", server, "--dev-open-music", "artist=Plezy Test Artist"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-open-music", "artist=Plezy Test Artist"])
         require("music.artist", timeout: 90, "the artist screen")
         shot("header artist", settled: true)
 

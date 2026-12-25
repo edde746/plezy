@@ -364,12 +364,15 @@ final class SettingsTourTests: PlezyUITestCase {
     func testAudioChannelsExplainTheirValues() {
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
         require("settings.screen", timeout: 90, "the settings screen")
-        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
         let id = "settings.row.audio_channel_limit"
         #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
+        XCUIRemote.shared.press(.select)
+        require("settings.page.video_playback", "the Video Playback page")
         XCTAssertTrue(focus(id), "Audio Channels focused")
         XCUIRemote.shared.press(.select)
         #else
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
         press(reveal(id))
         #endif
         let explained = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@", "Mixes 7.1 down", "Mixes 7.1 down")).firstMatch
