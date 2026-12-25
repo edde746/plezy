@@ -9,6 +9,7 @@ import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -692,6 +693,54 @@ class ActiveProfileBinderTest {
             h.services.switchProfile(h.services.profiles.value.single { it.id == "local-b" }, h.pinPrompt)
 
             assertEquals(listOf(emptySet<ServerId>()), atFailure)
+        }
+    }
+
+    @Test
+    fun aSwitchBackWhoseBindFailsEarlyLeavesNoServerOfTheProfileItInterrupted() {
+        val secrets = ControllableSecretStore()
+        profileTest(secrets) { h ->
+            h.activeLocalJellyfin(HealthStatus.ONLINE)
+            val fast = jellyfin("user-b", machineId = "jf-fast")
+            val slow = jellyfin("user-b", machineId = "jf-slow")
+            h.store(fast)
+            h.store(slow)
+            h.data.profiles.upsert(local("local-b"))
+            h.bindings.upsert(ProfileConnection("local-b", fast.id, fast.accessToken, fast.userId))
+            h.bindings.upsert(ProfileConnection("local-b", slow.id, slow.accessToken, slow.userId))
+            assertTrue(h.startAndSettle())
+            val connecting = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            h.mediaBrowser.race = {
+                if (it.id == slow.id) {
+                    connecting.complete(Unit)
+                    gate.await()
+                }
+                it
+            }
+            val atFailure = mutableListOf<Set<ServerId>>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                h.services.bindState.collect {
+                    if (!it.binding && !it.succeeded && it.profileId == "local-a") atFailure += h.manager.registeredServerIds.toSet()
+                }
+            }
+            fun profile(id: String) = h.services.profiles.value.single { it.id == id }
+
+            async { h.services.switchProfile(profile("local-b"), h.pinPrompt) }
+            connecting.await()
+            runCurrent()
+            assertTrue(ServerId("jf-fast") in h.manager.registeredServerIds)
+            val back = async { h.services.switchProfile(profile("local-a"), h.pinPrompt) }
+            runCurrent()
+            // local-a's own pass can't read its bindings.
+            secrets.failReads = true
+            gate.complete(Unit)
+            h.services.bindState.first { !it.binding && it.profileId == "local-a" }
+            secrets.failReads = false
+            back.await()
+
+            assertEquals(1, atFailure.size, "local-a's pass failed once")
+            assertTrue(ServerId("jf-fast") !in atFailure.single(), "${atFailure.single()}")
         }
     }
 

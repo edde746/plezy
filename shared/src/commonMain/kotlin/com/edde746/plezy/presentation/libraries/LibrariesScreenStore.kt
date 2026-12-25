@@ -128,6 +128,8 @@ class LibrariesScreenStore(
     private val libraries: LibrariesStore,
     private val hidden: HiddenLibrariesStore,
     private val prefs: LibraryPrefs,
+    /** The profile whose screen this is: its choices are saved as that profile's (null: the active one's). */
+    private val profileId: String? = null,
     private val settings: DeviceSettingsRepository,
     private val clientFor: (MediaLibrary) -> MediaBackend?,
     private val libraryEvents: Flow<LibraryChangeEvent>,
@@ -272,7 +274,7 @@ class LibrariesScreenStore(
         )
         activate(carried)
         scope.launch {
-            prefs.setSelectedLibraryKey(globalKey)
+            prefs.setSelectedLibraryKey(globalKey, profileId)
             if (mutableState.value.selected?.globalKey != globalKey) return@launch
             val saved = LibraryTab.of(prefs.tab(globalKey))
             val current = mutableState.value
@@ -293,7 +295,7 @@ class LibrariesScreenStore(
             mutableState.value = state.copy(tab = tab)
             activate(tab)
         }
-        scope.launch { prefs.setTab(library.globalKey, tab.key) }
+        scope.launch { prefs.setTab(library.globalKey, tab.key, profileId) }
     }
 
     private fun activate(tab: LibraryTab) {
@@ -322,7 +324,7 @@ class LibrariesScreenStore(
         )
         val store = when (tab) {
             LibraryTab.RECOMMENDED -> LibraryRecommendedStore(context, scope)
-            LibraryTab.BROWSE -> LibraryBrowseStore(context, scope, prefs, canGroupByFolders(library)).also { browse ->
+            LibraryTab.BROWSE -> LibraryBrowseStore(context, scope, prefs, canGroupByFolders(library), profileId).also { browse ->
                 browseFilters = scope.launch {
                     browse.state.collect { browseState ->
                         val active = browseState.filtersActive
@@ -390,8 +392,8 @@ class LibrariesScreenStore(
             genre?.let { FilterValueNames.remember(server, library.globalKey, MediaFilterField.GENRE, filterValue, it.title) }
         }
         scope.launch {
-            prefs.setFilters(listOf(LibraryFilter(MediaFilterField.GENRE, listOf(filterValue))), library.globalKey)
-            prefs.setGrouping(library.globalKey, defaultBrowseGrouping(library, canGroupByFolders(library)).key)
+            prefs.setFilters(listOf(LibraryFilter(MediaFilterField.GENRE, listOf(filterValue))), library.globalKey, profileId)
+            prefs.setGrouping(library.globalKey, defaultBrowseGrouping(library, canGroupByFolders(library)).key, profileId)
             if (mutableState.value.selected?.globalKey != library.globalKey) return@launch
             tabStores[LibraryTab.BROWSE]?.reload()
             selectTab(LibraryTab.BROWSE)

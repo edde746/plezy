@@ -13,6 +13,7 @@ import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryChangeEvent
 import com.edde746.plezy.model.LibraryFilter
+import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -1511,6 +1512,27 @@ class LibraryBrowseStoreTest {
         assertEquals(LoadState.EMPTY, store.state.value.load)
         assertNull(store.state.value.error)
         assertEquals("SortName", h.prefs.sort(movies.globalKey)?.field)
+    }
+
+    @Test
+    fun browseChoicesMadeAsAnotherProfileBecomesActiveStayTheScreensProfiles() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val identity = ProfileIdentity(h.data)
+        identity.setActiveProfileId("profile-a")
+        val store = LibraryBrowseStore(h.context(movies), backgroundScope, h.prefs, canGroupByFolders = false, profileId = "profile-a")
+        store.reload()
+        settle()
+        identity.setActiveProfileId("profile-b")
+
+        store.applySort(MediaSort("SortName", "Title"), descending = true)
+        store.applyFilters(listOf(LibraryFilter("genre", listOf("g1"))))
+        settle()
+
+        assertNull(h.prefs.sort(movies.globalKey))
+        assertEquals(emptyList(), h.prefs.filters(movies.globalKey, legacyGlobalFallback = false))
+        identity.setActiveProfileId("profile-a")
+        assertEquals("SortName", h.prefs.sort(movies.globalKey)?.field)
+        assertEquals(listOf("genre"), h.prefs.filters(movies.globalKey, legacyGlobalFallback = false).map { it.field })
     }
 
     @Test

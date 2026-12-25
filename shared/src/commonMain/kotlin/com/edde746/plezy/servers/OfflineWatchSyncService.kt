@@ -329,6 +329,10 @@ class OfflineWatchSyncService(
                 Log.d(TAG) { "keeping action ${action.rowId} queued behind an earlier one of its item" }
                 continue
             }
+            if (queuedAsAnotherUser(action)) {
+                Log.w(TAG) { "keeping action ${action.rowId} queued: it names another user than the one its profile owns the download as" }
+                continue
+            }
             if (action.serverId in unreachable || target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
                 Log.d(TAG) { "keeping action ${action.rowId} queued until ${action.serverId} is available" }
                 failure = T.errors.reasonUnreachable
@@ -773,6 +777,17 @@ class OfflineWatchSyncService(
         val downloaded = resolveActiveClientScopeId(serverId, downloads.downloadedClientScopeId(profileId, buildGlobalKey(serverId, itemId)))
         if (downloaded != null && isPlexProfileScopeId(downloaded) && !profileId.isNullOrEmpty()) return PlexProfileScopeId.of(serverId, profileId).value
         return downloaded
+    }
+
+    /**
+     * Whether [action] was queued (by an earlier release) as the user whose metadata a shared download holds rather than
+     * as the user its profile owns the download as: replayed, it would reach that other user's account.
+     */
+    private suspend fun queuedAsAnotherUser(action: OfflineWatchAction): Boolean {
+        val scope = action.clientScopeId ?: return false
+        if (isPlexProfileScopeId(scope)) return false
+        val own = downloads.downloadedClientScopeId(action.profileId, action.globalKey) ?: return false
+        return resolveActiveClientScopeId(action.serverId, own) != scope
     }
 
     /**
