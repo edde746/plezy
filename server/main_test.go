@@ -7543,6 +7543,28 @@ func TestLogStorePersistsAcrossRestartAndAvoidsIDCollisions(t *testing.T) {
 	}
 }
 
+func TestLogStoreReportsADiskErrorInsteadOfHanging(t *testing.T) {
+	store := newLogStore(t.TempDir())
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store.artifactStore.dir = notADir
+	stored := make(chan error, 1)
+	go func() {
+		_, _, err := store.store("", []byte("log"), time.Now())
+		stored <- err
+	}()
+	select {
+	case err := <-stored:
+		if err == nil {
+			t.Fatal("stored a log in a file")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the store still looks for a free name")
+	}
+}
+
 func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	h := newRelayHarness(t)
 	r1 := postLog(t, h.baseURL, "7.0.0.2", []byte("first"))
