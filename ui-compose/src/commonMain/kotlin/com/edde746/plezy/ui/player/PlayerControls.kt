@@ -544,9 +544,9 @@ internal fun PlayerBottomBar(
                 .fillMaxWidth()
                 .then(if (state.showsTimeline) Modifier else parts.part(TOP_ROW, ::report))
                 .onKeyEvent {
-                    // Down from the row: the chapters and the queue, where there are any.
-                    if (strip && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
-                        onCommand(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
+                    // Down from the row on TV: the chapters and the queue, where there are any, else back to the video.
+                    if (metrics.tv && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
+                        onCommand(if (strip) PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP) else PlayerCommand.HideControls)
                         true
                     } else {
                         false
