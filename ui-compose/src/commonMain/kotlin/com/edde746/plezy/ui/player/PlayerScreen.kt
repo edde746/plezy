@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import com.edde746.plezy.ui.focus.takesLateRepeats
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.drawWithCache
@@ -296,6 +297,8 @@ fun PlayerScreen(
                 }
             }
             .pointerHoverIcon(LocalHiddenPointerIcon.current?.takeUnless { state.controlsVisible || formFactor != FormFactor.DESKTOP } ?: PointerIcon.Default)
+            // A late repeat reaches the player's own keys only: a seek counts it, nothing else moves on.
+            .takesLateRepeats { onKey(it, bubbling = false) }
             .onPreviewKeyEvent { onKey(it, bubbling = false) }
             .onKeyEvent { onKey(it, bubbling = true) }
             .onFocusChanged {
