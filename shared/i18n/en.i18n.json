@@ -1149,7 +1149,6 @@
     }
   },
   "discover": {
-    "title": "Discover",
     "noContentAvailable": "No content available",
     "addMediaToLibraries": "Add some media to your libraries",
     "continueWatching": "Continue Watching",

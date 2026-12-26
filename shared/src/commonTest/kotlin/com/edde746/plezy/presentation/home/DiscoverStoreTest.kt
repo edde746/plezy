@@ -1369,7 +1369,7 @@ class HomeStoreTest {
         advanceTimeBy(1.seconds)
         runCurrent()
         assertFalse(home.refreshing.value)
-        assertEquals(T.errors.unableToLoad(T.discover.title), home.state.value.message)
+        assertEquals(T.errors.unableToLoad(T.common.home), home.state.value.message)
         assertEquals(rows, home.state.value.rows)
     }
 
@@ -1443,7 +1443,7 @@ class HomeStoreTest {
         val home = home(f)
         runCurrent()
         assertEquals(LoadState.ERROR, home.state.value.load)
-        assertEquals(T.errors.unableToLoadSignInExpired(T.discover.title), home.state.value.error)
+        assertEquals(T.errors.unableToLoadSignInExpired(T.common.home), home.state.value.error)
     }
 
     @Test

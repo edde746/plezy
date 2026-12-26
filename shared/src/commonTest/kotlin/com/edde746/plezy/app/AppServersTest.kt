@@ -372,7 +372,7 @@ class AppServersTest {
         server.handler = { FakeResponse(500) }
         home.refresh()
 
-        assertEquals(T.errors.unableToLoad(T.discover.title), home.state.first { it.message != null }.message)
+        assertEquals(T.errors.unableToLoad(T.common.home), home.state.first { it.message != null }.message)
         app.close()
     }
 

@@ -471,7 +471,7 @@ class DiscoverStore(
                 // server can answer yet: Home stays loading until the profile's own store takes over. A profile whose
                 // servers are all unreachable shows the error with Retry.
                 if (profileId == null && previousOnDeck.isEmpty() && previousHubs.isEmpty()) return
-                fail(T.errors.unableToLoad(T.discover.title))
+                fail(T.errors.unableToLoad(T.common.home))
                 return
             }
             hiddenLibraries.ensureInitialized()
@@ -550,7 +550,7 @@ class DiscoverStore(
             }
             if (onDeckFailedEverywhere && fetchedHubs.succeededServerIds.isEmpty() && fetchedHubs.failedServerIds.isNotEmpty()) {
                 // Every server tried failed and none answered: the error with Retry, not an empty Home.
-                fail(T.errors.unableToLoad(T.discover.title))
+                fail(T.errors.unableToLoad(T.common.home))
                 return
             }
             if (onDeckFailedEverywhere) {
@@ -577,7 +577,7 @@ class DiscoverStore(
         } catch (e: Exception) {
             if (closed) return
             Log.e(TAG, e) { "Loading Home failed" }
-            fail(localizedLoadErrorText(e, T.discover.title))
+            fail(localizedLoadErrorText(e, T.common.home))
         } finally {
             lastOutcome = outcome
             if (cleared && commitRevision == expectedCommit && !closed) {
