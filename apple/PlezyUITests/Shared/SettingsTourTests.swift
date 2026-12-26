@@ -472,12 +472,14 @@ final class SettingsTourTests: PlezyUITestCase {
             return fail("no proxy in front of the server")
         }
         addTeardownBlock { proxy.stop() }
-        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: Self.testServer)])
+        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))", "--dev-server", proxy.server(for: Self.testServer)]
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries"])
         // Its sign-in made the profile and stored its connection.
         require("libraries.grid", timeout: 90, "the first launch's library")
         app.terminate()
         proxy.hold(everyPathContaining: "Views")
+        // A development session keeps no tokens, so the relaunch signs in again; without that the server refuses it and
+        // no library list is ever asked for.
         launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
         require("settings.screen", timeout: 90, "Settings")
         #if os(tvOS)
