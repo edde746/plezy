@@ -381,15 +381,16 @@ Future<void> logoutAllProfiles(BuildContext context) async {
   await scope.profileRegistry.clear();
   await scope.connections.clear();
   await scope.plexHome.clearAll();
-  await scope.storage.clearActiveProfileId();
+  await scope.active.clearActiveProfile();
   await scope.storage.clearAllProfileLastUsed();
   await scope.storage.clearAllUserScopedPreferences();
-  // Queued watch actions, sync rules and downloads' collection membership are
-  // keyed by the profiles that just ceased to exist; left behind they'd
-  // strand forever (or worse, replay through the next sign-in's clients).
+  // Queued watch actions, sync rules, music sessions and downloads' collection
+  // membership are keyed by the profiles that just ceased to exist; left behind
+  // they'd strand forever (or worse, replay through the next sign-in's clients).
   await scope.database.clearAllWatchActions();
   await scope.database.clearAllSyncRules();
   await scope.database.clearAllDownloadCollections();
+  await scope.database.clearAllMusicSessions();
   // Preserve pinned rows backing offline downloads; all session/API data is
   // volatile and must not cross into the next sign-in.
   await ApiCache.clearRegisteredVolatile();

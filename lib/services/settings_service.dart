@@ -1285,26 +1285,57 @@ class SettingsService extends BaseSharedPreferencesService {
   Future<void> removeCustomExternalPlayer(String id) =>
       replaceCustomExternalPlayers(read(customExternalPlayers).where((p) => p.id != id).toList());
 
-  /// Parse raw config text into a `Map<String, String>` (skip blanks and # comments).
+  /// Parse raw config text into ordered `(key, value)` pairs or a `Map<String, String>`
+  /// (skip blanks and # comments).
   ///
-  /// Like mpv's own config-file parser, one pair of matching quotes around the
-  /// whole value is stripped (`sub-font = 'Netflix Sans'`). These values are
-  /// applied through the property API, which takes strings verbatim, so an
-  /// unstripped quote silently selects a nonexistent font family or fails a
-  /// numeric parse (#2025).
-  static Map<String, String> parseMpvConfigText(String text) {
-    final result = <String, String>{};
+  /// Like mpv's own config-file parser, unquoted inline `#` comments are
+  /// stripped and one pair of matching quotes around the whole value is
+  /// stripped (`sub-font = 'Netflix Sans'`, `sub-color = "#FF00AA"`). These
+  /// values are applied through the property API, which takes strings verbatim,
+  /// so an unstripped quote or trailing `# comment` silently selects a
+  /// nonexistent font family or fails option validation (#2025).
+  static String _stripUnquotedMpvComment(String rawValue) {
+    String? quote;
+    for (var i = 0; i < rawValue.length; i++) {
+      final ch = rawValue[i];
+      if (quote != null) {
+        if (ch == quote && (i == 0 || rawValue[i - 1] != r'\')) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch == '"' || ch == "'") {
+        quote = ch;
+      } else if (ch == '#' && (i == 0 || rawValue[i - 1] == ' ' || rawValue[i - 1] == '\t')) {
+        return rawValue.substring(0, i).trimRight();
+      }
+    }
+    return rawValue;
+  }
+
+  /// Parses `mpv.conf` text into ordered `(key, value)` entries, preserving
+  /// repeated directives such as `glsl-shaders-append` and `vf-append`.
+  static List<MapEntry<String, String>> parseMpvConfigEntries(String text) {
+    final entries = <MapEntry<String, String>>[];
     for (final line in text.split('\n')) {
       final trimmed = line.trim();
       if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
       final eqIndex = trimmed.indexOf('=');
       if (eqIndex <= 0) continue;
       final k = trimmed.substring(0, eqIndex).trim();
-      var v = trimmed.substring(eqIndex + 1).trim();
+      var v = _stripUnquotedMpvComment(trimmed.substring(eqIndex + 1).trim());
       if (v.length >= 2 && (v[0] == "'" || v[0] == '"') && v[v.length - 1] == v[0]) {
         v = v.substring(1, v.length - 1);
       }
-      if (k.isNotEmpty) result[k] = v;
+      if (k.isNotEmpty) entries.add(MapEntry(k, v));
+    }
+    return entries;
+  }
+
+  static Map<String, String> parseMpvConfigText(String text) {
+    final result = <String, String>{};
+    for (final entry in parseMpvConfigEntries(text)) {
+      result[entry.key] = entry.value;
     }
     return result;
   }

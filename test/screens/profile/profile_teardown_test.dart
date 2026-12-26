@@ -80,17 +80,23 @@ class _Downloads extends ChangeNotifier implements DownloadProvider {
   }
 
   @override
+  Future<void> detachDownloadsForLogout() async {
+    events.add('detach-downloads');
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Companion extends ChangeNotifier implements CompanionRemoteProvider {
-  _Companion(this.events);
+  _Companion(this.events, {this.stopAfterReset = true});
   final List<String> events;
+  final bool stopAfterReset;
 
   @override
   Future<void> resetForLogout() async {
     events.add('companion-reset');
-    throw StateError('stop after first logout mutation');
+    if (stopAfterReset) throw StateError('stop after first logout mutation');
   }
 
   @override
@@ -98,6 +104,16 @@ class _Companion extends ChangeNotifier implements CompanionRemoteProvider {
 }
 
 class _Playback extends ChangeNotifier implements PlaybackStateProvider {
+  _Playback(this.events, {this.stopOnClearShuffle = false});
+  final List<String> events;
+  final bool stopOnClearShuffle;
+
+  @override
+  void clearShuffle() {
+    events.add('clear-shuffle');
+    if (stopOnClearShuffle) throw StateError('stop before auth route push');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -265,6 +281,45 @@ void main() {
 
     expect(events.take(2), ['clear:active', 'companion-reset']);
   });
+
+  testWidgets('full logout clears all persisted music sessions and active profile state', (tester) async {
+    final events = <String>[];
+    final harness = await _pumpHarness(tester, events: events, channel: channel, allowFullDbTeardown: true);
+    addTearDown(harness.dispose);
+
+    await harness.database.upsertMusicSession(
+      const MusicSessionRow(
+        profileId: 'active',
+        queueJson: '[{"id":"t1"}]',
+        orderJson: '[0]',
+        cursor: 0,
+        shuffled: false,
+        repeatMode: 'off',
+        positionMs: 12000,
+        updatedAt: 1000,
+      ),
+    );
+    await harness.database.upsertMusicSession(
+      const MusicSessionRow(
+        profileId: 'other-profile',
+        queueJson: '[{"id":"t2"}]',
+        orderJson: '[0]',
+        cursor: 0,
+        shuffled: false,
+        repeatMode: 'off',
+        positionMs: 34000,
+        updatedAt: 2000,
+      ),
+    );
+    expect(harness.active.activeId, 'active');
+
+    await expectLater(logoutAllProfiles(harness.context), throwsStateError);
+
+    expect(harness.active.activeId, isNull);
+    expect(await harness.database.getMusicSession('active'), isNull);
+    expect(await harness.database.getMusicSession('other-profile'), isNull);
+    expect(events, containsAll(['detach-downloads', 'clear-shuffle']));
+  });
 }
 
 class _Harness {
@@ -303,6 +358,7 @@ Future<_Harness> _pumpHarness(
   WidgetTester tester, {
   required List<String> events,
   required MethodChannel channel,
+  bool allowFullDbTeardown = false,
 }) async {
   final database = AppDatabase.forTesting(NativeDatabase.memory());
   final profileRegistry = ProfileRegistry(database);
@@ -349,9 +405,13 @@ Future<_Harness> _pumpHarness(
         Provider<ActiveProfileBinder>.value(value: _Binder(events)),
         ChangeNotifierProvider<MultiServerProvider>.value(value: multiServer),
         ChangeNotifierProvider<DownloadProvider>.value(value: _Downloads(events)),
-        ChangeNotifierProvider<CompanionRemoteProvider>.value(value: _Companion(events)),
+        ChangeNotifierProvider<CompanionRemoteProvider>.value(
+          value: _Companion(events, stopAfterReset: !allowFullDbTeardown),
+        ),
         ChangeNotifierProvider<AccountPreferencesController>.value(value: accountPreferences),
-        ChangeNotifierProvider<PlaybackStateProvider>.value(value: _Playback()),
+        ChangeNotifierProvider<PlaybackStateProvider>.value(
+          value: _Playback(events, stopOnClearShuffle: allowFullDbTeardown),
+        ),
       ],
       child: MaterialApp(
         home: Scaffold(

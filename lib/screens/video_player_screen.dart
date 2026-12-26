@@ -2163,8 +2163,10 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
         await applyPreferredAudioDevice(currentPlayer, settingsService.read(SettingsService.audioOutputDevice));
       }
 
-      final customMpvConfig = SettingsService.parseMpvConfigText(settingsService.read(SettingsService.mpvConfigText));
-      _appliedCustomMpvConfig = customMpvConfig;
+      final customMpvEntries = SettingsService.parseMpvConfigEntries(
+        settingsService.read(SettingsService.mpvConfigText),
+      );
+      _appliedCustomMpvConfig = {for (final entry in customMpvEntries) entry.key: entry.value};
       // Only the Linux video plane owns the four real mpv properties, so only
       // there are they withheld. Elsewhere nothing caches them and a config line
       // is the user's single way to reach them - dropping it would take away
@@ -2172,7 +2174,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
       // show. The two intercepted names are not mpv properties anywhere, so
       // those stay withheld everywhere.
       final ownedHere = PlayerNative.usesLinuxVideoPlane ? _appOwnedMpvProperties : _appInterceptedMpvProperties;
-      for (final entry in customMpvConfig.entries) {
+      for (final entry in customMpvEntries) {
         // Not silently dropped: the user typed this line, so say which one went
         // unapplied and where to set it instead, at the same level as the other
         // skipped or failed startup writes below.
