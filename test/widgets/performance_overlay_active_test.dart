@@ -77,4 +77,24 @@ void main() {
 
     await tester.pumpWidget(wrap(const SizedBox.shrink()));
   });
+
+  testWidgets('replacing the player disposes polling on the old player and binds the replacement', (tester) async {
+    final first = _CountingStatsPlayer();
+    final second = _CountingStatsPlayer();
+
+    await tester.pumpWidget(wrap(PlayerPerformanceOverlay(player: first, active: true)));
+    await tester.pump(const Duration(seconds: 2));
+
+    final firstBeforeSwap = first.statsCalls;
+    expect(firstBeforeSwap, greaterThan(1));
+    expect(second.statsCalls, 0);
+
+    await tester.pumpWidget(wrap(PlayerPerformanceOverlay(player: second, active: true)));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(first.statsCalls, firstBeforeSwap);
+    expect(second.statsCalls, greaterThan(1));
+
+    await tester.pumpWidget(wrap(const SizedBox.shrink()));
+  });
 }

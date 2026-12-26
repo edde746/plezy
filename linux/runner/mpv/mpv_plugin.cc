@@ -1082,6 +1082,7 @@ static void mpv_plugin_class_init(MpvPluginClass* klass) {
 static void mpv_plugin_init(MpvPlugin* self) {
   new (&self->player) PlayerPtr();
   new (&self->video_surface) VideoSurfacePtr();
+  new (&self->render_executor) ExecutorPtr();
   new (&self->hdr_queue) HdrQueue();
   // Its default member initialisers make it non-trivially-default-constructible,
   // so the zeroed storage is not yet an object even though every field is scalar.

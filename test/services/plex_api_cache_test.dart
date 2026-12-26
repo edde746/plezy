@@ -259,6 +259,28 @@ void main() {
       expect(await cache.get(ServerId('srv-a'), '/library/metadata/1'), isNotNull);
       expect(await cache.get(ServerId('srv-a'), '/library/metadata/2'), isNull);
     });
+
+    test('pruneRegisteredVolatile drops stale unpinned rows while preserving fresh and pinned rows', () async {
+      JellyfinApiCache.initialize(db);
+      await cache.put(ServerId('srv-a'), '/library/metadata/stale-volatile', mediaContainer(ratingKey: '1'));
+      await cache.put(ServerId('srv-a'), '/library/metadata/fresh-volatile', mediaContainer(ratingKey: '2'));
+      await cache.put(ServerId('srv-a'), '/library/metadata/stale-pinned', mediaContainer(ratingKey: '3'));
+      await cache.pinForOffline(ServerId('srv-a'), 'stale-pinned');
+
+      final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
+      for (final key in ['srv-a:/library/metadata/stale-volatile', 'srv-a:/library/metadata/stale-pinned']) {
+        await (db.update(
+          db.apiCache,
+        )..where((t) => t.cacheKey.equals(key))).write(ApiCacheCompanion(cachedAt: Value(thirtyDaysAgo)));
+      }
+
+      final removed = await ApiCache.pruneRegisteredVolatile(maxAge: const Duration(days: 14));
+
+      expect(removed, 1);
+      expect(await cache.get(ServerId('srv-a'), '/library/metadata/stale-volatile'), isNull);
+      expect(await cache.get(ServerId('srv-a'), '/library/metadata/fresh-volatile'), isNotNull);
+      expect(await cache.get(ServerId('srv-a'), '/library/metadata/stale-pinned'), isNotNull);
+    });
   });
 
   group('pinning', () {

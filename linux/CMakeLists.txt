@@ -47,6 +47,11 @@ if(NOT FLUTTER_TARGET_PLATFORM)
   endif()
 endif()
 
+option(PLEZY_NATIVE_CPU_OPTIMIZE
+  "Enable host-native CPU ISA (-march=native -mtune=native, e.g. Zen 5 AVX-512) for non-Debug builds" OFF)
+option(PLEZY_ENABLE_LTO
+  "Enable link-time optimization (-flto=auto) for non-Debug native runner targets" OFF)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
@@ -56,6 +61,13 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_14)
   target_compile_options(${TARGET} PRIVATE -Wall -Werror)
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
+  if(PLEZY_NATIVE_CPU_OPTIMIZE)
+    target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-march=native;-mtune=native>")
+  endif()
+  if(PLEZY_ENABLE_LTO)
+    target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
+    target_link_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-flto=auto>")
+  endif()
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()
 

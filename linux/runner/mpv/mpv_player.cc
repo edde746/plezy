@@ -9,6 +9,9 @@
 #include <gdk/gdkwayland.h>
 #endif
 #include <locale.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 // EGL 1.5 names; EGL_KHR_create_context introduced the same values earlier.
 // Declared here so the build does not depend on which EGL headers the distro
@@ -143,6 +146,17 @@ class NativeRenderTeardownQueue {
     condition_.notify_one();
   }
 
+  void RequestArenaTrim() {
+#if defined(__GLIBC__)
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      trim_requested_ = true;
+      ++generation_;
+    }
+    condition_.notify_one();
+#endif
+  }
+
  private:
   NativeRenderTeardownQueue() : worker_([this]() { Run(); }) {}
 
@@ -155,8 +169,10 @@ class NativeRenderTeardownQueue {
 #endif
     std::unique_lock<std::mutex> lock(mutex_);
     for (;;) {
-      condition_.wait(lock, [this]() { return !batches_.empty(); });
+      condition_.wait(lock, [this]() { return !batches_.empty() || trim_requested_; });
       const uint64_t observed_generation = generation_;
+      const bool trim_arenas = trim_requested_;
+      trim_requested_ = false;
       std::vector<NativeRenderTeardownBatch> work = std::move(batches_);
       batches_.clear();
 
@@ -168,10 +184,17 @@ class NativeRenderTeardownQueue {
       for (auto& batch : work) {
         if (!TryReleaseNativeRenderTeardown(batch, operations)) retry.push_back(std::move(batch));
       }
+#if defined(__GLIBC__)
+      if (trim_arenas) {
+        malloc_trim(0);
+      }
+#else
+      (void)trim_arenas;
+#endif
       lock.lock();
       for (auto& batch : retry) batches_.push_back(std::move(batch));
 
-      if (batches_.empty()) continue;
+      if (batches_.empty() && !trim_requested_) continue;
 
       condition_.wait_for(lock, std::chrono::milliseconds(100), [this, observed_generation]() {
         return generation_ != observed_generation;
@@ -183,6 +206,7 @@ class NativeRenderTeardownQueue {
   std::condition_variable condition_;
   std::vector<NativeRenderTeardownBatch> batches_;
   uint64_t generation_ = 0;
+  bool trim_requested_ = false;
   std::thread worker_;
 };
 
@@ -241,6 +265,9 @@ bool TryReleaseNativeRenderTeardown(
   if (batch.handle) {
     operations.terminate_handle(batch.handle);
     batch.handle = nullptr;
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
   }
   batch.callback_keep_alive.reset();
   return true;
@@ -1205,6 +1232,12 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
         source_hdr_metadata_ = SourceHdrMetadata();
       }
       FlushPendingRestartPositions();
+      // Multi-threaded decode and filter graphs (FFmpeg, VapourSynth) allocate
+      // frame pools across non-main glibc arenas that remain mapped after file
+      // teardown across in-place `loadfile ... replace` episode transitions.
+      // Schedule an asynchronous trim on the teardown worker so the GTK main
+      // thread never blocks.
+      NativeRenderTeardownQueue::Instance().RequestArenaTrim();
       auto* end = static_cast<mpv_event_end_file*>(event->data);
       if (!end) break;
       const int reason =

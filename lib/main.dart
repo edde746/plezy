@@ -79,6 +79,7 @@ import 'services/pip_service.dart';
 import 'services/download_storage_service.dart';
 import 'services/connectivity_probe.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'services/api_cache.dart';
 import 'services/jellyfin_api_cache.dart';
 import 'services/plex_api_cache.dart';
 import 'database/app_database.dart';
@@ -1399,6 +1400,15 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
     PlexApiCache.initialize(_appDatabase);
     JellyfinApiCache.initialize(_appDatabase);
+    unawaited(
+      WidgetsBinding.instance.endOfFrame.then((_) => ApiCache.pruneRegisteredVolatile()).catchError((
+        Object error,
+        StackTrace stackTrace,
+      ) {
+        appLogger.w('Volatile API cache prune failed', error: error, stackTrace: stackTrace);
+        return 0;
+      }),
+    );
 
     _downloadManager = DownloadManagerService(
       database: _appDatabase,

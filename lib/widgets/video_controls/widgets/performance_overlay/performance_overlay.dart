@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,14 +34,19 @@ class PlayerPerformanceOverlay extends StatefulWidget {
 }
 
 class _PlayerPerformanceOverlayState extends State<PlayerPerformanceOverlay> {
-  late final PerformanceStatsService _statsService;
+  late PerformanceStatsService _statsService;
+  StreamSubscription<PerformanceStats>? _statsSubscription;
   PerformanceStats _stats = const PerformanceStats.empty();
 
   @override
   void initState() {
     super.initState();
+    _bindStatsService();
+  }
+
+  void _bindStatsService() {
     _statsService = PerformanceStatsService(widget.player);
-    _statsService.statsStream.listen((stats) {
+    _statsSubscription = _statsService.statsStream.listen((stats) {
       if (mounted) {
         setState(() {
           _stats = stats;
@@ -50,9 +56,20 @@ class _PlayerPerformanceOverlayState extends State<PlayerPerformanceOverlay> {
     if (widget.active) _statsService.startPolling();
   }
 
+  void _disposeStatsService() {
+    unawaited(_statsSubscription?.cancel());
+    _statsSubscription = null;
+    _statsService.dispose();
+  }
+
   @override
   void didUpdateWidget(PlayerPerformanceOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.player, oldWidget.player)) {
+      _disposeStatsService();
+      _bindStatsService();
+      return;
+    }
     if (widget.active == oldWidget.active) return;
     // The last values stay on the card while it fades out; only the polling
     // stops.
@@ -65,7 +82,7 @@ class _PlayerPerformanceOverlayState extends State<PlayerPerformanceOverlay> {
 
   @override
   void dispose() {
-    _statsService.dispose();
+    _disposeStatsService();
     super.dispose();
   }
 
