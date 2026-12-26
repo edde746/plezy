@@ -262,17 +262,18 @@ private struct DetailNarrowLayout: View {
         // for a logo that failed) it comes back in at the name's head and is dark from its first line's foot.
         let style = logoShown
             ? DetailBackdrop.Style.soft(
-                height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: (slotFoot - max(logo.height, DetailLogoBox.narrowSlot)) / backdropHeight,
+                height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: (slotFoot - logo.height) / backdropHeight,
                 titleFoot: (slotFoot + 14) / backdropHeight, logo: true
             )
             : hero.logo == nil
             ? DetailBackdrop.Style.soft(
                 height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: top / backdropHeight, titleFoot: (top + 41) / backdropHeight, logo: false
             )
-            // The name standing in for a failed logo stands on the slot's foot, rising as far as the logo's box.
+            // The name standing in for a failed logo stands on the slot's foot and can rise to the logo's box top: its first
+            // line there.
             : DetailBackdrop.Style.soft(
                 height: backdropHeight, statusBar: insets.top / backdropHeight,
-                titleTop: (slotFoot - max(logo.height, DetailLogoBox.narrowSlot)) / backdropHeight, titleFoot: slotFoot / backdropHeight, logo: false
+                titleTop: (slotFoot - logo.height) / backdropHeight, titleFoot: min(slotFoot, slotFoot - logo.height + 41) / backdropHeight, logo: false
             )
         #endif
         ScrollView {
@@ -769,7 +770,7 @@ struct DetailTitleArt: View {
                     Color.clear
                         .frame(maxWidth: box.width)
                         .frame(height: slot)
-                        .overlay(alignment: centered ? .bottom : .bottomLeading) { image.frame(height: max(box.height, slot)) }
+                        .overlay(alignment: centered ? .bottom : .bottomLeading) { image.frame(height: box.height) }
                 } else {
                     image.frame(maxWidth: box.width, minHeight: box.height / 2, maxHeight: box.height)
                 }

@@ -46,7 +46,7 @@ struct CatalogDetailScreen: View {
                 let backdropHeight = narrow ? min(width * 9 / 16 + proxy.safeAreaInsets.top, height * 0.6) : height * 0.75
                 // In the picture: the headline starts 140 pt above its foot, not above the bars' foot; a logo stands on
                 // its 100 pt slot's foot and rises as Detail's does, to 140 high and 80 % of the width, stopping 8 under
-                // the bars.
+                // the bars (shrinking within the slot where that's less).
                 let barFoot = proxy.safeAreaInsets.top
                 let head = max(backdropHeight - 140, barFoot)
                 let slotFoot = head + Self.logoSlot
@@ -74,9 +74,9 @@ struct CatalogDetailScreen: View {
                         if narrow {
                             // As Detail's fade: lightest at a logo's top; a name dimmed behind, one standing in for a
                             // logo (while it loads, or failed) from the logo's box, as far as it can reach.
-                            let boxTop = slotFoot - max(logo.height, Self.logoSlot)
+                            let boxTop = slotFoot - logo.height
                             let title: (top: CGFloat, foot: CGFloat) = logoShown
-                                ? (boxTop, slotFoot + 10) : state.item.logoUrl == nil ? (head, head + 34) : (boxTop, slotFoot)
+                                ? (boxTop, slotFoot + 10) : state.item.logoUrl == nil ? (head, head + 34) : (boxTop, min(slotFoot, boxTop + 34))
                             CatalogBackdrop(
                                 url: state.item.backdropFor(targetPx: Int32(width * 2)), height: backdropHeight,
                                 scrim: HeroScrim.soft(
@@ -247,7 +247,7 @@ private struct CatalogHeadline: View {
                         Color.clear
                             .frame(maxWidth: logo.width)
                             .frame(height: slot)
-                            .overlay(alignment: .bottom) { image.frame(height: max(logo.height, slot)) }
+                            .overlay(alignment: .bottom) { image.frame(height: logo.height) }
                     } else {
                         image
                             .frame(maxWidth: formFactor == .tv ? 560 : 320)
