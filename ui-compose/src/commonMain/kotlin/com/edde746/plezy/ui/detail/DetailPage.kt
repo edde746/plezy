@@ -180,8 +180,11 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     val titleTop = overlap + (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
     val textTop = titleTop + NarrowLogoHeight + HeadlineGap
     val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, NarrowLogoHeight)
-    // Under the line under a logo's box, else the name's first line: the lines under the title start no higher.
-    val titleFoot = if (hero.logo != null) textTop else titleTop + with(LocalDensity.current) { titleStyle().lineHeight.toDp() }
+    // Under the line under a logo's box, else the name's first line (also where a logo that fails shows it): the lines
+    // under the title start no higher.
+    var logoFailed by remember(hero.logo) { mutableStateOf(false) }
+    val logo = hero.logo != null && !logoFailed
+    val titleFoot = if (logo) textTop else titleTop + with(LocalDensity.current) { titleStyle().lineHeight.toDp() }
     val inset = navigationInset
     val list = rememberLazyListState()
     val thumbnailWidth = listThumbnailWidth()
@@ -195,7 +198,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, titleTop, titleFoot, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
                 Column(
                     Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
@@ -203,7 +206,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
                 ) {
                     Headline(
                         state, hero, focus, intents, centred = true, box, scrollToTop = { list.animateScrollToItem(0) },
-                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height },
+                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height }, onLogo = { logoFailed = !it },
                     )
                 }
             }
@@ -436,6 +439,7 @@ private fun Headline(
     scrollToTop: suspend () -> Unit,
     titleModifier: Modifier = Modifier,
     textWidth: Dp = Dp.Unspecified,
+    onLogo: (Boolean) -> Unit = {},
 ) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val scope = rememberCoroutineScope()
@@ -443,7 +447,7 @@ private fun Headline(
     // Play's own requester, which the overview's Up goes to.
     val play = remember { FocusRequester() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeadlineGap), horizontalAlignment = alignment) {
-        TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth))
+        TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth), onLogo)
         if (!state.actionsReady) return@Column
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = alignment) {
             MetaLine(hero, centred, Modifier.widthIn(max = textWidth))
@@ -498,10 +502,10 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: F
 /**
  * The narrow page's backdrop across the top, turning through the hero's backgrounds ([CyclingBackdrop]; the poster
  * where there is none), dimmed towards the page's colour under the status bar and behind the title, from [titleTop] to
- * [titleFoot] ([heroScrimStops]). Beside a rail it runs under it. Harness name `detail.backdrop`.
+ * [titleFoot] ([heroScrimStops]; [logo]: a logo shows there). Beside a rail it runs under it. Harness name `detail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(hero: DetailHeroUi, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
+private fun NarrowBackdrop(hero: DetailHeroUi, logo: Boolean, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = PlezyColors.Background
     val statusBar = statusBarOverlap
     val statusFoot = if (statusBar > 0.dp) statusBar + StatusBarFade else 0.dp
@@ -509,7 +513,7 @@ private fun NarrowBackdrop(hero: DetailHeroUi, titleTop: Dp, titleFoot: Dp, modi
         CyclingBackdrop(hero.title, hero.backdrops, Modifier.matchParentSize(), fallback = hero.poster)
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo = hero.logo != null))
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
                 onDrawBehind { drawRect(brush) }
             },
         )

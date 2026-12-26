@@ -30,6 +30,16 @@ class HeroScrimContrastTest {
     @Test
     fun aLogosPageReadsInEveryThemeAndKeepsItsPicture() = check(logo = true, titleFoot = titleTop + 140f + 14f)
 
+    @Test
+    fun aPictureEndingAboveTheTitlesFootStillFadesInOrder() {
+        // A short window: the picture ends before the line under the logo's box.
+        for (logo in listOf(true, false)) {
+            val stops = heroScrimStops(Color.Black, 178f, 24f, 40f, 58f, 202f, logo)
+            assertTrue(stops.all { it.first in 0f..1f }, "logo $logo: a stop out of the picture: ${stops.toList()}")
+            assertTrue(stops.toList().zipWithNext().all { (a, b) -> a.first <= b.first }, "logo $logo: out of order: ${stops.toList()}")
+        }
+    }
+
     private fun check(logo: Boolean, titleFoot: Float) {
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
             val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))

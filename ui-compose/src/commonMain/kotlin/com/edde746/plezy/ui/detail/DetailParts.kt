@@ -126,10 +126,10 @@ import com.edde746.plezy.ui.trackers.DetailWatchlistButton
  * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
  * aspect-fit in the box, the name in the page's headline size on as many lines as it takes, growing the box downwards
  * when taller. A logo that fails to load gives its place to the name. An episode's own title follows on a line of its
- * own. [titleModifier] goes to the logo's or the name's box. Harness names `detail.title`, `detail.logo`.
+ * own. [titleModifier] goes to the logo's or the name's box; [onLogo] hears whether the logo loaded. Harness names `detail.title`, `detail.logo`.
  */
 @Composable
-internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier) {
+internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier, onLogo: (Boolean) -> Unit = {}) {
     val style = titleStyle().copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
     val alignment = if (centred) Alignment.BottomCenter else Alignment.BottomStart
     val name = @Composable { Text(hero.title, style = style) }
@@ -150,6 +150,7 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
                     alignment = alignment,
                     error = { Box(Modifier.fillMaxWidth(), contentAlignment = alignment) { name() } },
                     logo = LogoRecolour.TITLE,
+                    onResult = { _, loaded -> onLogo(loaded) },
                 )
             }
         }

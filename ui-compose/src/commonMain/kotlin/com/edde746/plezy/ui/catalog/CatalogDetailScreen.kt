@@ -314,7 +314,8 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
     val overlap = statusBarOverlap
     val titleTop = overlap + if (backdrop != null) (heroHeight - NarrowTitleHeight).coerceAtLeast(BackButtonSpace) else BackButtonSpace
     // Under the line under a logo's box, else the name's first line: the lines under the title start no higher.
-    val logo = Artwork.fixed(state.item.logoUrl) != null
+    var logoFailed by remember(state.item.logoUrl) { mutableStateOf(false) }
+    val logo = Artwork.fixed(state.item.logoUrl) != null && !logoFailed
     val titleFoot = titleTop + if (logo) NarrowTitleHeight + 14.dp else with(LocalDensity.current) { MaterialTheme.typography.headlineMedium.lineHeight.toDp() }
     val scroll = rememberScrollState()
     val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
@@ -322,7 +323,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
         Box(Modifier.fillMaxWidth()) {
             if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(overlap + heroHeight + PictureUnderText))
             Column(Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding)) {
-                Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollBack = scrollBack)
+                Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollBack = scrollBack, onLogo = { logoFailed = !it })
             }
         }
         if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
@@ -470,13 +471,14 @@ private fun Headline(
     centred: Boolean,
     titleHeight: Dp,
     scrollBack: ScrollBackUp,
+    onLogo: (Boolean) -> Unit = {},
 ) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centred) TextAlign.Center else TextAlign.Start
     val scope = rememberCoroutineScope()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = alignment) {
-        TitleArt(state, centred, titleHeight)
+        TitleArt(state, centred, titleHeight, onLogo)
         if (!state.settled) return@Column
         val muted = PlezyColors.TextMuted
         if (state.tagline != null || state.metaLine != null || state.genres != null) {
@@ -506,10 +508,10 @@ private fun Headline(
 
 /**
  * The title's art: its clear logo fitted in the box (recoloured towards the theme's text on a light theme,
- * [LogoRecolour.TITLE]), or the name where there is none or it fails to load.
+ * [LogoRecolour.TITLE]), or the name where there is none or it fails to load; [onLogo] hears whether it loaded.
  */
 @Composable
-private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) {
+private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp, onLogo: (Boolean) -> Unit) {
     val name = @Composable {
         Text(
             state.title,
@@ -533,6 +535,7 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
         contentScale = ContentScale.Fit,
         alignment = align,
         logo = LogoRecolour.TITLE,
+        onResult = { _, loaded -> onLogo(loaded) },
         error = { Box(Modifier.fillMaxSize(), contentAlignment = align) { name() } },
     )
 }

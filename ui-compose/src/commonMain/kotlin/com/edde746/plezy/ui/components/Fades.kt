@@ -36,13 +36,16 @@ internal fun fadeStops(color: Color, start: Float, end: Float, from: Float, to: 
  * a black picture. The page's colour at the foot.
  */
 internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, statusFoot: Float, titleTop: Float, titleFoot: Float, logo: Boolean): Array<Pair<Float, Color>> {
-    val top = fadeStops(color, 0f, statusBar / height, from = 0.6f, to = 0.55f) + fadeStops(color, statusBar / height, statusFoot / height, from = 0.55f)
-    val title = titleTop / height
-    val foot = titleFoot / height
+    // A short window's picture can end above the title's foot: the fade then ends at the picture's.
+    val bar = (statusBar / height).coerceAtMost(1f)
+    val barFoot = (statusFoot / height).coerceIn(bar, 1f)
+    val foot = (titleFoot / height).coerceIn(barFoot, 1f)
+    val title = (titleTop / height).coerceIn(barFoot, foot)
+    val top = fadeStops(color, 0f, bar, from = 0.6f, to = 0.55f) + fadeStops(color, bar, barFoot, from = 0.55f)
     val behind = if (logo) {
         fadeStops(color, title, foot, from = 0f, to = TEXT_SCRIM)
     } else {
-        fadeStops(color, (2 * title - foot).coerceAtLeast(statusFoot / height), title, from = 0f, to = TITLE_SCRIM) +
+        fadeStops(color, (2 * title - foot).coerceAtLeast(barFoot), title, from = 0f, to = TITLE_SCRIM) +
             fadeStops(color, title, foot, from = TITLE_SCRIM, to = TEXT_SCRIM)
     }
     return top + behind + fadeStops(color, foot, 1f, from = TEXT_SCRIM, to = 1f)
