@@ -239,6 +239,7 @@ private struct DetailNarrowLayout: View {
     @Environment(\.screenSides) private var sides
     @Environment(\.dimens) private var dimens
     @Environment(\.formFactor) private var formFactor
+    @State private var logoShown = false
 
     var body: some View {
         let hero = parts.hero
@@ -250,14 +251,23 @@ private struct DetailNarrowLayout: View {
         let titleTop = backdrop ? top : insets.top + 12
         #if os(macOS)
         let logo = DetailLogoBox(width: logoWidth, height: 140)
-        let scrimTop = top
+        let style = DetailBackdrop.Style.top(barFoot: insets.top / backdropHeight, headline: top / backdropHeight)
         #else
         // The logo grows up from the slot's foot into the picture, to 140 high, stopping under Back.
         let logo = DetailLogoBox(
             width: logoWidth, height: min(140, titleTop + DetailLogoBox.narrowSlot - insets.top - 8), slot: DetailLogoBox.narrowSlot
         )
-        // The picture darkens from where the title starts: a logo's box top, above its slot.
-        let scrimTop = hero.logo == nil ? top : top + DetailLogoBox.narrowSlot - max(logo.height, DetailLogoBox.narrowSlot)
+        let slotFoot = top + DetailLogoBox.narrowSlot
+        // Under a logo the fade is lightest at its top and dark from the line under it; under a name (or one standing in
+        // for a logo that failed) it comes back in at the name's head and is dark from its first line's foot.
+        let style = logoShown
+            ? DetailBackdrop.Style.soft(
+                height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: (slotFoot - max(logo.height, DetailLogoBox.narrowSlot)) / backdropHeight,
+                titleFoot: (slotFoot + 14) / backdropHeight, logo: true
+            )
+            : DetailBackdrop.Style.soft(
+                height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: top / backdropHeight, titleFoot: (top + 41) / backdropHeight, logo: false
+            )
         #endif
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -266,7 +276,7 @@ private struct DetailNarrowLayout: View {
                 ZStack(alignment: .topLeading) {
                     if backdrop {
                         // The safe area's top is the status bar's and the navigation bar's: the bars' foot.
-                        DetailBackdrop(backdrops: hero.backdrops, style: .top(barFoot: insets.top / backdropHeight, headline: scrimTop / backdropHeight), sidebar: sidebar)
+                        DetailBackdrop(backdrops: hero.backdrops, style: style, sidebar: sidebar)
                             .frame(width: insets.leading + width + insets.trailing, height: backdropHeight)
                             .padding(.leading, -insets.leading)
                     }
@@ -304,6 +314,16 @@ private struct DetailNarrowLayout: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: [.top, .horizontal])
         .titleBand(hero.title, top: insets.top)
+        .onPreferenceChange(DetailLogoShown.self) { logoShown = $0 }
+    }
+}
+
+/// Whether the detail's title shows as its logo: not while it has none, or once it failed.
+struct DetailLogoShown: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
@@ -598,6 +618,7 @@ private struct DetailWideLayout: View {
 struct DetailBackdrop: View {
     enum Style {
         case top(barFoot: CGFloat, headline: CGFloat)
+        case soft(height: CGFloat, statusBar: CGFloat, titleTop: CGFloat, titleFoot: CGFloat, logo: Bool)
         case wide(dimmed: Bool)
     }
 
@@ -614,6 +635,8 @@ struct DetailBackdrop: View {
                 switch style {
                 case .top(let barFoot, let headline):
                     HeroScrim.top(black, barFoot: barFoot, headline: headline)
+                case .soft(let height, let statusBar, let titleTop, let titleFoot, let logo):
+                    HeroScrim.soft(black, height: height, statusBar: statusBar, titleTop: titleTop, titleFoot: titleFoot, logo: logo)
                 case .wide(let dimmed):
                     ZStack {
                         if dimmed { black.opacity(0.7) }
@@ -652,17 +675,15 @@ enum HeroScrim {
     /// button (their glass takes the colour under it) stand ≥3:1 from it; and from `headline`, where the title starts,
     /// to its foot, the background there, so the title and the facts (the theme's text colour) stand ≥4.5:1 from it
     /// even on a white or a black picture. Clear between the two, each side easing into it so neither reads as a band's
-    /// edge; where they are close (a raised logo in landscape) the tint dips less, so the dip doesn't read as a line.
+    /// edge.
     static func top(_ color: Color, barFoot: CGFloat, headline: CGFloat) -> LinearGradient {
         let headline = max(min(headline, 0.9), 0.2)
         let bars = min(barFoot, headline)
-        // No valley under a gap of 0.05 (straight from 0.55 to 0.6), clear from 0.15.
-        let between = 0.575 * min(max((0.15 - (headline - bars)) / 0.1, 0), 1)
         return LinearGradient(
             stops: [
                 .init(color: color.opacity(0.6), location: 0),
                 .init(color: color.opacity(0.55), location: bars),
-                .init(color: color.opacity(between), location: bars + (headline - bars) / 2),
+                .init(color: color.opacity(0), location: bars + (headline - bars) / 2),
                 .init(color: color.opacity(0.6), location: headline),
                 .init(color: color.opacity(0.8), location: headline + (1 - headline) / 2),
                 .init(color: color, location: 1),
@@ -670,6 +691,41 @@ enum HeroScrim {
             startPoint: .top, endPoint: .bottom
         )
     }
+
+    /// A media item's narrow page, every length a share of the picture's height, in one soft curve with no edge anywhere:
+    /// 0.6 at the top and 0.55 at the bars' foot (`statusBar`), so the status bar's icons and the bar's buttons stand
+    /// ≥3:1; easing out to 0.2 and back in to the title, which starts at `titleTop`. Above a name the low lies halfway
+    /// and the curve comes back to 0.52 at the name (its first line ≥3:1), then 0.85 at that line's foot (`titleFoot`),
+    /// so the lines under it read ≥4.5:1 even on a white or a black picture. Above a `logo` the low lies at the logo's
+    /// top, which carries itself, and the curve comes to 0.85 at the line under the logo's box. The page's colour at the
+    /// foot. Every piece is eased at both ends (smootherstep), meeting the next with no change of slope.
+    static func soft(_ color: Color, height: CGFloat, statusBar: CGFloat, titleTop: CGFloat, titleFoot: CGFloat, logo: Bool) -> LinearGradient {
+        // A short picture can end above the title's foot: the fade then ends at the picture's.
+        let bar = min(statusBar, 1)
+        let foot = min(max(titleFoot, bar), 1)
+        let title = min(max(titleTop, bar), foot)
+        let low = logo ? title : (bar + title) / 2
+        let atTitle = logo ? 0 : 0.52
+        // Without bars over it (a window) the top needs nothing.
+        let atBar = bar > 0 ? 0.55 : softLow
+        // Over a short way down (a raised logo close under the bars in landscape) the curve dips only as far as it can
+        // without turning faster than 0.0025 a point²: a smootherstep of depth d over L turns at most 5.77·d/L².
+        let way = Double((low - bar) * height)
+        let lowest = max(softLow, atBar - 0.0025 / 5.77 * way * way)
+        let pieces: [(CGFloat, CGFloat, Double, Double)] = [(0, bar, 0.6, atBar), (bar, low, atBar, lowest), (low, title, lowest, max(atTitle, lowest)), (title, foot, atTitle, 0.85), (foot, 1, 0.85, 1)]
+        let stops = pieces.flatMap { start, end, from, to in
+            (0...softSteps).map { i -> Gradient.Stop in
+                let t = Double(i) / Double(softSteps)
+                let eased = t * t * t * (t * (6 * t - 15) + 10)
+                return .init(color: color.opacity(from + (to - from) * eased), location: start + (end - start) * t)
+            }
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// How light `soft` gets between the bars and the title.
+    private static let softLow = 0.2
+    private static let softSteps = 32
 }
 
 /// Where a detail's clear logo goes: fitted in `width` × `height`. With a `slot`, the logo takes that height in the
@@ -694,6 +750,8 @@ struct DetailTitleArt: View {
 
     /// The title grows with Dynamic Type as the large title does; shrinking to fit, it keeps to 0.6 of that size.
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+    /// The logo's load failed (or it has no address): the title stands in for it.
+    @State private var failed = false
 
     var body: some View {
         let title = Text(hero.title)
@@ -707,6 +765,8 @@ struct DetailTitleArt: View {
         if let logo = hero.logo {
             let image = RemoteImage(artwork: logo, contentMode: .fit, alignment: centered ? .bottom : .bottomLeading, logo: .title) { failed in
                 if failed { title.frame(maxHeight: .infinity, alignment: .bottom) }
+            } onResult: { outcome in
+                failed = outcome != .loaded
             }
             Group {
                 if let slot = box.slot {
@@ -722,6 +782,7 @@ struct DetailTitleArt: View {
             .accessibilityLabel(hero.title)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("detail.title")
+            .preference(key: DetailLogoShown.self, value: !failed)
         } else {
             title
         }
