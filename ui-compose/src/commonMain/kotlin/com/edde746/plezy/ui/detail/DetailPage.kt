@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -186,11 +187,30 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     val thumbnailWidth = listThumbnailWidth()
     val section = Modifier.fillMaxWidth().padding(horizontal = dimens.screenPadding)
     var titleHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    // A page that scrolls, but not far enough for its title to go all the way under the bar ([TitleBar]), gets that room
+    // at its foot, so the bar never rests half shown; a page that fits doesn't scroll, and its bar never shows.
+    var titleRoom by remember { mutableIntStateOf(0) }
+    val footPadding = with(density) { (dimens.sectionSpacing * 2).roundToPx() }
+    val fullyUnder by rememberUpdatedState(with(density) { (place.head - overlap - BackButtonSpace + TitleBarFade).roundToPx() } + titleHeight)
+    LaunchedEffect(list) {
+        snapshotFlow {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            // How far the page scrolls without the room, known while both its top and its end are in view.
+            if (list.firstVisibleItemIndex > 0 || last == null || last.index != info.totalItemsCount - 1) {
+                null
+            } else {
+                val reach = list.firstVisibleItemScrollOffset + last.offset + last.size + footPadding - info.viewportEndOffset
+                if (reach <= 0) 0 else (fullyUnder - reach).coerceAtLeast(0)
+            }
+        }.collect { if (it != null) titleRoom = it }
+    }
     InitialDetailFocus(state, list, focus, firstRow = 2)
     LazyColumn(
         Modifier.fillMaxSize().extendStart(inset).layoutProbe("detail.list", reportsFocus = false),
         state = list,
-        contentPadding = PaddingValues(start = inset, bottom = dimens.sectionSpacing * 2),
+        contentPadding = PaddingValues(start = inset, bottom = with(density) { (footPadding + titleRoom).toDp() }),
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
@@ -231,7 +251,6 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     }
     // The back button over the page: the list's top edge under it once the list has left its top.
     ScrollEdgeScrim({ list.canScrollBackward }, overlap + BackButtonSpace)
-    val density = LocalDensity.current
     TitleBar(hero.title, overlap) {
         // How far the title's foot has gone up under the bar, over TitleBarFade: 0 still below it, 1 gone under it.
         if (list.firstVisibleItemIndex > 0) return@TitleBar 1f
