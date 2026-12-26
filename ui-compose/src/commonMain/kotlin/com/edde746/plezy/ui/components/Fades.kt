@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.ui.theme.PlezyColors
 
@@ -23,6 +25,42 @@ internal fun fadeStops(color: Color, start: Float, end: Float, from: Float, to: 
         (start + (end - start) * t) to color.copy(alpha = from + (to - from) * eased(t))
     }
     return if (end < start) stops.reversedArray() else stops
+}
+
+/**
+ * Where a narrow page's picture and headline lie (a media item's, a catalog title's), as on an iPhone, from the page's
+ * top under the status bar ([overlap] of it there): the picture 9:16 of the [width] (at most half the [height]) over the
+ * status bar's room, which counts as at least the iPhone's (62 of 402 points' width), and 40 more ([picture]); the
+ * headline's [head] 96 above that 9:16's foot, at least 12 under the bars' foot ([overlap] and [backButtonSpace]).
+ * The title's slot is [TITLE_SLOT] tall from there: a name starts at its head, a logo stands on its foot ([slotFoot]),
+ * as tall as [logoHeight] lets it: up to [LOGO_HEIGHT], its top at least 8 under the bars' foot.
+ */
+internal class NarrowHero(width: Dp, height: Dp, overlap: Dp, backButtonSpace: Dp) {
+    private val room = maxOf(overlap, width * (62f / 402f))
+    private val nineSixteen = minOf(width * (9f / 16f), height / 2) + room
+    private val barsFoot = overlap + backButtonSpace
+    val head = maxOf(nineSixteen - 96.dp, barsFoot + 12.dp)
+    val picture = nineSixteen + 40.dp
+    val slotFoot = head + TITLE_SLOT
+    val logoHeight = minOf(LOGO_HEIGHT, slotFoot - barsFoot - 8.dp)
+
+    companion object {
+        /** The title's place on a narrow page, as tall as a logo is at the least. */
+        val TITLE_SLOT = 70.dp
+
+        /** A logo's largest height on a narrow page. */
+        val LOGO_HEIGHT = 140.dp
+    }
+}
+
+/**
+ * Lays the content out [height] tall at most, its foot on this element's foot, reaching up past the element's top (a
+ * logo standing on [NarrowHero.slotFoot]); the element keeps its own height.
+ */
+internal fun Modifier.rising(height: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = height.roundToPx()))
+    val own = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+    layout(placeable.width, own) { placeable.place(0, own - placeable.height) }
 }
 
 /**
@@ -60,7 +98,7 @@ private fun softly(color: Color, start: Float, end: Float, from: Float, to: Floa
 private const val SOFT_STEPS = 32
 
 /** How light [heroScrimStops] gets between the status bar and the title. */
-private const val HERO_LOW = 0.2f
+internal const val HERO_LOW = 0.2f
 
 /** How dark [heroScrimStops] is behind a name: its first line stands ≥3:1 in every theme. */
 private const val TITLE_SCRIM = 0.52f

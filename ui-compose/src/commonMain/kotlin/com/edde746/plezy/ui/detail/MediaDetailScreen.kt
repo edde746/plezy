@@ -149,9 +149,9 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
                         Box(Modifier.fillMaxSize()) {
                             NarrowPage(state, hero, memory, intents, width, height)
                             val buttons = Modifier.padding(top = statusBarOverlap).padding(BackButtonPadding)
-                            // Over the picture itself: circles that read on any picture.
-                            BackButton(intents.back, buttons, IconButtonStyle.OVER_PICTURE)
-                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), IconButtonStyle.OVER_PICTURE)
+                            // Over the picture's dimmed top: see-through circles in the page's colour.
+                            BackButton(intents.back, buttons, IconButtonStyle.OVER_HERO)
+                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), IconButtonStyle.OVER_HERO)
                         }
                     }
                 }

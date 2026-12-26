@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import com.edde746.plezy.presentation.theme.AppTheme
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.ThemeMode
@@ -14,21 +15,33 @@ import kotlin.test.assertTrue
 
 /**
  * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]) on a phone in portrait (411 dp wide, a
- * 24 dp status bar over its top), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
+ * 24 dp status bar over its top, the headline where [NarrowHero] puts it), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
  * icons (the theme's text colour) ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted
  * ones too; and from the status bar down to the title one soft curve, its slope never turning faster than
  * [SOFTEST] a dp², so no part of it shows as an edge.
  */
 class HeroScrimContrastTest {
     private val statusBar = 24f
-    private val titleTop = statusBar + 411f * 0.62f - 140f
-    private val height = titleTop + 140f + 14f + 34f
+    private val place = NarrowHero(411.dp, 840.dp, statusBar.dp, 68.dp)
+    private val height = place.picture.value
 
     @Test
-    fun aNamesPageReadsInEveryThemeWithNoEdge() = check(logo = false, titleFoot = titleTop + 36f)
+    fun aNamesPageReadsInEveryThemeWithNoEdge() = check(logo = false, place.head.value, titleFoot = place.head.value + 36f)
 
     @Test
-    fun aLogosPageReadsInEveryThemeWithNoEdge() = check(logo = true, titleFoot = titleTop + 140f + 14f)
+    fun aLogosPageReadsInEveryThemeWithNoEdge() = check(logo = true, (place.slotFoot - place.logoHeight).value, titleFoot = place.slotFoot.value + 14f)
+
+    /** Back and the cast button over the picture's top, where its fade is [HERO_LOW] at the least: their icon ≥3:1. */
+    @Test
+    fun theButtonsOverThePicturesTopReadInEveryTheme() {
+        for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
+            val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
+            for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
+                val circle = colors.heroButton.compositeOver(colors.background.copy(alpha = HERO_LOW).compositeOver(picture))
+                assertReads(colors.text, circle, 3.0, "$mode, $name picture: Back's icon on its circle")
+            }
+        }
+    }
 
     @Test
     fun aPictureEndingAboveTheTitlesFootStillFadesInOrder() {
@@ -40,7 +53,7 @@ class HeroScrimContrastTest {
         }
     }
 
-    private fun check(logo: Boolean, titleFoot: Float) {
+    private fun check(logo: Boolean, titleTop: Float, titleFoot: Float) {
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
             val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
             val stops = heroScrimStops(colors.background, height, statusBar, titleTop, titleFoot, logo)

@@ -75,6 +75,7 @@ import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.IconButtonStyle
+import com.edde746.plezy.ui.components.NarrowHero
 import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.components.heroScrimStops
 import dev.edde746.focus.FocusMemory
@@ -145,22 +146,15 @@ internal fun wideColumns(usable: Dp, series: Boolean): WideColumns {
     return WideColumns(details, details.coerceAtMost(textMax), episodes)
 }
 
-/** The title's box on narrow windows (a logo centred in it, at most 80 % of the page's width): its height. */
-private val NarrowLogoHeight = 140.dp
-
 /** The logo's largest height in the details' column of wide windows. */
 private val WideLogoHeight = 160.dp
 
 /** Between the narrow page's title and each line under it. */
 private val HeadlineGap = 14.dp
 
-/** The narrow page's picture reaches this far under the metadata line's top, behind the line. */
-private val PictureUnderText = 34.dp
-
 /**
- * Phones and narrow windows: one list. The backdrop across the top (the poster where there is none), its picture
- * reaching behind the metadata line and fading into the page; the title, the metadata line, the ratings and the
- * actions centred under it, the track status and the overview; then a show's season chips and the season's episode
+ * Phones and narrow windows: one list. The backdrop across the top (the poster where there is none), fading into the
+ * page; the title (where an iPhone has it: [NarrowHero]), the metadata line, the ratings and the actions centred under it, the track status and the overview; then a show's season chips and the season's episode
  * rows, the cast, the extras, the related hubs (their View all opening the hub's grid) and the information. Beside a
  * rail the list reaches under it, so the backdrop runs to the window's edge. Up to the actions (from the overview or a
  * row below) scrolls the page back to its top. A deep link's episode or season is scrolled to the middle and focused
@@ -175,15 +169,17 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     val dimens = LocalPlezyDimens.current
     // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
     val overlap = statusBarOverlap
-    val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
-    val titleTop = overlap + (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
-    val textTop = titleTop + NarrowLogoHeight + HeadlineGap
-    val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, NarrowLogoHeight)
-    // Under the line under a logo's box, else the name's first line (also where a logo that fails shows it): the lines
-    // under the title start no higher.
+    val place = NarrowHero(width, height, overlap, BackButtonSpace)
+    val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, place.logoHeight)
+    // Behind the title: a logo from its box's top to the metadata line; a name (also one standing in for a logo that
+    // failed, on the slot's foot) from its top to its first line's foot.
     var logoFailed by remember(hero.logo) { mutableStateOf(false) }
+    var nameHeight by remember { mutableIntStateOf(0) }
     val logo = hero.logo != null && !logoFailed
-    val titleFoot = if (logo) textTop else titleTop + with(LocalDensity.current) { titleStyle().lineHeight.toDp() }
+    val line = with(LocalDensity.current) { titleStyle().lineHeight.toDp() }
+    val nameTop = if (hero.logo == null) place.head else place.slotFoot - with(LocalDensity.current) { nameHeight.toDp() }.coerceAtLeast(line)
+    val titleTop = if (logo) place.slotFoot - place.logoHeight else nameTop
+    val titleFoot = if (logo) place.slotFoot + HeadlineGap else nameTop + line
     val inset = navigationInset
     val list = rememberLazyListState()
     val thumbnailWidth = listThumbnailWidth()
@@ -197,15 +193,16 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
                 Column(
-                    Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding),
+                    Modifier.fillMaxWidth().padding(top = place.head).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Headline(
                         state, hero, focus, intents, centred = true, box, scrollToTop = { list.animateScrollToItem(0) },
-                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height }, onLogo = { logoFailed = !it },
+                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height }, slot = NarrowHero.TITLE_SLOT,
+                        nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
                     )
                 }
             }
@@ -237,7 +234,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     TitleBar(hero.title, overlap) {
         // How far the title's foot has gone up under the bar, over TitleBarFade: 0 still below it, 1 gone under it.
         if (list.firstVisibleItemIndex > 0) return@TitleBar 1f
-        with(density) { (list.firstVisibleItemScrollOffset - (titleTop - overlap - BackButtonSpace).toPx() - titleHeight) / TitleBarFade.toPx() }.coerceIn(0f, 1f)
+        with(density) { (list.firstVisibleItemScrollOffset - (place.head - overlap - BackButtonSpace).toPx() - titleHeight) / TitleBarFade.toPx() }.coerceIn(0f, 1f)
     }
 }
 
@@ -438,6 +435,8 @@ private fun Headline(
     scrollToTop: suspend () -> Unit,
     titleModifier: Modifier = Modifier,
     textWidth: Dp = Dp.Unspecified,
+    slot: Dp? = null,
+    nameModifier: Modifier = Modifier,
     onLogo: (Boolean) -> Unit = {},
 ) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
@@ -446,7 +445,7 @@ private fun Headline(
     // Play's own requester, which the overview's Up goes to.
     val play = remember { FocusRequester() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeadlineGap), horizontalAlignment = alignment) {
-        TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth), onLogo)
+        TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth), slot, nameModifier, onLogo)
         if (!state.actionsReady) return@Column
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = alignment) {
             MetaLine(hero, centred, Modifier.widthIn(max = textWidth))

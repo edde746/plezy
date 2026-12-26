@@ -553,6 +553,12 @@ enum class IconButtonStyle {
      * page's backdrop (Detail's back and action row), which shows through it.
      */
     TONAL,
+
+    /**
+     * The page's background, see-through ([PlezyColors.HeroButton]), with the text colour, no outline: Back and the cast
+     * button over the top of a narrow page's picture, whose fade ([heroScrimStops]) dims it already.
+     */
+    OVER_HERO,
 }
 
 /** The style's rest fill and content colour. */
@@ -565,6 +571,7 @@ internal fun IconButtonStyle.colors(): Pair<Color, Color> = when (this) {
     IconButtonStyle.SELECTED -> PlezyColors.AccentRest to PlezyColors.Text
     IconButtonStyle.OVER_PICTURE -> PlezyColors.PictureButton to Color.White
     IconButtonStyle.TONAL -> PlezyColors.TonalRest to PlezyColors.Text
+    IconButtonStyle.OVER_HERO -> PlezyColors.HeroButton to PlezyColors.Text
 }
 
 /**

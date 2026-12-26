@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -113,6 +114,8 @@ import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.menu.anchorsMenus
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.components.NarrowHero
+import com.edde746.plezy.ui.components.rising
 import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -125,17 +128,32 @@ import com.edde746.plezy.ui.trackers.DetailWatchlistButton
 /**
  * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
  * aspect-fit in the box, the name in the page's headline size on as many lines as it takes, growing the box downwards
- * when taller. A logo that fails to load gives its place to the name. An episode's own title follows on a line of its
- * own. [titleModifier] goes to the logo's or the name's box; [onLogo] hears whether the logo loaded. Harness names `detail.title`, `detail.logo`.
+ * when taller. With a [slot] (narrow pages, [NarrowHero]) a logo's place is that tall, the logo standing on its foot and
+ * reaching up out of it as tall as [box] lets it. A logo that fails to load gives its place to the name, on the same
+ * foot. An episode's own title follows on a line of its own. [titleModifier] goes to the logo's or the name's box,
+ * [nameModifier] to the name; [onLogo] hears whether the logo loaded. Harness names `detail.title`, `detail.logo`.
  */
 @Composable
-internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier, onLogo: (Boolean) -> Unit = {}) {
+internal fun TitleArt(
+    hero: DetailHeroUi,
+    centred: Boolean,
+    box: DpSize,
+    titleModifier: Modifier = Modifier,
+    slot: Dp? = null,
+    nameModifier: Modifier = Modifier,
+    onLogo: (Boolean) -> Unit = {},
+) {
     val style = titleStyle().copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
     val alignment = if (centred) Alignment.BottomCenter else Alignment.BottomStart
-    val name = @Composable { Text(hero.title, style = style) }
+    val name = @Composable { Text(hero.title, nameModifier, style = style) }
+    val logoPlace = when {
+        hero.logo == null -> Modifier
+        slot != null -> Modifier.height(slot)
+        else -> Modifier.heightIn(min = box.height)
+    }
     Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
-            titleModifier.fillMaxWidth().then(if (hero.logo != null) Modifier.heightIn(min = box.height) else Modifier).layoutProbe("detail.title"),
+            titleModifier.fillMaxWidth().then(logoPlace).layoutProbe("detail.title"),
             contentAlignment = alignment,
         ) {
             val logo = hero.logo
@@ -145,10 +163,11 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
                 RemoteImage(
                     logo,
                     contentDescription = hero.title,
-                    modifier = Modifier.widthIn(max = box.width).fillMaxWidth().height(box.height).layoutProbe("detail.logo"),
+                    modifier = Modifier.then(if (slot != null) Modifier.rising(box.height) else Modifier)
+                        .widthIn(max = box.width).fillMaxWidth().height(box.height).layoutProbe("detail.logo"),
                     contentScale = ContentScale.Fit,
                     alignment = alignment,
-                    error = { Box(Modifier.fillMaxWidth(), contentAlignment = alignment) { name() } },
+                    error = { Box(Modifier.fillMaxSize(), contentAlignment = alignment) { name() } },
                     logo = LogoRecolour.TITLE,
                     onResult = { _, loaded -> onLogo(loaded) },
                 )
