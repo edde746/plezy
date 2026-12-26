@@ -113,7 +113,7 @@ data class DownloadsUiState(
  */
 class DownloadsStore(
     private val controller: DownloadsController,
-    prefs: LibraryPrefs,
+    private val prefs: LibraryPrefs,
     /** The profile whose screen this is: the tabs' choices are its own ([DownloadsTabOptions]). */
     profileId: String?,
     private val warning: BackgroundDownloadWarning,
@@ -151,6 +151,14 @@ class DownloadsStore(
     init {
         publish()
         scope.launch {
+            val stored = prefs.tab(SECTION_ID)
+            val tab = stored?.let { name -> DownloadsTab.entries.firstOrNull { it.name == name } }
+            if (tab != null && tab != selected) {
+                selected = tab
+                publish()
+            }
+        }
+        scope.launch {
             mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { collected ->
                 if (collected) combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
             }
@@ -166,6 +174,7 @@ class DownloadsStore(
     fun select(tab: DownloadsTab) {
         selected = tab
         publish()
+        scope.launch { prefs.setTab(SECTION_ID, tab.name) }
     }
 
     /** Opens or closes a container row of the tree. */
@@ -342,6 +351,10 @@ class DownloadsStore(
                 .let { orEmpty(DownloadsContent.Grid(it), it.isEmpty()) }
             else -> orEmpty(DownloadsContent.Grid(items, episodes = grouping == DownloadsGrouping.EPISODES), items.isEmpty())
         }
+    }
+
+    private companion object {
+        const val SECTION_ID = "downloads"
     }
 }
 
