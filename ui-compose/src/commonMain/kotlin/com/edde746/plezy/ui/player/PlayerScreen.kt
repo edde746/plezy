@@ -161,6 +161,8 @@ import kotlinx.coroutines.launch
  *   surface lives on into and out of the window.
  * @param pictureInPictureHost the platform's picture in picture (null: no PiP button).
  * @param onPictureInPictureFailed why the picture-in-picture button's start failed (`PlayerStore.onPictureInPictureFailed`).
+ * @param onLateSeek a held Left or Right's repeat that came late (`PlayerStore.lateSeekStep`): it reaches only the seek
+ *   that key is holding ([takesLateRepeats]), and only while the player still has the key's press.
  * @param playbackInfo the playback info's sections ([PlayerStore.playbackInfo]'s), shown while
  *   [PlayerUiState.playbackInfo] says; [onPlaybackInfoFrame] hears each frame while the card shows.
  * @param castingFrom "Casting from <device>" while a cast plays here: a line under the title.
@@ -175,6 +177,7 @@ fun PlayerScreen(
     onTimelineFocusChanged: (Boolean) -> Unit,
     onControlsHeightChanged: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    onLateSeek: (forward: Boolean) -> Boolean = { false },
     backEnabled: Boolean = true,
     pictureInPicture: Boolean = false,
     pictureInPictureHost: PictureInPictureHost? = null,
@@ -187,6 +190,7 @@ fun PlayerScreen(
     val formFactor = LocalWindowLayout.current.formFactor
     val inputModes = LocalInputModeManager.current
     val input by rememberUpdatedState(onInput)
+    val lateSeek by rememberUpdatedState(onLateSeek)
     val rootFocus = remember { FocusRequester() }
     val focus = remember { PlayerFocus() }
     val regions = remember { ControlRegions() }
@@ -297,8 +301,13 @@ fun PlayerScreen(
                 }
             }
             .pointerHoverIcon(LocalHiddenPointerIcon.current?.takeUnless { state.controlsVisible || formFactor != FormFactor.DESKTOP } ?: PointerIcon.Default)
-            // A late repeat reaches the player's own keys only: a seek counts it, nothing else moves on.
-            .takesLateRepeats { onKey(it, bubbling = false) }
+            .takesLateRepeats { event ->
+                when (downKeys[event.key].takeIf { event.type == KeyEventType.KeyDown }) {
+                    InputKey.RIGHT -> lateSeek(true)
+                    InputKey.LEFT -> lateSeek(false)
+                    else -> false
+                }
+            }
             .onPreviewKeyEvent { onKey(it, bubbling = false) }
             .onKeyEvent { onKey(it, bubbling = true) }
             .onFocusChanged {

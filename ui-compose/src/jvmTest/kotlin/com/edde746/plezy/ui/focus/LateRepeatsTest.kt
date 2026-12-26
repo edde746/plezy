@@ -25,8 +25,9 @@ import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A held arrow's repeats that came late reach a focused seek bar, which counts each as a step of its one seek, so a hold
- * seeks as far however slow the frames; with focus elsewhere they go nowhere.
+ * A held arrow's repeats that came late reach a focused seek bar holding that key's press, which counts each as a step of
+ * its one seek, so a hold seeks as far however slow the frames; without the press, or with focus elsewhere, they go
+ * nowhere.
  */
 @OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class LateRepeatsTest {
@@ -65,5 +66,25 @@ class LateRepeatsTest {
         runOnIdle { other.requestFocus() }
         runOnIdle { assertFalse(LateRepeats.take(right), "nothing took the late repeat") }
         assertEquals(emptyList(), steps)
+    }
+
+    @Test
+    fun aLateRepeatWithoutItsPressGoesNowhere() = runComposeUiTest {
+        val steps = mutableListOf<Pair<Boolean, Boolean>>()
+        val seekBar = FocusRequester()
+        val other = FocusRequester()
+        setContent {
+            Column {
+                SeekBar(MutableStateFlow(MusicProgress(20.seconds, 600.seconds)), { f, r -> steps += f to r }, {}, {}, Modifier.focusRequester(seekBar))
+                Box(Modifier.size(40.dp).focusRequester(other).focusable())
+            }
+        }
+        runOnIdle { seekBar.requestFocus() }
+        runOnIdle { assertFalse(LateRepeats.take(right), "no press of Right on the seek bar") }
+        onRoot().performKeyPress(right)
+        runOnIdle { other.requestFocus() }
+        runOnIdle { seekBar.requestFocus() }
+        runOnIdle { assertFalse(LateRepeats.take(right), "the press went with the focus") }
+        assertEquals(listOf(true to false), steps)
     }
 }

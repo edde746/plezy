@@ -539,8 +539,14 @@ internal fun SeekBar(
     Column(
         modifier
             .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) endStep() }
-            .takesLateRepeats(::onKey)
+            .onFocusChanged {
+                if (!it.isFocused) {
+                    heldKey = null
+                    endStep()
+                }
+            }
+            // A late repeat steps only the press this seek bar holds.
+            .takesLateRepeats { event -> event.type == KeyEventType.KeyDown && event.key == heldKey && onKey(event) }
             .onPreviewKeyEvent(::onKey)
             .focusable(interactionSource = interactions)
             .padding(vertical = 4.dp)

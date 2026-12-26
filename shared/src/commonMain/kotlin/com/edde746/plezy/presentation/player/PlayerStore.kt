@@ -1150,6 +1150,22 @@ class PlayerStore internal constructor(
         update { registerSkipBadge(forward, abs(moved)) }
     }
 
+    /**
+     * A held Left or Right's repeat that reached the window late ([forward]: Right), which the window keeps from the
+     * screen (it would move focus on after the key is let go): one more step of the seek that key is holding, if one is
+     * under way that way with the controls still down or on the focused timeline, as the repeat would have been on
+     * time; else nothing. True when it stepped.
+     */
+    fun lateSeekStep(forward: Boolean): Boolean {
+        if (released || scan.active || burst.stepping != forward) return false
+        when {
+            !controlsVisible() -> hiddenSeek(forward, repeat = true)
+            timelineFocused -> timelineSeek(forward, repeat = true)
+            else -> return false
+        }
+        return true
+    }
+
     /** A direction key on the focused timeline: a step of the burst, which the timeline shows. */
     private fun timelineSeek(forward: Boolean, repeat: Boolean) {
         if (!canControl()) return refuse()
