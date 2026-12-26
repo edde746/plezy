@@ -119,6 +119,7 @@ import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.fadeStops
+import com.edde746.plezy.ui.components.heroScrimStops
 import dev.edde746.focus.FocusInto
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
@@ -131,6 +132,7 @@ import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
+import com.edde746.plezy.ui.navigation.UnderStatusBar
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.ratings.BackendLogo
@@ -227,18 +229,18 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (tv || maxWidth >= WideLayoutWidth) {
                 WidePage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
+                BackButton(intents, memory)
             } else {
-                NarrowPage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
+                // The picture reaches up under the status bar; the page keeps its place below it.
+                val width = maxWidth
+                val height = maxHeight
+                UnderStatusBar {
+                    Box(Modifier.fillMaxSize()) {
+                        NarrowPage(state, intents, menu, memory, firstAction, width, height)
+                        BackButton(intents, memory)
+                    }
+                }
             }
-        }
-        intents.back?.let { back ->
-            PlezyIconButton(
-                PlezyIcons.ArrowBack,
-                T.common.back,
-                back,
-                Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).control(memory, "catalogDetail.back"),
-                style = IconButtonStyle.TONAL,
-            )
         }
         state.message?.let { text ->
             TimedToast(text, "catalogDetail.message", onShown = intents.messageShown, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing))
@@ -252,6 +254,19 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
     val toFirst = opening || state.request?.enabled != requestAtFirst
     RestoreFocus(memory, ready = !opening && state.settled, fallback = state.firstControl)
     FocusInto(firstAction, state.request?.enabled, ready = toFirst && state.firstControl != null)
+}
+
+/** Back over the page's top, below the status bar. */
+@Composable
+private fun BackButton(intents: CatalogDetailIntents, memory: FocusMemory) {
+    val back = intents.back ?: return
+    PlezyIconButton(
+        PlezyIcons.ArrowBack,
+        T.common.back,
+        back,
+        Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).control(memory, "catalogDetail.back"),
+        style = IconButtonStyle.TONAL,
+    )
 }
 
 /** A control's place in the page's focus [memory], under its harness name [probe]. */
@@ -294,12 +309,14 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
     val dimens = LocalPlezyDimens.current
     val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
-    val titleTop = if (backdrop != null) (heroHeight - NarrowTitleHeight).coerceAtLeast(BackButtonSpace + statusBarOverlap) else BackButtonSpace + statusBarOverlap
+    // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
+    val overlap = statusBarOverlap
+    val titleTop = overlap + if (backdrop != null) (heroHeight - NarrowTitleHeight).coerceAtLeast(BackButtonSpace) else BackButtonSpace
     val scroll = rememberScrollState()
     val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
     Column(Modifier.fillMaxSize().then(scrollBack.modifier).verticalScroll(scroll).padding(bottom = dimens.sectionSpacing * 2)) {
         Box(Modifier.fillMaxWidth()) {
-            if (backdrop != null) NarrowBackdrop(backdrop, Modifier.fillMaxWidth().height(heroHeight + PictureUnderText))
+            if (backdrop != null) NarrowBackdrop(backdrop, overlap + BackButtonSpace, titleTop, Modifier.fillMaxWidth().height(overlap + heroHeight + PictureUnderText))
             Column(Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding)) {
                 Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollBack = scrollBack)
             }
@@ -307,7 +324,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
         if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
-    ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
+    ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + overlap)
 }
 
 /**
@@ -383,19 +400,18 @@ private val WideTitleHeight = 140.dp
 private val PictureUnderText = 34.dp
 
 /**
- * Narrow windows: the backdrop, a light scrim at its top (behind the back button and the status bar), clear through
- * the middle, fading into the page's colour towards its bottom, where the title sits. Harness name
+ * Narrow windows: the backdrop, dimmed towards the page's colour behind the status bar and the back button down to
+ * [barFoot] and from the title's top ([titleTop]) to its foot ([heroScrimStops]), where the title sits. Harness name
  * `catalogDetail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(url: String, modifier: Modifier) {
+private fun NarrowBackdrop(url: String, barFoot: Dp, titleTop: Dp, modifier: Modifier) {
     val page = MaterialTheme.colorScheme.background
     NavigationBackdrop(modifier.layoutProbe("catalogDetail.backdrop", reportsFocus = false)) {
         RemoteImage(url, contentDescription = null, modifier = Modifier.matchParentSize())
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val stops = fadeStops(page, 0f, 0.25f, from = 0.45f, to = 0f) + fadeStops(page, 0.45f, 1f, from = 0f, to = 1f)
-                val brush = Brush.verticalGradient(*stops)
+                val brush = Brush.verticalGradient(*heroScrimStops(page, barFoot.toPx() / size.height, titleTop.toPx() / size.height))
                 onDrawBehind { drawRect(brush) }
             },
         )

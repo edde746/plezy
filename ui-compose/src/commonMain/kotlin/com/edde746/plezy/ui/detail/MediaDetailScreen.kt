@@ -56,6 +56,8 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.prefetchImage
+import com.edde746.plezy.ui.navigation.UnderStatusBar
+import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.math.roundToInt
@@ -137,11 +139,21 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth >= WideLayoutWidth) {
                     WidePage(state, hero, memory, intents, maxWidth, maxHeight)
+                    BackButton(intents.back, Modifier.padding(BackButtonPadding))
+                    if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
                 } else {
-                    NarrowPage(state, hero, memory, intents, maxWidth, maxHeight)
+                    // The picture reaches up under the status bar; the page keeps its place below it.
+                    val width = maxWidth
+                    val height = maxHeight
+                    UnderStatusBar {
+                        Box(Modifier.fillMaxSize()) {
+                            NarrowPage(state, hero, memory, intents, width, height)
+                            val buttons = Modifier.padding(top = statusBarOverlap).padding(BackButtonPadding)
+                            BackButton(intents.back, buttons)
+                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), overPicture = true)
+                        }
+                    }
                 }
-                BackButton(intents.back, Modifier.padding(BackButtonPadding))
-                if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
             }
         }
         overlay()

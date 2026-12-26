@@ -25,6 +25,32 @@ internal fun fadeStops(color: Color, start: Float, end: Float, from: Float, to: 
     return if (end < start) stops.reversedArray() else stops
 }
 
+/**
+ * The dimming of a narrow page's picture across its top (a media item's, a catalog title's) towards the page's [color],
+ * in fractions of the picture's height: behind the status bar and the bar over the page down to [barFoot], 0.6 easing
+ * to 0.55, so Back and the cast button stand ≥3:1 from it; from [headline], where the title starts, 0.65 (the dark
+ * themes' text is not quite white), then 0.8 halfway to the foot and the page's colour there, so the title and the
+ * lines under it (the theme's text colour) stand ≥4.5:1 from it even on a white or a black picture. Between the two it
+ * clears, each side easing into it; where they lie close (a phone's short picture) it dips only part of the way, so the
+ * picture between them doesn't read as a band.
+ */
+internal fun heroScrimStops(color: Color, barFoot: Float, headline: Float): Array<Pair<Float, Color>> {
+    val title = headline.coerceIn(0.2f, 0.9f)
+    val bars = minOf(barFoot, title)
+    val clear = bars + (title - bars) / 2
+    val dip = BAR_SCRIM * (1 - (title - bars) / CLEAR_GAP).coerceAtLeast(0f)
+    val lower = title + (1 - title) / 2
+    return fadeStops(color, 0f, bars, from = 0.6f, to = BAR_SCRIM) + fadeStops(color, bars, clear, from = BAR_SCRIM, to = dip) +
+        fadeStops(color, clear, title, from = dip, to = 0.65f) + fadeStops(color, title, lower, from = 0.65f, to = 0.8f) +
+        fadeStops(color, lower, 1f, from = 0.8f, to = 1f)
+}
+
+/** How dark [heroScrimStops] is at the bars' foot. */
+private const val BAR_SCRIM = 0.55f
+
+/** How far apart, in the picture's height, the bars' foot and the headline lie for [heroScrimStops] to clear between them. */
+private const val CLEAR_GAP = 0.4f
+
 /** A fade's share done at [t] of its way (smoothstep): flat at both ends. */
 internal fun eased(t: Float): Float = t * t * (3 - 2 * t)
 

@@ -75,6 +75,7 @@ import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.fadeStops
+import com.edde746.plezy.ui.components.heroScrimStops
 import dev.edde746.focus.FocusMemory
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.focusReach
@@ -83,6 +84,7 @@ import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
 import com.edde746.plezy.ui.navigation.extendStart
 import com.edde746.plezy.ui.navigation.navigationInset
+import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -170,8 +172,10 @@ private val PictureUnderText = 34.dp
 @Composable
 internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
+    // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
+    val overlap = statusBarOverlap
     val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
-    val titleTop = (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
+    val titleTop = overlap + (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
     val textTop = titleTop + NarrowLogoHeight + HeadlineGap
     val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, NarrowLogoHeight)
     val inset = navigationInset
@@ -187,7 +191,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, titleTop, textTop, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, overlap + BackButtonSpace, titleTop, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
                 Column(
                     Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
@@ -222,12 +226,12 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
         sections(state, focus, intents, section)
     }
     // The back button over the page: the list's top edge under it once the list has left its top.
-    ScrollEdgeScrim({ list.canScrollBackward }, BackButtonSpace)
+    ScrollEdgeScrim({ list.canScrollBackward }, overlap + BackButtonSpace)
     val density = LocalDensity.current
-    TitleBar(hero.title) {
+    TitleBar(hero.title, overlap) {
         // How far the title's foot has gone up under the bar, over TitleBarFade: 0 still below it, 1 gone under it.
         if (list.firstVisibleItemIndex > 0) return@TitleBar 1f
-        with(density) { (list.firstVisibleItemScrollOffset - (titleTop - BackButtonSpace).toPx() - titleHeight) / TitleBarFade.toPx() }.coerceIn(0f, 1f)
+        with(density) { (list.firstVisibleItemScrollOffset - (titleTop - overlap - BackButtonSpace).toPx() - titleHeight) / TitleBarFade.toPx() }.coerceIn(0f, 1f)
     }
 }
 
@@ -238,11 +242,11 @@ private val TitleBarFade = 40.dp
  * The bar over a narrow page's top, behind Back (and the cast button on phones): the item's [title] on the bar's colour,
  * shown as much as [shown] says (0 to 1: fading in as the page's own title scrolls under it), so the page still says what
  * it is once its title is gone. The colour comes over the first half, covering the page's title, the bar's title over
- * the second, so the two titles never show at once. Laid over the list, nothing under it moves. Harness name
- * `detail.titleBar`.
+ * the second, so the two titles never show at once. Laid over the list, nothing under it moves; its colour reaches up
+ * behind the status bar where the page does ([overlap]). Harness name `detail.titleBar`.
  */
 @Composable
-private fun TitleBar(title: String, shown: () -> Float) {
+private fun TitleBar(title: String, overlap: Dp, shown: () -> Float) {
     val current by rememberUpdatedState(shown)
     val visible by remember { derivedStateOf { current() > 0f } }
     if (!visible) return
@@ -251,7 +255,7 @@ private fun TitleBar(title: String, shown: () -> Float) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(BackButtonSpace)
+            .height(overlap + BackButtonSpace)
             .extendStart(inset)
             .graphicsLayer { alpha = (shown() * 2).coerceAtMost(1f) }
             .background(PlezyColors.Surface)
@@ -260,7 +264,7 @@ private fun TitleBar(title: String, shown: () -> Float) {
     ) {
         Text(
             title,
-            Modifier.padding(start = inset + room, end = room).graphicsLayer { alpha = (shown() * 2 - 1).coerceAtLeast(0f) },
+            Modifier.padding(start = inset + room, end = room, top = overlap).graphicsLayer { alpha = (shown() * 2 - 1).coerceAtLeast(0f) },
             style = MaterialTheme.typography.titleLarge.contentDirection(),
             color = PlezyColors.Text,
             maxLines = 1,
@@ -489,23 +493,17 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: F
 
 /**
  * The narrow page's backdrop across the top, turning through the hero's backgrounds ([CyclingBackdrop]; the poster
- * where there is none): 45 % of the page's colour at its top (behind the back button), clear from the back button's
- * room down to the title, 80 % at the metadata line's top ([textTop]) and the page's colour at its bottom edge, every
- * fade eased. Beside a rail it runs under it. Harness name `detail.backdrop`.
+ * where there is none), dimmed towards the page's colour behind the bars down to [barFoot] and from the title's top
+ * ([titleTop]) to its foot ([heroScrimStops]). Beside a rail it runs under it. Harness name `detail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(hero: DetailHeroUi, titleTop: Dp, textTop: Dp, modifier: Modifier) {
+private fun NarrowBackdrop(hero: DetailHeroUi, barFoot: Dp, titleTop: Dp, modifier: Modifier) {
     val page = PlezyColors.Background
     NavigationBackdrop(modifier.layoutProbe("detail.backdrop", reportsFocus = false)) {
         CyclingBackdrop(hero.title, hero.backdrops, Modifier.matchParentSize(), fallback = hero.poster)
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val bars = BackButtonSpace.toPx() / size.height
-                val title = titleTop.toPx() / size.height
-                val text = textTop.toPx() / size.height
-                val stops = fadeStops(page, 0f, bars, from = 0.45f, to = 0f) + fadeStops(page, title, text, from = 0f, to = 0.8f) +
-                    fadeStops(page, text, 1f, from = 0.8f, to = 1f)
-                val brush = Brush.verticalGradient(*stops)
+                val brush = Brush.verticalGradient(*heroScrimStops(page, barFoot.toPx() / size.height, titleTop.toPx() / size.height))
                 onDrawBehind { drawRect(brush) }
             },
         )
