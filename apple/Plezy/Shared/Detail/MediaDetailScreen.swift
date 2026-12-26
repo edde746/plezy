@@ -265,8 +265,14 @@ private struct DetailNarrowLayout: View {
                 height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: (slotFoot - max(logo.height, DetailLogoBox.narrowSlot)) / backdropHeight,
                 titleFoot: (slotFoot + 14) / backdropHeight, logo: true
             )
-            : DetailBackdrop.Style.soft(
+            : hero.logo == nil
+            ? DetailBackdrop.Style.soft(
                 height: backdropHeight, statusBar: insets.top / backdropHeight, titleTop: top / backdropHeight, titleFoot: (top + 41) / backdropHeight, logo: false
+            )
+            // The name standing in for a failed logo stands on the slot's foot, rising as far as the logo's box.
+            : DetailBackdrop.Style.soft(
+                height: backdropHeight, statusBar: insets.top / backdropHeight,
+                titleTop: (slotFoot - max(logo.height, DetailLogoBox.narrowSlot)) / backdropHeight, titleFoot: slotFoot / backdropHeight, logo: false
             )
         #endif
         ScrollView {
@@ -705,15 +711,15 @@ enum HeroScrim {
         let foot = min(max(titleFoot, bar), 1)
         let title = min(max(titleTop, bar), foot)
         let low = logo ? title : (bar + title) / 2
-        let atTitle = logo ? 0 : 0.52
         // Without bars over it (a window) the top needs nothing.
         let atBar = bar > 0 ? 0.55 : softLow
         // Over a short way down (a raised logo close under the bars in landscape) the curve dips only as far as it can
         // without turning faster than 0.0025 a point²: a smootherstep of depth d over L turns at most 5.77·d/L².
         let way = Double((low - bar) * height)
         let lowest = max(softLow, atBar - 0.0025 / 5.77 * way * way)
-        let pieces: [(CGFloat, CGFloat, Double, Double)] = [(0, bar, 0.6, atBar), (bar, low, atBar, lowest), (low, title, lowest, max(atTitle, lowest)), (title, foot, atTitle, 0.85), (foot, 1, 0.85, 1)]
-        let stops = pieces.flatMap { start, end, from, to in
+        let atTitle = logo ? lowest : max(0.52, lowest)
+        let pieces: [(CGFloat, CGFloat, Double, Double)] = [(0, bar, 0.6, atBar), (bar, low, atBar, lowest), (low, title, lowest, atTitle), (title, foot, atTitle, 0.85), (foot, 1, 0.85, 1)]
+        let stops = pieces.filter { $0.1 > $0.0 }.flatMap { start, end, from, to in
             (0...softSteps).map { i -> Gradient.Stop in
                 let t = Double(i) / Double(softSteps)
                 let eased = t * t * t * (t * (6 * t - 15) + 10)
