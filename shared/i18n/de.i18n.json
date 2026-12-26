@@ -1285,6 +1285,7 @@
       "folders": "Ordner"
     },
     "filterCategories": {
+      "audioLanguage": "Audiosprache",
       "genre": "Genre",
       "year": "Jahr",
       "contentRating": "Altersfreigabe",

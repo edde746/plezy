@@ -1285,6 +1285,7 @@
       "folders": "Jildlar"
     },
     "filterCategories": {
+      "audioLanguage": "Audio tili",
       "genre": "Janr",
       "year": "Yil",
       "contentRating": "Kontent reytingi",

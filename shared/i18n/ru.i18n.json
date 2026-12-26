@@ -1303,6 +1303,7 @@
       "folders": "Папки"
     },
     "filterCategories": {
+      "audioLanguage": "Язык аудио",
       "genre": "Жанр",
       "year": "Год",
       "contentRating": "Возрастной рейтинг",

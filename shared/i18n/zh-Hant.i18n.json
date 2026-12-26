@@ -1273,6 +1273,7 @@
       "folders": "資料夾"
     },
     "filterCategories": {
+      "audioLanguage": "音訊語言",
       "genre": "類型",
       "year": "年份",
       "contentRating": "分級",

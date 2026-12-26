@@ -1303,6 +1303,7 @@
       "folders": "Foldery"
     },
     "filterCategories": {
+      "audioLanguage": "Język audio",
       "genre": "Gatunek",
       "year": "Rok",
       "contentRating": "Klasyfikacja wiekowa",

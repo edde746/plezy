@@ -1285,6 +1285,7 @@
       "folders": "Mapper"
     },
     "filterCategories": {
+      "audioLanguage": "Lydsprog",
       "genre": "Genre",
       "year": "År",
       "contentRating": "Aldersvurdering",

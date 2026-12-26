@@ -1285,6 +1285,7 @@
       "folders": "Mappák"
     },
     "filterCategories": {
+      "audioLanguage": "Hang nyelve",
       "genre": "Műfaj",
       "year": "Év",
       "contentRating": "Korhatár-besorolás",

@@ -1285,6 +1285,7 @@
       "folders": "Mappar"
     },
     "filterCategories": {
+      "audioLanguage": "Ljudspråk",
       "genre": "Genre",
       "year": "År",
       "contentRating": "Åldersgräns",

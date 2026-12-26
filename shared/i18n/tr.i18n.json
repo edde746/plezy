@@ -1285,6 +1285,7 @@
       "folders": "Klasörler"
     },
     "filterCategories": {
+      "audioLanguage": "Ses dili",
       "genre": "Tür",
       "year": "Yıl",
       "contentRating": "İçerik Derecelendirmesi",

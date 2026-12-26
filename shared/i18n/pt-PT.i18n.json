@@ -1293,6 +1293,7 @@
       "folders": "Pastas"
     },
     "filterCategories": {
+      "audioLanguage": "Idioma de áudio",
       "genre": "Género",
       "year": "Ano",
       "contentRating": "Classificação etária",

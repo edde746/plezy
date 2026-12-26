@@ -1273,6 +1273,7 @@
       "folders": "폴더"
     },
     "filterCategories": {
+      "audioLanguage": "오디오 언어",
       "genre": "장르",
       "year": "연도",
       "contentRating": "시청 등급",
