@@ -335,7 +335,13 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if transportLabel != "Play" { activate(transport) }
         // The timer's own time passes; nothing else marks it.
         sleep(20)
-        openOption(label: "Sleep Timer", id: "player.option.sleepTimer")
+        // iPhone's submenu opens under its entry, at its head; iPad's opens beside the options, whose entries then leave
+        // the tree: there the entry is read in the options.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            openOptionsMenu()
+        } else {
+            openOption(label: "Sleep Timer", id: "player.option.sleepTimer")
+        }
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sleep Timer, '")).firstMatch
         guard entry.exists(within: 5) else { return fail("the sleep timer's entry shows no time left: \(stateReading)") }
         let told = minutes(entry.label.replacingOccurrences(of: ",", with: ""))

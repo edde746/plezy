@@ -851,12 +851,19 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// A show's Download spins from the episode pick on, through the version lookup (the show's first episode, held at
     /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
-    /// and leaves the button at Download.
+    /// and leaves the button at Download. On iPad in landscape, where the show's details column has room for the button
+    /// beside Cast (upright it moves into ⋯).
     func testShowDownloadSpinsThroughTheVersionLookup() {
         guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
+        }
+        #endif
         openDetail(of: Self.show, server: proxy.server(for: Self.testServer))
         let button = require("detail.download", timeout: 30, "the show's download button")
         guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }

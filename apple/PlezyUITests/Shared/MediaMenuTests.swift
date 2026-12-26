@@ -703,8 +703,9 @@ final class MediaMenuTests: PlezyUITestCase {
         #elseif os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
-        // Beside the system's menu (a card's context menu, a ⋯'s menu), which keeps clear of the screen's edges.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        // Beside the system's menu (a card's context menu, a ⋯'s menu), which keeps clear of the screen's edges: a few
+        // points in, since an iPad's card menu starts 20 points in, where a tap at 2 % of its width lands on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 4, dy: 0)).tap()
         #endif
         let open = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.' AND identifier != 'menu.message'")).firstMatch
         _ = waitUntil(5) { !(open.exists && open.isHittable) }
