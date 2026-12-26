@@ -324,15 +324,6 @@ private struct DetailNarrowLayout: View {
     }
 }
 
-/// Whether the detail's title shows as its logo: not while it has none, or once it failed.
-struct DetailLogoShown: PreferenceKey {
-    static let defaultValue = false
-
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
-}
-
 /// Where the detail's title (its logo or name) is, for the bar that names the page once it has scrolled away.
 struct DetailTitleFrame: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
@@ -792,5 +783,14 @@ struct DetailTitleArt: View {
         } else {
             title
         }
+    }
+}
+
+/// Whether the detail's title shows as its logo: not while it has none, or once it failed.
+struct DetailLogoShown: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
