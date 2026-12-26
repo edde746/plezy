@@ -150,12 +150,14 @@ int RunBlockedTeardownShutdownChild(int progress_read, int progress_write, int r
   NativeRenderTeardownBatch completed_batch;
   completed_batch.handle = completed_handle;
   EnqueueNativeRenderTeardownForTesting(std::move(completed_batch));
+  if (!MpvPlayer::WaitForPendingNativeTeardown(500)) return 126;
   if (!ReadByte(progress_read, 'R')) return 124;
 
   NativeRenderTeardownBatch blocked_batch;
   blocked_batch.resources.push_back({blocked_render, blocked_display, blocked_context});
   EnqueueNativeRenderTeardownForTesting(std::move(blocked_batch));
   if (!ReadByte(progress_read, 'B')) return 125;
+  if (MpvPlayer::WaitForPendingNativeTeardown(20)) return 127;
 
   // Returning through std::exit below deliberately begins normal static
   // shutdown while the queue worker remains blocked in free_render.

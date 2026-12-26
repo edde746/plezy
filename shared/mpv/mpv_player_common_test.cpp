@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <clocale>
 #include <string>
 #include <thread>
 #include <vector>
@@ -675,6 +676,67 @@ void TestHdrHelpers() {
   assert(std::string(plezy::mpv_common::TargetColorspaceHint(false)) == "no");
 }
 
+bool ReadMpvPropertyIfPresent(mpv_handle* mpv, const char* name, std::string* out) {
+  char* raw = mpv_get_property_string(mpv, name);
+  if (raw == nullptr) return false;
+  *out = raw;
+  mpv_free(raw);
+  return true;
+}
+
+std::string ReadRequiredMpvProperty(mpv_handle* mpv, const char* name) {
+  std::string value;
+  const bool present = ReadMpvPropertyIfPresent(mpv, name, &value);
+  assert(present);
+  return value;
+}
+
+void TestApplyCommonStartupOptionsDisablesBuiltinUiScripts() {
+  std::setlocale(LC_NUMERIC, "C");
+
+  mpv_handle* video_mpv = mpv_create();
+  assert(video_mpv != nullptr);
+  assert(mpv_set_option_string(video_mpv, "config", "no") == 0);
+  assert(mpv_set_option_string(video_mpv, "vo", "null") == 0);
+  assert(mpv_set_option_string(video_mpv, "ao", "null") == 0);
+  plezy::mpv_common::ApplyCommonStartupOptions(video_mpv, false);
+  assert(mpv_initialize(video_mpv) == 0);
+
+  assert(ReadRequiredMpvProperty(video_mpv, "osc") == "no");
+  assert(ReadRequiredMpvProperty(video_mpv, "ytdl") == "no");
+  assert(ReadRequiredMpvProperty(video_mpv, "load-stats-overlay") == "no");
+  assert(ReadRequiredMpvProperty(video_mpv, "load-console") == "no");
+  assert(ReadRequiredMpvProperty(video_mpv, "load-scripts") == "yes");
+  // Added across mpv 0.38-0.39; must be "no" on every libmpv that defines them.
+  constexpr const char* kNewerBuiltinScripts[] = {
+      "load-commands",
+      "load-select",
+      "load-positioning",
+      "load-context-menu",
+  };
+  for (const char* opt : kNewerBuiltinScripts) {
+    std::string value;
+    if (ReadMpvPropertyIfPresent(video_mpv, opt, &value)) {
+      assert(value == "no");
+    }
+  }
+  mpv_terminate_destroy(video_mpv);
+
+  mpv_handle* audio_mpv = mpv_create();
+  assert(audio_mpv != nullptr);
+  assert(mpv_set_option_string(audio_mpv, "config", "no") == 0);
+  assert(mpv_set_option_string(audio_mpv, "vo", "null") == 0);
+  assert(mpv_set_option_string(audio_mpv, "ao", "null") == 0);
+  plezy::mpv_common::ApplyCommonStartupOptions(audio_mpv, true);
+  assert(mpv_initialize(audio_mpv) == 0);
+  assert(ReadRequiredMpvProperty(audio_mpv, "vid") == "no");
+  assert(ReadRequiredMpvProperty(audio_mpv, "force-window") == "no");
+  assert(ReadRequiredMpvProperty(audio_mpv, "audio-display") == "no");
+  assert(ReadRequiredMpvProperty(audio_mpv, "gapless-audio") == "weak");
+  assert(ReadRequiredMpvProperty(audio_mpv, "load-stats-overlay") == "no");
+  mpv_terminate_destroy(audio_mpv);
+}
+
 // #2513: from an error END_FILE to the end of that drain, log lines go out at
 // once and everything else waits, the end-file first, for Release.
 void TestErrorEndFileHold() {
@@ -751,6 +813,7 @@ int main() {
   TestStaleReloadCompletionCannotClearCurrentRequest();
   TestNodeConversionBounds();
   TestHdrHelpers();
+  TestApplyCommonStartupOptionsDisablesBuiltinUiScripts();
   TestErrorEndFileHold();
   return 0;
 }

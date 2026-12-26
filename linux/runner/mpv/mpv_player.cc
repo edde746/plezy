@@ -8,7 +8,11 @@
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
 #endif
+#include <dlfcn.h>
 #include <locale.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 // EGL 1.5 names; EGL_KHR_create_context introduced the same values earlier.
 // Declared here so the build does not depend on which EGL headers the distro
@@ -80,6 +84,44 @@ static void* get_opengl_proc_address(void* ctx, const char* name) {
 namespace mpv {
 namespace {
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define PLEZY_SANITIZER_ACTIVE 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define PLEZY_SANITIZER_ACTIVE 1
+#endif
+
+void PurgeProcessAllocatorArenas() {
+#if !defined(PLEZY_SANITIZER_ACTIVE)
+#if defined(__linux__)
+  using MallctlFn = int (*)(const char*, void*, size_t*, void*, size_t);
+  static const MallctlFn mallctl_fn = []() -> MallctlFn {
+    void* sym = dlsym(RTLD_DEFAULT, "mallctl");
+    if (sym == nullptr) sym = dlsym(RTLD_DEFAULT, "je_mallctl");
+    return reinterpret_cast<MallctlFn>(sym);
+  }();
+  if (mallctl_fn != nullptr) {
+    unsigned narenas = 4096;
+    size_t sz = sizeof(narenas);
+    if (mallctl_fn("arenas.narenas", &narenas, &sz, nullptr, 0) != 0 || narenas == 0) {
+      narenas = 4096;
+    }
+    char cmd[48];
+    snprintf(cmd, sizeof(cmd), "arena.%u.purge", narenas);
+    if (mallctl_fn(cmd, nullptr, nullptr, nullptr, 0) != 0) {
+      mallctl_fn("arena.4096.purge", nullptr, nullptr, nullptr, 0);
+    }
+    return;
+  }
+#endif
+#if defined(__GLIBC__)
+  malloc_trim(0);
+#endif
+#endif
+}
+
 NativeRenderTeardownOperations ProductionTeardownOperations() {
   return {
       [](EGLDisplay display, EGLContext context) {
@@ -143,6 +185,20 @@ class NativeRenderTeardownQueue {
     condition_.notify_one();
   }
 
+  void RequestArenaTrim() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      trim_requested_ = true;
+      ++generation_;
+    }
+    condition_.notify_one();
+  }
+
+  bool WaitIdle(std::chrono::milliseconds timeout) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    return idle_condition_.wait_for(lock, timeout, [this]() { return batches_.empty() && !trim_requested_ && !busy_; });
+  }
+
  private:
   NativeRenderTeardownQueue() : worker_([this]() { Run(); }) {}
 
@@ -155,10 +211,13 @@ class NativeRenderTeardownQueue {
 #endif
     std::unique_lock<std::mutex> lock(mutex_);
     for (;;) {
-      condition_.wait(lock, [this]() { return !batches_.empty(); });
+      condition_.wait(lock, [this]() { return !batches_.empty() || trim_requested_; });
       const uint64_t observed_generation = generation_;
+      const bool trim_arenas = trim_requested_;
+      trim_requested_ = false;
       std::vector<NativeRenderTeardownBatch> work = std::move(batches_);
       batches_.clear();
+      busy_ = true;
 
       // EGL activation and mpv shutdown can block in a driver. Keep queue
       // admission independent so replacement initialization and disposal only
@@ -168,10 +227,17 @@ class NativeRenderTeardownQueue {
       for (auto& batch : work) {
         if (!TryReleaseNativeRenderTeardown(batch, operations)) retry.push_back(std::move(batch));
       }
+      if (trim_arenas) {
+        PurgeProcessAllocatorArenas();
+      }
       lock.lock();
+      busy_ = false;
       for (auto& batch : retry) batches_.push_back(std::move(batch));
 
-      if (batches_.empty()) continue;
+      if (batches_.empty() && !trim_requested_) {
+        idle_condition_.notify_all();
+        continue;
+      }
 
       condition_.wait_for(lock, std::chrono::milliseconds(100), [this, observed_generation]() {
         return generation_ != observed_generation;
@@ -181,8 +247,11 @@ class NativeRenderTeardownQueue {
 
   std::mutex mutex_;
   std::condition_variable condition_;
+  std::condition_variable idle_condition_;
   std::vector<NativeRenderTeardownBatch> batches_;
   uint64_t generation_ = 0;
+  bool trim_requested_ = false;
+  bool busy_ = false;
   std::thread worker_;
 };
 
@@ -241,9 +310,14 @@ bool TryReleaseNativeRenderTeardown(
   if (batch.handle) {
     operations.terminate_handle(batch.handle);
     batch.handle = nullptr;
+    PurgeProcessAllocatorArenas();
   }
   batch.callback_keep_alive.reset();
   return true;
+}
+
+bool MpvPlayer::WaitForPendingNativeTeardown(uint32_t timeout_ms) {
+  return NativeRenderTeardownQueue::Instance().WaitIdle(std::chrono::milliseconds(timeout_ms));
 }
 
 MpvPlayer::CallbackContext::Lease::Lease(CallbackContext* context, MpvPlayer* player)
@@ -1205,6 +1279,12 @@ void MpvPlayer::HandleMpvEvent(mpv_event* event) {
         source_hdr_metadata_ = SourceHdrMetadata();
       }
       FlushPendingRestartPositions();
+      // Multi-threaded decode and filter graphs (FFmpeg, VapourSynth) allocate
+      // frame pools across non-main glibc arenas that remain mapped after file
+      // teardown across in-place `loadfile ... replace` episode transitions.
+      // Schedule an asynchronous trim on the teardown worker so the GTK main
+      // thread never blocks.
+      NativeRenderTeardownQueue::Instance().RequestArenaTrim();
       auto* end = static_cast<mpv_event_end_file*>(event->data);
       if (!end) break;
       const int reason =

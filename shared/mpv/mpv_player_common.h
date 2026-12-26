@@ -543,6 +543,16 @@ inline void ApplyCommonStartupOptions(mpv_handle* mpv, bool audio_only) {
   mpv_set_option_string(mpv, "input-default-bindings", "no");
   mpv_set_option_string(mpv, "input-vo-keyboard", "no");
   mpv_set_option_string(mpv, "osc", "no");
+  // Flutter renders all player chrome, stats overlays, menus, and dialogs, so
+  // mpv's bundled Lua UI scripts only spawn 6 idle Lua VMs + OS threads per
+  // handle (matching Android #3035). Leave `load-scripts` untouched so user
+  // external scripts still load on desktop when configured.
+  mpv_set_option_string(mpv, "load-stats-overlay", "no");
+  mpv_set_option_string(mpv, "load-console", "no");
+  mpv_set_option_string(mpv, "load-commands", "no");
+  mpv_set_option_string(mpv, "load-select", "no");
+  mpv_set_option_string(mpv, "load-positioning", "no");
+  mpv_set_option_string(mpv, "load-context-menu", "no");
   // Every URL Plezy opens is a media-server stream or a local file, never a
   // site mpv's bundled ytdl_hook could resolve. Loading it costs an on_load
   // hook per open and, on a failed open, spawns yt-dlp with the full stream

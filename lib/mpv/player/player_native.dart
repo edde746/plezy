@@ -147,10 +147,10 @@ class PlayerNative extends PlayerBase {
   @override
   bool get providesNativeStats => Platform.isAndroid;
 
-  // The Android plugin no-ops a dispose whose instanceId is not the core's
-  // creator; other platforms' handlers do not read the token yet.
+  // The Android and Linux plugins no-op a dispose whose instanceId is not the
+  // core's creator; other platforms' handlers do not read the token yet.
   @override
-  bool get nativeDisposeIsStaleGuarded => Platform.isAndroid;
+  bool get nativeDisposeIsStaleGuarded => Platform.isAndroid || Platform.isLinux;
 
   /// Node properties are returned as structured maps on desktop and Apple
   /// platforms, but as JSON strings on Android.

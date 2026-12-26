@@ -66,6 +66,7 @@ Map<String, MediaItem> decodeCachedMediaRows<T>(
 }
 
 abstract class ApiCache {
+  static const Duration defaultVolatileMaxAge = Duration(days: 14);
   static final Map<MediaBackend, ApiCache> _byBackend = {};
 
   /// Registers [instance] for each requested backend. A new database marks a
@@ -103,6 +104,19 @@ abstract class ApiCache {
         await cache.clearVolatile();
       }
     }
+  }
+
+  /// Prunes stale volatile rows older than [maxAge] across every distinct
+  /// registered database while preserving all pinned offline metadata rows.
+  static Future<int> pruneRegisteredVolatile({Duration maxAge = defaultVolatileMaxAge}) async {
+    final pruned = <AppDatabase>{};
+    var removed = 0;
+    for (final cache in _byBackend.values) {
+      if (pruned.add(cache.database)) {
+        removed += await cache.pruneStaleVolatile(maxAge: maxAge);
+      }
+    }
+    return removed;
   }
 
   final AppDatabase _db;
@@ -178,6 +192,15 @@ abstract class ApiCache {
   /// Clear volatile cached rows while preserving pinned offline metadata.
   Future<void> clearVolatile() async {
     await (_db.delete(_db.apiCache)..where((t) => t.pinned.equals(false))).go();
+  }
+
+  /// Prune unpinned cached rows older than [maxAge] while preserving pinned
+  /// offline metadata and recently cached responses.
+  Future<int> pruneStaleVolatile({Duration maxAge = defaultVolatileMaxAge}) {
+    final cutoff = DateTime.now().subtract(maxAge);
+    return (_db.delete(
+      _db.apiCache,
+    )..where((t) => t.pinned.equals(false) & t.cachedAt.isSmallerThanValue(cutoff))).go();
   }
 
   /// Pull pinned rows for [serverId] and extract the first capture group of
