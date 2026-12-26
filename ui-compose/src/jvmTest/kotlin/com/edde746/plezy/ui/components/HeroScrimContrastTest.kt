@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * (411 dp wide, a 24 dp status bar over its top) from the status bar down to the title one soft curve, never steeper
  * than [STEEPEST] a dp and its slope never turning faster than [SOFTEST] a dp², so no part of it shows as an edge,
  * behind the name neither; in a short window with large text (320 × 250 dp, the name's line 54 dp; or with no status
- * bar, its line 44 dp) the text still reads.
+ * bar, its line 44 dp; or a line taller than the room above the name) the text still reads.
  */
 class HeroScrimContrastTest {
     private val phone = NarrowHero(411.dp, 840.dp, 24.dp, 68.dp, hasPicture = true)
@@ -38,6 +38,8 @@ class HeroScrimContrastTest {
         check(short, 24f, logo = false, short.head.value, titleFoot = short.head.value + 54f, soft = false)
         val window = NarrowHero(320.dp, 250.dp, 0.dp, 68.dp, hasPicture = true)
         check(window, 0f, logo = false, window.head.value, titleFoot = window.head.value + 44f, soft = false)
+        // A line taller than the room above the name (the largest text): the low itself stays darker.
+        check(short, 24f, logo = false, short.head.value, titleFoot = short.head.value + 90f, soft = false)
     }
 
     /** Back and the cast button over the picture's top, where its fade is [HERO_LOW] at the least: their icon ≥3:1. */
@@ -78,8 +80,6 @@ class HeroScrimContrastTest {
             for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
                 for (i in 0..400) {
                     val y = i / 400f * height
-                    // Past the picture's foot the page's colour itself: what follows reads on it as everywhere.
-                    if (y > height) continue
                     val under = scrimAt(stops, y / height).compositeOver(picture)
                     val what = "$mode, logo $logo, $name picture, at $y dp"
                     when {
