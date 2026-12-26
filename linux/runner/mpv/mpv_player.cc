@@ -85,22 +85,34 @@ namespace mpv {
 namespace {
 
 #if defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define PLEZY_ASAN_ACTIVE 1
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define PLEZY_SANITIZER_ACTIVE 1
 #endif
 #endif
-#if defined(__SANITIZE_ADDRESS__)
-#define PLEZY_ASAN_ACTIVE 1
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define PLEZY_SANITIZER_ACTIVE 1
 #endif
 
 void PurgeProcessAllocatorArenas() {
-#if !defined(PLEZY_ASAN_ACTIVE)
+#if !defined(PLEZY_SANITIZER_ACTIVE)
 #if defined(__linux__)
   using MallctlFn = int (*)(const char*, void*, size_t*, void*, size_t);
-  static const MallctlFn je_mallctl = reinterpret_cast<MallctlFn>(dlsym(RTLD_DEFAULT, "mallctl"));
-  if (je_mallctl != nullptr) {
-    // jemalloc MALLCTL_ARENAS_ALL == 4096: purge unused dirty/muzzy extents across all arenas.
-    je_mallctl("arena.4096.purge", nullptr, nullptr, nullptr, 0);
+  static const MallctlFn mallctl_fn = []() -> MallctlFn {
+    void* sym = dlsym(RTLD_DEFAULT, "mallctl");
+    if (sym == nullptr) sym = dlsym(RTLD_DEFAULT, "je_mallctl");
+    return reinterpret_cast<MallctlFn>(sym);
+  }();
+  if (mallctl_fn != nullptr) {
+    unsigned narenas = 4096;
+    size_t sz = sizeof(narenas);
+    if (mallctl_fn("arenas.narenas", &narenas, &sz, nullptr, 0) != 0 || narenas == 0) {
+      narenas = 4096;
+    }
+    char cmd[48];
+    snprintf(cmd, sizeof(cmd), "arena.%u.purge", narenas);
+    if (mallctl_fn(cmd, nullptr, nullptr, nullptr, 0) != 0) {
+      mallctl_fn("arena.4096.purge", nullptr, nullptr, nullptr, 0);
+    }
     return;
   }
 #endif
@@ -182,6 +194,11 @@ class NativeRenderTeardownQueue {
     condition_.notify_one();
   }
 
+  bool WaitIdle(std::chrono::milliseconds timeout) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    return idle_condition_.wait_for(lock, timeout, [this]() { return batches_.empty() && !trim_requested_ && !busy_; });
+  }
+
  private:
   NativeRenderTeardownQueue() : worker_([this]() { Run(); }) {}
 
@@ -200,6 +217,7 @@ class NativeRenderTeardownQueue {
       trim_requested_ = false;
       std::vector<NativeRenderTeardownBatch> work = std::move(batches_);
       batches_.clear();
+      busy_ = true;
 
       // EGL activation and mpv shutdown can block in a driver. Keep queue
       // admission independent so replacement initialization and disposal only
@@ -213,9 +231,13 @@ class NativeRenderTeardownQueue {
         PurgeProcessAllocatorArenas();
       }
       lock.lock();
+      busy_ = false;
       for (auto& batch : retry) batches_.push_back(std::move(batch));
 
-      if (batches_.empty() && !trim_requested_) continue;
+      if (batches_.empty() && !trim_requested_) {
+        idle_condition_.notify_all();
+        continue;
+      }
 
       condition_.wait_for(lock, std::chrono::milliseconds(100), [this, observed_generation]() {
         return generation_ != observed_generation;
@@ -225,9 +247,11 @@ class NativeRenderTeardownQueue {
 
   std::mutex mutex_;
   std::condition_variable condition_;
+  std::condition_variable idle_condition_;
   std::vector<NativeRenderTeardownBatch> batches_;
   uint64_t generation_ = 0;
   bool trim_requested_ = false;
+  bool busy_ = false;
   std::thread worker_;
 };
 
@@ -290,6 +314,10 @@ bool TryReleaseNativeRenderTeardown(
   }
   batch.callback_keep_alive.reset();
   return true;
+}
+
+bool MpvPlayer::WaitForPendingNativeTeardown(uint32_t timeout_ms) {
+  return NativeRenderTeardownQueue::Instance().WaitIdle(std::chrono::milliseconds(timeout_ms));
 }
 
 MpvPlayer::CallbackContext::Lease::Lease(CallbackContext* context, MpvPlayer* player)

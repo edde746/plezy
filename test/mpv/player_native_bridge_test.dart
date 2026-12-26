@@ -42,6 +42,18 @@ final class _InvokingPlayerNative extends PlayerNative {
   Future<T?> debugInvoke<T>(String method) => invoke<T>(method);
 }
 
+final class _UnguardedPlayerNative extends PlayerNative {
+  @override
+  bool get nativeDisposeIsStaleGuarded => false;
+}
+
+final class _UnguardedInvokingPlayerNative extends PlayerNative {
+  @override
+  bool get nativeDisposeIsStaleGuarded => false;
+
+  Future<T?> debugInvoke<T>(String method) => invoke<T>(method);
+}
+
 final class _GuardedPlayerNative extends PlayerNative {
   @override
   bool get nativeDisposeIsStaleGuarded => true;
@@ -268,8 +280,8 @@ void main() {
         return Future.value(null);
       },
       testBody: () async {
-        final first = PlayerNative();
-        final second = PlayerNative();
+        final first = _UnguardedPlayerNative();
+        final second = _UnguardedPlayerNative();
         Future<void>? firstDisposal;
         try {
           await first.setLogLevel('warn');
@@ -308,9 +320,9 @@ void main() {
         return Future.value(null);
       },
       testBody: () async {
-        final first = PlayerNative();
-        final second = PlayerNative();
-        final third = _InvokingPlayerNative();
+        final first = _UnguardedPlayerNative();
+        final second = _UnguardedPlayerNative();
+        final third = _UnguardedInvokingPlayerNative();
         Future<void>? firstDisposal;
         try {
           await first.setLogLevel('warn');

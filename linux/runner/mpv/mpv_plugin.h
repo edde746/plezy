@@ -33,6 +33,10 @@ void mpv_plugin_register_with_registrar(FlPluginRegistrar* registrar);
 /// Registers the audio-only (music) plugin with Flutter.
 void mpv_audio_plugin_register_with_registrar(FlPluginRegistrar* registrar);
 
+/// Synchronously disposes active MPV plugin instances and drains the
+/// background native teardown queue before GTK / C++ static exit teardown.
+void mpv_plugin_shutdown_all(void);
+
 G_END_DECLS
 
 #endif  // MPV_PLUGIN_H_

@@ -112,6 +112,10 @@ class MpvPlayer {
   /// Disposes mpv and releases resources.
   void Dispose();
 
+  /// Waits up to |timeout_ms| for pending asynchronous native render/mpv
+  /// teardown batches to finish before process exit tears down static globals.
+  static bool WaitForPendingNativeTeardown(uint32_t timeout_ms = 3000);
+
   /// Returns true if mpv is initialized (has both mpv handle and render
   /// context; audio-only players never have a render context).
   bool IsInitialized() const;

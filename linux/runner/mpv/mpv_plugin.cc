@@ -7,6 +7,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <type_traits>
 
 #include "plane_render_executor.h"
 #include "wayland_video_surface.h"
@@ -146,11 +147,19 @@ struct _MpvPlugin {
   // for entirely unrelated reasons and would otherwise lift the quarantine by
   // accident. Cleared by the next transaction that ends in a nameable state.
   bool hdr_output_unnameable = false;
+  // The Dart PlayerNative instance token that currently owns this core; a
+  // timed-out predecessor dispose carrying an older token is ignored.
+  int64_t active_instance_id = 0;
+  bool has_active_instance_id = false;
   // What the source snapshot last logged as, so a seek does not repeat it. Its
   // default state means "no stream", which no real source matches, so the first
   // one always logs. Placement-constructed in init - see the note by finalize.
   mpv::HdrMetadata last_logged_source;
 };
+
+static_assert(
+    std::is_trivially_destructible<mpv::HdrMetadata>::value,
+    "HdrMetadata must remain trivially destructible unless destroyed in mpv_plugin_finalize");
 
 // g_type_create_instance zeroes the instance and runs no constructor, so the
 // member initialisers above never execute: every scalar starts at zero and
@@ -1084,6 +1093,7 @@ static void mpv_plugin_init(MpvPlugin* self) {
   new (&self->video_surface) VideoSurfacePtr();
   new (&self->render_executor) ExecutorPtr();
   new (&self->hdr_queue) HdrQueue();
+  new (&self->pending_rect) MpvPlugin::PendingRect();
   // Its default member initialisers make it non-trivially-default-constructible,
   // so the zeroed storage is not yet an object even though every field is scalar.
   // Trivially destructible, so finalize has nothing to undo.
@@ -1092,6 +1102,8 @@ static void mpv_plugin_init(MpvPlugin* self) {
   self->initialized = FALSE;
   self->audio_only = FALSE;
   self->generation = 0;
+  self->active_instance_id = 0;
+  self->has_active_instance_id = false;
 }
 
 MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_name, gboolean audio_only) {
@@ -1120,11 +1132,30 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
 [[maybe_unused]] static MpvPlugin* g_mpv_audio_plugin = nullptr;
 
 void mpv_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
+  g_clear_object(&g_mpv_plugin);
   g_mpv_plugin = mpv_plugin_new(registrar, "com.plezy/mpv_player", FALSE);
 }
 
 void mpv_audio_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
+  g_clear_object(&g_mpv_audio_plugin);
   g_mpv_audio_plugin = mpv_plugin_new(registrar, "com.plezy/mpv_audio_player", TRUE);
+}
+
+void mpv_plugin_shutdown_all(void) {
+  const bool had_plugins = g_mpv_plugin != nullptr || g_mpv_audio_plugin != nullptr;
+  g_clear_object(&g_mpv_plugin);
+  g_clear_object(&g_mpv_audio_plugin);
+  if (had_plugins) {
+    mpv::MpvPlayer::WaitForPendingNativeTeardown(3000);
+  }
+}
+
+static bool read_optional_instance_id(FlValue* args, int64_t* out) {
+  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return false;
+  FlValue* val = fl_value_lookup_string(args, "instanceId");
+  if (val == nullptr || fl_value_get_type(val) != FL_VALUE_TYPE_INT) return false;
+  *out = fl_value_get_int(val);
+  return true;
 }
 
 // fl_method_success_response_new() takes its own reference to the result, so
@@ -1144,6 +1175,8 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
   g_autoptr(FlMethodResponse) response = nullptr;
 
   if (strcmp(method, "initialize") == 0) {
+    int64_t instance_id = 0;
+    const bool has_instance_id = read_optional_instance_id(args, &instance_id);
     if (self->audio_only) {
       // Audio-only music core: no plane, no render context - mpv runs with
       // video disabled entirely (see MpvPlayer).
@@ -1157,12 +1190,16 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
         }
       }
       if (self->initialized) {
+        self->active_instance_id = instance_id;
+        self->has_active_instance_id = has_instance_id;
         response = bool_success_response(TRUE);
       } else {
         response =
             FL_METHOD_RESPONSE(fl_method_error_response_new("INIT_FAILED", "Failed to initialize MPV player", nullptr));
       }
     } else if (self->video_surface && self->video_surface->valid()) {
+      self->active_instance_id = instance_id;
+      self->has_active_instance_id = has_instance_id;
       response = bool_success_response(TRUE);
     } else {
       if (!self->player || self->player->IsDisposed()) {
@@ -1178,6 +1215,8 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
         ++self->generation;
         self->player->SetEventCallback([self](FlValue* event) { send_event(self, event); });
         self->initialized = TRUE;
+        self->active_instance_id = instance_id;
+        self->has_active_instance_id = has_instance_id;
         response = bool_success_response(TRUE);
       } else {
         // There is no second render path. Refuse with the reason rather than
@@ -1188,7 +1227,13 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
       }
     }
   } else if (strcmp(method, "dispose") == 0) {
-    release_video_resources(self);
+    int64_t dispose_instance_id = 0;
+    const bool has_dispose_id = read_optional_instance_id(args, &dispose_instance_id);
+    if (!has_dispose_id || !self->has_active_instance_id || dispose_instance_id == self->active_instance_id) {
+      self->has_active_instance_id = false;
+      self->active_instance_id = 0;
+      release_video_resources(self);
+    }
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "command") == 0) {
     if (!self->player || !self->initialized) {

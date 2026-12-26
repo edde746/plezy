@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.18)
 project(runner LANGUAGES CXX)
 
 # Testing must be enabled at the project root so CTest can discover tests

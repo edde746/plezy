@@ -51,6 +51,15 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static void on_flutter_view_unrealize(GtkWidget* widget, gpointer user_data) {
+  (void)widget;
+  (void)user_data;
+  // Tear down libmpv and wait for background VapourSynth/filter worker threads
+  // while the Wayland display and C++ static globals are still alive, preventing
+  // exit()/__cxa_finalize double-free races in third-party filter plugins.
+  mpv_plugin_shutdown_all();
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -78,6 +87,7 @@ static void my_application_activate(GApplication* application) {
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
 
   self->flutter_view = fl_view_new(project);
+  g_signal_connect(GTK_WIDGET(self->flutter_view), "unrealize", G_CALLBACK(on_flutter_view_unrealize), nullptr);
   enable_video_plane_transparency(window, self->flutter_view);
   gtk_widget_show(GTK_WIDGET(self->flutter_view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(self->flutter_view));
@@ -87,13 +97,13 @@ static void my_application_activate(GApplication* application) {
 
   // Register the MPV plugin. Video goes to the native Wayland plane; there is no other path, so a session that
   // cannot host one is refused by name rather than played into nothing.
-  FlPluginRegistrar* registrar =
+  g_autoptr(FlPluginRegistrar) registrar =
       fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(self->flutter_view), "MpvPlugin");
   mpv_plugin_register_with_registrar(registrar);
 
   // Register the dedicated audio-only MPV core for music playback (no
   // video or GL work at all).
-  FlPluginRegistrar* audio_registrar =
+  g_autoptr(FlPluginRegistrar) audio_registrar =
       fl_plugin_registry_get_registrar_for_plugin(FL_PLUGIN_REGISTRY(self->flutter_view), "MpvAudioPlugin");
   mpv_audio_plugin_register_with_registrar(audio_registrar);
 
@@ -127,6 +137,7 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
+  mpv_plugin_shutdown_all();
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
