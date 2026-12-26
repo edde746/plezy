@@ -254,6 +254,8 @@ fun NavigationScaffold(
     val density = LocalDensity.current
     val statusBar = if (show && kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } else 0.dp
     val overlap = remember(statusBar) { if (statusBar > 0.dp) StatusBarOverlap(statusBar) else null }
+    // A phone's pushed screen starts below it, and may reach up under it ([UnderStatusBar]).
+    val room = if (kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } - statusBar else 0.dp
     val entry = nav.entry
     val tv = side != null && kind == NavigationKind.TV_SIDE
     // Back on the desktop's rail and the TV column (a screen's own Back, a stack's pop, comes first): from the screen it
@@ -308,7 +310,7 @@ fun NavigationScaffold(
         if (start > 0.dp) Box(Modifier.width(start).fillMaxHeight().background(PlezyColors.Background))
         Column(Modifier.fillMaxSize().padding(start = start)) {
             Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
-                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalSideNavigation provides side) { content() }
+                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side) { content() }
             }
             bottomAccessory()
             // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
@@ -389,6 +391,24 @@ class StatusBarOverlap internal constructor(val height: Dp)
 
 /** The current screen's [StatusBarOverlap]; null where the screen starts below the status bar. */
 val LocalStatusBarOverlap = staticCompositionLocalOf<StatusBarOverlap?> { null }
+
+/** How far above the current screen's top the status bar reaches, which the screen may draw under ([UnderStatusBar]). */
+val LocalStatusBarRoom = staticCompositionLocalOf { 0.dp }
+
+/**
+ * [content] drawn from the window's top edge, under the status bar, where the current screen starts below it (a pushed
+ * screen on a phone): [statusBarOverlap] says how far, so what [content] places by it stays where it was.
+ */
+@Composable
+fun UnderStatusBar(content: @Composable () -> Unit) {
+    // One call site whatever the room: the banner coming or going, or the layout changing, keeps the content's state.
+    val room = LocalStatusBarRoom.current
+    val inherited = LocalStatusBarOverlap.current
+    val overlap = remember(room, inherited) { if (room > 0.dp) StatusBarOverlap((inherited?.height ?: 0.dp) + room) else inherited }
+    Box(Modifier.fillMaxSize().extendUp(room)) {
+        CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides 0.dp) { content() }
+    }
+}
 
 /** How far the top of the current screen lies under the status bar: start its content this much lower. */
 val statusBarOverlap: Dp

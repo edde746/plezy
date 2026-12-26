@@ -59,6 +59,12 @@ class PlezyColorSet(val palette: Palette) {
      */
     val tonalRest = text.copy(alpha = 0.118f)
 
+    /**
+     * A round button over the top of a narrow page's picture (Back, the cast button), which the picture's fade dims
+     * already: the background, see-through, the text colour on it standing ≥3:1 over any picture.
+     */
+    val heroButton = background.copy(alpha = 0.4f)
+
     /** Solid chips, secondary buttons, icon buttons, grouped rows: the text a little over the background. */
     val surfaceHigh = tonalRest.compositeOver(background)
 
@@ -171,6 +177,9 @@ object PlezyColors {
 
     /** A text button's rest on TV and a round button's over a backdrop ([PlezyColorSet.tonalRest]), with [Text] on it. */
     val TonalRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.tonalRest
+
+    /** A round button's rest over the top of a narrow page's picture ([PlezyColorSet.heroButton]), with [Text] on it. */
+    val HeroButton: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.heroButton
 
     /** Dividers only: never an outline on a chip, button or badge. */
     val Hairline: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.outline

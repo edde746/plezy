@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
@@ -432,6 +433,14 @@ class CatalogDetailScreenTest {
         onNodeWithContentDescription("${T.common.ratingSource.rottenTomatoesCritic} 95%").assertExists()
         onNodeWithContentDescription("${T.common.ratingSource.rottenTomatoesAudience} 92%").assertExists()
         onAllNodesWithContentDescription("${T.common.ratingSource.imdb} 8.6").assertCountEquals(1)
+    }
+
+    /** A logo on a page with no picture starts under Back's row, never under the bar or Back. */
+    @Test
+    fun aLogoWithoutAPictureStaysClearOfBack() = runComposeUiTest {
+        detail(FormFactor.HANDHELD, state().copy(item = state().item.copy(logoUrl = "/logo.png")))
+        val logo = onAllNodesWithContentDescription("Arrival").onFirst().getBoundsInRoot()
+        assertTrue(logo.top >= 68.dp, "the logo's top at ${logo.top}")
     }
 
     private fun state(message: String? = null) = CatalogDetailUiState(

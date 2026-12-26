@@ -142,6 +142,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
+import com.edde746.plezy.ui.navigation.LocalStatusBarRoom
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.BarProfile
 import com.edde746.plezy.ui.navigation.NavigationScaffold
@@ -451,7 +452,10 @@ private fun ChromeContent(app: AppSession) {
             Column(Modifier.fillMaxSize()) {
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
                 // Under the line the screen starts below the status bar.
-                CompositionLocalProvider(LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current) {
+                CompositionLocalProvider(
+                    LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current,
+                    LocalStatusBarRoom provides if (authLine != null) 0.dp else LocalStatusBarRoom.current,
+                ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The

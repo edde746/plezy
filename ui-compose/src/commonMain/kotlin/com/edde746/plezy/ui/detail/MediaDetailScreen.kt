@@ -56,6 +56,8 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.prefetchImage
+import com.edde746.plezy.ui.navigation.UnderStatusBar
+import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.math.roundToInt
@@ -137,11 +139,22 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth >= WideLayoutWidth) {
                     WidePage(state, hero, memory, intents, maxWidth, maxHeight)
+                    BackButton(intents.back, Modifier.padding(BackButtonPadding))
+                    if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), IconButtonStyle.TONAL)
                 } else {
-                    NarrowPage(state, hero, memory, intents, maxWidth, maxHeight)
+                    // The picture reaches up under the status bar; the page keeps its place below it.
+                    val width = maxWidth
+                    val height = maxHeight
+                    UnderStatusBar {
+                        Box(Modifier.fillMaxSize()) {
+                            NarrowPage(state, hero, memory, intents, width, height)
+                            val buttons = Modifier.padding(top = statusBarOverlap).padding(BackButtonPadding)
+                            // Over the picture's dimmed top: see-through circles in the page's colour.
+                            BackButton(intents.back, buttons, IconButtonStyle.OVER_HERO)
+                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), IconButtonStyle.OVER_HERO)
+                        }
+                    }
                 }
-                BackButton(intents.back, Modifier.padding(BackButtonPadding))
-                if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
             }
         }
         overlay()
@@ -248,8 +261,8 @@ internal const val PLAY_KEY = "play"
 /** The back button's place over the page, its room [BackButtonSpace]. */
 internal val BackButtonPadding = 12.dp
 
-/** The round back button over the picture, which shows through it. Harness name `detail.back`. */
+/** The round back button, in [style]: over the page's picture, which shows through it. Harness name `detail.back`. */
 @Composable
-internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
+internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier, style: IconButtonStyle = IconButtonStyle.TONAL) {
+    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, modifier.layoutProbe("detail.back"), style = style)
 }

@@ -52,6 +52,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -119,6 +121,9 @@ import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.fadeStops
+import com.edde746.plezy.ui.components.heroScrimStops
+import com.edde746.plezy.ui.components.NarrowHero
+import com.edde746.plezy.ui.components.rising
 import dev.edde746.focus.FocusInto
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
@@ -131,6 +136,7 @@ import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
+import com.edde746.plezy.ui.navigation.UnderStatusBar
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.ratings.BackendLogo
@@ -227,18 +233,18 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (tv || maxWidth >= WideLayoutWidth) {
                 WidePage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
+                BackButton(intents, memory)
             } else {
-                NarrowPage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
+                // The picture reaches up under the status bar; the page keeps its place below it.
+                val width = maxWidth
+                val height = maxHeight
+                UnderStatusBar {
+                    Box(Modifier.fillMaxSize()) {
+                        NarrowPage(state, intents, menu, memory, firstAction, width, height)
+                        BackButton(intents, memory, IconButtonStyle.OVER_HERO)
+                    }
+                }
             }
-        }
-        intents.back?.let { back ->
-            PlezyIconButton(
-                PlezyIcons.ArrowBack,
-                T.common.back,
-                back,
-                Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).control(memory, "catalogDetail.back"),
-                style = IconButtonStyle.TONAL,
-            )
         }
         state.message?.let { text ->
             TimedToast(text, "catalogDetail.message", onShown = intents.messageShown, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing))
@@ -252,6 +258,19 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
     val toFirst = opening || state.request?.enabled != requestAtFirst
     RestoreFocus(memory, ready = !opening && state.settled, fallback = state.firstControl)
     FocusInto(firstAction, state.request?.enabled, ready = toFirst && state.firstControl != null)
+}
+
+/** Back over the page's top, below the status bar, in [style]. */
+@Composable
+private fun BackButton(intents: CatalogDetailIntents, memory: FocusMemory, style: IconButtonStyle = IconButtonStyle.TONAL) {
+    val back = intents.back ?: return
+    PlezyIconButton(
+        PlezyIcons.ArrowBack,
+        T.common.back,
+        back,
+        Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).control(memory, "catalogDetail.back"),
+        style = style,
+    )
 }
 
 /** A control's place in the page's focus [memory], under its harness name [probe]. */
@@ -286,28 +305,44 @@ private val InfoMaxWidth = 560.dp
 private val BackButtonSpace = 68.dp
 
 /**
- * Phones and narrow windows: one column. The backdrop across the top (about 16:10, never most of a landscape window),
- * its picture fading into the page's colour behind the title, which sits centred over its bottom.
+ * Phones and narrow windows: one column. The backdrop across the top, its picture fading into the page's colour behind
+ * the title, which sits centred where an iPhone has it ([NarrowHero]).
  */
 @Composable
 private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
-    val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
-    val titleTop = if (backdrop != null) (heroHeight - NarrowTitleHeight).coerceAtLeast(BackButtonSpace + statusBarOverlap) else BackButtonSpace + statusBarOverlap
+    // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
+    val overlap = statusBarOverlap
+    val place = NarrowHero(width, height, overlap, BackButtonSpace, hasPicture = backdrop != null)
+    val head = place.head
+    val slotFoot = place.slotFoot
+    // Behind the title: a logo from its box's top to the line under it; a name (also one standing in for a logo that
+    // failed, on the slot's foot) from its top to its first line's foot.
+    var logoFailed by remember(state.item.logoUrl) { mutableStateOf(false) }
+    var nameHeight by remember { mutableIntStateOf(0) }
+    val hasLogo = Artwork.fixed(state.item.logoUrl) != null
+    val logo = hasLogo && !logoFailed
+    val line = with(LocalDensity.current) { MaterialTheme.typography.headlineMedium.lineHeight.toDp() }
+    val nameTop = if (!hasLogo) head else slotFoot - with(LocalDensity.current) { nameHeight.toDp() }.coerceAtLeast(line)
+    val titleTop = if (logo) slotFoot - place.logoHeight else nameTop
+    val titleFoot = if (logo) slotFoot + 14.dp else nameTop + line
     val scroll = rememberScrollState()
     val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
     Column(Modifier.fillMaxSize().then(scrollBack.modifier).verticalScroll(scroll).padding(bottom = dimens.sectionSpacing * 2)) {
         Box(Modifier.fillMaxWidth()) {
-            if (backdrop != null) NarrowBackdrop(backdrop, Modifier.fillMaxWidth().height(heroHeight + PictureUnderText))
-            Column(Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding)) {
-                Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollBack = scrollBack)
+            if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
+            Column(Modifier.fillMaxWidth().padding(top = head).padding(horizontal = dimens.screenPadding)) {
+                Headline(
+                    state, intents, memory, firstAction, centred = true, titleHeight = place.logoHeight, scrollBack = scrollBack, slot = place.slot,
+                    nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
+                )
             }
         }
         if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
-    ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
+    ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + overlap)
 }
 
 /**
@@ -373,29 +408,22 @@ private class ScrollBackUp(private val scroll: ScrollState) {
     }
 }
 
-/** The narrow page's title box: a logo centred in it. */
-private val NarrowTitleHeight = 120.dp
-
 /** The wide page's title box. */
 private val WideTitleHeight = 140.dp
 
-/** The narrow page's picture reaches this far under the title box, behind the meta line. */
-private val PictureUnderText = 34.dp
-
 /**
- * Narrow windows: the backdrop, a light scrim at its top (behind the back button and the status bar), clear through
- * the middle, fading into the page's colour towards its bottom, where the title sits. Harness name
- * `catalogDetail.backdrop`.
+ * Narrow windows: the backdrop, dimmed towards the page's colour under the status bar and behind the title, from
+ * [titleTop] to [titleFoot] ([heroScrimStops]), where the title sits. Harness name `catalogDetail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(url: String, modifier: Modifier) {
+private fun NarrowBackdrop(url: String, logo: Boolean, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = MaterialTheme.colorScheme.background
+    val statusBar = statusBarOverlap
     NavigationBackdrop(modifier.layoutProbe("catalogDetail.backdrop", reportsFocus = false)) {
         RemoteImage(url, contentDescription = null, modifier = Modifier.matchParentSize())
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val stops = fadeStops(page, 0f, 0.25f, from = 0.45f, to = 0f) + fadeStops(page, 0.45f, 1f, from = 0f, to = 1f)
-                val brush = Brush.verticalGradient(*stops)
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
                 onDrawBehind { drawRect(brush) }
             },
         )
@@ -436,7 +464,7 @@ private const val COLUMN_SCRIM = 0.86f
 
 /**
  * The title, the lines under it and the actions; [centred] on narrow windows. The title fills a box [titleHeight] tall
- * ([TitleArt]); the actions follow ([CatalogActions]), then the stats as badges and the overview, folded until opened.
+ * ([TitleArt]; with a [slot], a logo stands on its foot); the actions follow ([CatalogActions]), then the stats as badges and the overview, folded until opened.
  * A move Up onto the actions with the keyboard or a D-pad brings the page back towards its top ([ScrollBackUp]). Until the
  * detail has settled the title shows alone.
  */
@@ -449,13 +477,16 @@ private fun Headline(
     centred: Boolean,
     titleHeight: Dp,
     scrollBack: ScrollBackUp,
+    slot: Dp? = null,
+    nameModifier: Modifier = Modifier,
+    onLogo: (Boolean) -> Unit = {},
 ) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centred) TextAlign.Center else TextAlign.Start
     val scope = rememberCoroutineScope()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = alignment) {
-        TitleArt(state, centred, titleHeight)
+        TitleArt(state, centred, titleHeight, slot, nameModifier, onLogo)
         if (!state.settled) return@Column
         val muted = PlezyColors.TextMuted
         if (state.tagline != null || state.metaLine != null || state.genres != null) {
@@ -484,11 +515,13 @@ private fun Headline(
 }
 
 /**
- * The title's art: its clear logo fitted in the box (recoloured towards the theme's text on a light theme,
- * [LogoRecolour.TITLE]), or the name where there is none or it fails to load.
+ * The title's art: its clear logo fitted in the box [height] tall (recoloured towards the theme's text on a light theme,
+ * [LogoRecolour.TITLE]), or the name where there is none or it fails to load; [onLogo] hears whether it loaded. With a
+ * [slot] (narrow windows, [NarrowHero]) the logo's place is that tall, the logo standing on its foot and reaching up out
+ * of it; a name standing in for it stands there too. [nameModifier] goes to the name.
  */
 @Composable
-private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) {
+private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp, slot: Dp?, nameModifier: Modifier, onLogo: (Boolean) -> Unit) {
     val name = @Composable {
         Text(
             state.title,
@@ -496,7 +529,7 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
             textAlign = if (centred) TextAlign.Center else TextAlign.Start,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.layoutProbe("catalogDetail.title"),
+            modifier = nameModifier.layoutProbe("catalogDetail.title"),
         )
     }
     val logo = Artwork.fixed(state.item.logoUrl)
@@ -505,15 +538,19 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
         return
     }
     val align = if (centred) Alignment.BottomCenter else Alignment.BottomStart
-    RemoteImage(
-        logo,
-        contentDescription = state.title,
-        modifier = Modifier.fillMaxWidth(if (centred) 0.8f else 1f).widthIn(max = InfoMaxWidth).height(height).layoutProbe("catalogDetail.logo"),
-        contentScale = ContentScale.Fit,
-        alignment = align,
-        logo = LogoRecolour.TITLE,
-        error = { Box(Modifier.fillMaxSize(), contentAlignment = align) { name() } },
-    )
+    Box(if (slot != null) Modifier.fillMaxWidth().height(slot) else Modifier, contentAlignment = align) {
+        RemoteImage(
+            logo,
+            contentDescription = state.title,
+            modifier = Modifier.then(if (slot != null) Modifier.rising(height) else Modifier)
+                .fillMaxWidth(if (centred) 0.8f else 1f).widthIn(max = InfoMaxWidth).height(height).layoutProbe("catalogDetail.logo"),
+            contentScale = ContentScale.Fit,
+            alignment = align,
+            logo = LogoRecolour.TITLE,
+            onResult = { _, loaded -> onLogo(loaded) },
+            error = { Box(Modifier.fillMaxSize(), contentAlignment = align) { name() } },
+        )
+    }
 }
 
 /**
