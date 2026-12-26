@@ -105,6 +105,12 @@ final class EngineStartupTests: PlezyUITestCase {
         ])
     }
 
+    /// A line of the user's mpv.conf that mpv refuses leaves the app's value: here the volume's top, which the volume
+    /// stays within.
+    func testARefusedLineOfTheUsersMpvConfigLeavesTheAppsValue() {
+        play(settings: ["max_volume=150", "mpv_config_text=volume-max=-1"], shows: ["volume-max=150."])
+    }
+
     /// Plays the video with `settings`: the engine probe shows each of `fields` once mpv has opened it and taken the
     /// values that come after (the playback's subtitle style, a profile's options). Read by the element's own label: a
     /// value, and on the Mac a snapshot's label too, ends at 512 characters.
