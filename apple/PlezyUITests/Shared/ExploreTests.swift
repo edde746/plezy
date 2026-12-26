@@ -343,6 +343,9 @@ final class ExploreTests: PlezyUITestCase {
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
+        // The card's own overview shows at once; the details' answer then adds the genres and the actions above it,
+        // moving More down: it is tapped once they are in.
+        require("catalogDetail.request", timeout: 20, "the loaded details' Request")
         require("catalogDetail.overview", timeout: 20, "the overview")
         shot("catalog long overview")
         let more = require("catalogDetail.overview.toggle", timeout: 5, "the overview's More")
