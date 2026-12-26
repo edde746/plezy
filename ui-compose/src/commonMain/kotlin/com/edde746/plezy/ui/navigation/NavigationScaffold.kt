@@ -64,6 +64,7 @@ import com.edde746.plezy.ui.components.rememberAnimatedColor
 import com.edde746.plezy.ui.components.rememberInteractionBits
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -490,7 +491,8 @@ internal fun ScrollEdgeScrim(shown: () -> Boolean, height: Dp, modifier: Modifie
  * button over the page): while [shown] (the content has left its top) the page's background behind this element,
  * opaque, then easing out to clear [ScrimFade] below its bottom, over what lies there (draw this element after it), so
  * the content fades out into the background where it meets the element, with no line. It reaches under the rail or the
- * TV column to the window's start edge, as a backdrop does, and fades in and out.
+ * TV column to the window's start edge, as a backdrop does, where the element starts right beside it (not beside a
+ * split screen's list), and fades in and out.
  */
 @Composable
 fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
@@ -499,17 +501,27 @@ fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
     val alpha = animateFloatAsState(if (scrolled) 1f else 0f, tween(160), label = "scrollEdge")
     val background = PlezyColors.Background
     val inset = LocalSideNavigation.current?.inset ?: 0.dp
-    return drawWithCache {
+    val direction = LocalLayoutDirection.current
+    val start = remember { mutableFloatStateOf(0f) }
+    return onPlaced { coordinates ->
+        val x = coordinates.positionInWindow().x
+        start.floatValue = if (direction == LayoutDirection.Rtl) {
+            coordinates.findRootCoordinates().size.width - x - coordinates.size.width
+        } else {
+            x
+        }
+    }.drawWithCache {
         val height = size.height + ScrimFade.toPx()
         val stops = arrayOf(0f to background) + fadeStops(background, size.height / height, 1f, from = 1f)
         val brush = Brush.verticalGradient(*stops, startY = 0f, endY = height)
-        val reach = inset.toPx()
-        val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f)
-        val rectSize = Size(size.width + reach, height)
+        val railWidth = inset.toPx()
         onDrawBehind {
             val currentAlpha = alpha.value
             if (currentAlpha == 0f) return@onDrawBehind
-            drawRect(brush, topLeft = topLeft, size = rectSize, alpha = currentAlpha)
+            // Only over the rail directly beside the element: a split screen's list keeps its own top.
+            val reach = if (start.floatValue <= railWidth + 1f) start.floatValue.coerceAtLeast(0f) else 0f
+            val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f)
+            drawRect(brush, topLeft = topLeft, size = Size(size.width + reach, height), alpha = currentAlpha)
         }
     }
 }

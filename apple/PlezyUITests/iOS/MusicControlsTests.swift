@@ -2,7 +2,7 @@ import XCTest
 
 /// The music session in the system's Now Playing on iPhone: a dev session plays two tracks of the test Jellyfin server
 /// (`--dev-music-url`), and Now Playing shows the first as audio playing at normal speed, with next as its transport
-/// (previous is off: nothing comes before the first track) and no skip buttons (the app's probe of what it published,
+/// (previous is on: it restarts the first track) and no skip buttons (the app's probe of what it published,
 /// `music.nowPlaying`), and in Control Center and the cover sheet (screenshots).
 final class MusicControlsTests: PlezyUITestCase {
     /// Low Hum and High Whistle of the test Jellyfin's Sine Album, whose audio streams need no sign-in.
@@ -19,7 +19,7 @@ final class MusicControlsTests: PlezyUITestCase {
             fail("Now Playing never showed the music playing: \(probe.label)")
         }
         let published = probe.label
-        for expected in ["title=stream.flac", "rate=1.0", "live=false", "next=true", "previous=false", "skip=false"] {
+        for expected in ["title=stream.flac", "rate=1.0", "live=false", "next=true", "previous=true", "skip=false"] {
             XCTAssertTrue(published.contains(expected), "\(expected) in \(published)")
         }
         shot("app")
