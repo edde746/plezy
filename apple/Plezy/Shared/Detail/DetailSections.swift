@@ -14,15 +14,15 @@ struct DetailHeadline: View {
     let store: MediaDetailStore
     let menu: MediaMenu
     let centred: Bool
-    /// The widest the logo may be.
-    let logoWidth: CGFloat
+    /// Where the logo goes.
+    let logo: DetailLogoBox
 
     var body: some View {
         let alignment: HorizontalAlignment = centred ? .center : .leading
         let textAlignment: TextAlignment = centred ? .center : .leading
         VStack(alignment: alignment, spacing: 14) {
             VStack(alignment: alignment, spacing: 4) {
-                DetailTitleArt(hero: hero, centered: centred, maxWidth: logoWidth, maxHeight: centred ? 140 : 180, fontSize: 34)
+                DetailTitleArt(hero: hero, centered: centred, box: logo, fontSize: 34)
                     .anchorPreference(key: DetailTitleFrame.self, value: .bounds) { $0 }
                 if let episodeTitle = hero.episodeTitle {
                     Text(episodeTitle)

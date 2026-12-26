@@ -183,7 +183,7 @@ private struct DetailParts {
     var hasShelves: Bool { !state.cast.isEmpty }
 
     /// The headline, under the poster where the item has no backdrop.
-    func headline(centred: Bool, logoWidth: CGFloat) -> some View {
+    func headline(centred: Bool, logo: DetailLogoBox) -> some View {
         VStack(alignment: centred ? .center : .leading, spacing: 20) {
             if hero.backdrops.isEmpty, let poster = hero.poster {
                 let posterWidth: CGFloat = centred ? 120 : 160
@@ -194,7 +194,7 @@ private struct DetailParts {
                     .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                     .accessibilityHidden(true)
             }
-            DetailHeadline(state: state, hero: hero, store: store, menu: menu, centred: centred, logoWidth: logoWidth)
+            DetailHeadline(state: state, hero: hero, store: store, menu: menu, centred: centred, logo: logo)
         }
     }
 
@@ -247,6 +247,11 @@ private struct DetailNarrowLayout: View {
         let top = max(heroHeight - 96, insets.top + 12)
         let backdropHeight = heroHeight + 40
         let logoWidth = min((width - sides.horizontal) * 0.8, DetailMetrics.infoMaxWidth)
+        let titleTop = backdrop ? top : insets.top + 12
+        // The logo grows up from the slot's foot into the picture, to 140 high, stopping under Back.
+        let logo = DetailLogoBox(
+            width: logoWidth, height: min(140, titleTop + DetailLogoBox.narrowSlot - insets.top - 8), slot: DetailLogoBox.narrowSlot
+        )
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // Leading-aligned: the backdrop is wider than the page by the trailing safe area (iOS 27.1's vertical
@@ -258,10 +263,10 @@ private struct DetailNarrowLayout: View {
                             .frame(width: insets.leading + width + insets.trailing, height: backdropHeight)
                             .padding(.leading, -insets.leading)
                     }
-                    parts.headline(centred: true, logoWidth: logoWidth)
+                    parts.headline(centred: true, logo: logo)
                         .padding(sides.insets)
                         .frame(width: width)
-                        .padding(.top, backdrop ? top : insets.top + 12)
+                        .padding(.top, titleTop)
                 }
                 if parts.state.actionsReady {
                     if parts.hasEpisodes {
@@ -515,7 +520,7 @@ private struct DetailWideLayout: View {
         HStack(alignment: .top, spacing: gap - 2 * reach) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    parts.headline(centred: false, logoWidth: textWidth)
+                    parts.headline(centred: false, logo: DetailLogoBox(width: textWidth, height: 180))
                         .frame(width: textWidth, alignment: .leading)
                     if parts.state.actionsReady {
                         if !shelvesBeside && parts.hasShelves {
@@ -658,13 +663,24 @@ enum HeroScrim {
     }
 }
 
-/// The item's clear logo, fitted in `maxWidth` × `maxHeight`; without one (or when it fails) its title in bold, shrinking
-/// to fit three lines.
+/// Where a detail's clear logo goes: fitted in `width` × `height`. With a `slot`, the logo takes that height in the
+/// layout, whether it loads, loads late or fails, and rises above it from its foot (a narrow page's, into the picture);
+/// without one it takes between half its box and the box as the layout offers.
+struct DetailLogoBox {
+    var width: CGFloat
+    var height: CGFloat
+    var slot: CGFloat? = nil
+
+    /// A narrow page's title slot under a logo.
+    static let narrowSlot: CGFloat = 70
+}
+
+/// The item's clear logo, fitted in `box`; without one (or when it fails) its title in bold, shrinking to fit three
+/// lines.
 struct DetailTitleArt: View {
     let hero: DetailHeroUi
     let centered: Bool
-    let maxWidth: CGFloat
-    let maxHeight: CGFloat
+    let box: DetailLogoBox
     let fontSize: CGFloat
 
     /// The title grows with Dynamic Type as the large title does; shrinking to fit, it keeps to 0.6 of that size.
@@ -680,10 +696,19 @@ struct DetailTitleArt: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("detail.title")
         if let logo = hero.logo {
-            RemoteImage(artwork: logo, contentMode: .fit, alignment: centered ? .bottom : .bottomLeading, logo: .title) { failed in
+            let image = RemoteImage(artwork: logo, contentMode: .fit, alignment: centered ? .bottom : .bottomLeading, logo: .title) { failed in
                 if failed { title.frame(maxHeight: .infinity, alignment: .bottom) }
             }
-            .frame(maxWidth: maxWidth, minHeight: maxHeight / 2, maxHeight: maxHeight)
+            Group {
+                if let slot = box.slot {
+                    Color.clear
+                        .frame(maxWidth: box.width)
+                        .frame(height: slot)
+                        .overlay(alignment: centered ? .bottom : .bottomLeading) { image.frame(height: max(box.height, slot)) }
+                } else {
+                    image.frame(maxWidth: box.width, minHeight: box.height / 2, maxHeight: box.height)
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel(hero.title)
             .accessibilityAddTraits(.isHeader)
