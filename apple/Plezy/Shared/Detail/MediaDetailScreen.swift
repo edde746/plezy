@@ -652,15 +652,16 @@ enum HeroScrim {
     /// button (their glass takes the colour under it) stand ≥3:1 from it; and from `headline`, where the title starts,
     /// to its foot, the background there, so the title and the facts (the theme's text colour) stand ≥4.5:1 from it
     /// even on a white or a black picture. Clear between the two, each side easing into it so neither reads as a band's
-    /// edge.
+    /// edge; where they are close (a raised logo in landscape) the tint dips less, so the dip doesn't read as a line.
     static func top(_ color: Color, barFoot: CGFloat, headline: CGFloat) -> LinearGradient {
         let headline = max(min(headline, 0.9), 0.2)
         let bars = min(barFoot, headline)
+        let between = 0.55 * max(1 - (headline - bars) / 0.15, 0)
         return LinearGradient(
             stops: [
                 .init(color: color.opacity(0.6), location: 0),
                 .init(color: color.opacity(0.55), location: bars),
-                .init(color: color.opacity(0), location: bars + (headline - bars) / 2),
+                .init(color: color.opacity(between), location: bars + (headline - bars) / 2),
                 .init(color: color.opacity(0.6), location: headline),
                 .init(color: color.opacity(0.8), location: headline + (1 - headline) / 2),
                 .init(color: color, location: 1),
