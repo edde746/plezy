@@ -248,12 +248,17 @@ private struct DetailNarrowLayout: View {
         let backdropHeight = heroHeight + 40
         let logoWidth = min((width - sides.horizontal) * 0.8, DetailMetrics.infoMaxWidth)
         let titleTop = backdrop ? top : insets.top + 12
+        #if os(macOS)
+        let logo = DetailLogoBox(width: logoWidth, height: 140)
+        let scrimTop = top
+        #else
         // The logo grows up from the slot's foot into the picture, to 140 high, stopping under Back.
         let logo = DetailLogoBox(
             width: logoWidth, height: min(140, titleTop + DetailLogoBox.narrowSlot - insets.top - 8), slot: DetailLogoBox.narrowSlot
         )
         // The picture darkens from where the title starts: a logo's box top, above its slot.
         let scrimTop = hero.logo == nil ? top : top + DetailLogoBox.narrowSlot - max(logo.height, DetailLogoBox.narrowSlot)
+        #endif
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // Leading-aligned: the backdrop is wider than the page by the trailing safe area (iOS 27.1's vertical
