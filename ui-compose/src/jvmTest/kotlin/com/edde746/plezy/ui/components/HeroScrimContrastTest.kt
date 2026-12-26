@@ -14,22 +14,31 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]) on a phone in portrait (411 dp wide, a
- * 24 dp status bar over its top, the headline where [NarrowHero] puts it), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
- * icons (the theme's text colour) ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted
- * ones too; and from the status bar down to the title one soft curve, never steeper than [STEEPEST] a dp and its slope
- * never turning faster than [SOFTEST] a dp², so no part of it shows as an edge, behind the name neither.
+ * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]), the headline where [NarrowHero] puts it,
+ * on a white, a black and a mid-grey picture in every built-in theme: the status bar's icons (the theme's text colour)
+ * ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted ones too. On a phone in portrait
+ * (411 dp wide, a 24 dp status bar over its top) from the status bar down to the title one soft curve, never steeper
+ * than [STEEPEST] a dp and its slope never turning faster than [SOFTEST] a dp², so no part of it shows as an edge,
+ * behind the name neither; in a short window with large text (320 × 250 dp, the name's line 54 dp; or with no status
+ * bar, its line 44 dp) the text still reads.
  */
 class HeroScrimContrastTest {
-    private val statusBar = 24f
-    private val place = NarrowHero(411.dp, 840.dp, statusBar.dp, 68.dp, hasPicture = true)
-    private val height = place.picture.value
+    private val phone = NarrowHero(411.dp, 840.dp, 24.dp, 68.dp, hasPicture = true)
 
     @Test
-    fun aNamesPageReadsInEveryThemeWithNoEdge() = check(logo = false, place.head.value, titleFoot = place.head.value + 36f)
+    fun aNamesPageReadsInEveryThemeWithNoEdge() = check(phone, 24f, logo = false, phone.head.value, titleFoot = phone.head.value + 36f)
 
     @Test
-    fun aLogosPageReadsInEveryThemeWithNoEdge() = check(logo = true, (place.slotFoot - place.logoHeight).value, titleFoot = place.slotFoot.value + 14f)
+    fun aLogosPageReadsInEveryThemeWithNoEdge() =
+        check(phone, 24f, logo = true, (phone.slotFoot - phone.logoHeight).value, titleFoot = phone.slotFoot.value + 14f)
+
+    @Test
+    fun aNameInAShortWindowWithLargeTextReadsInEveryTheme() {
+        val short = NarrowHero(320.dp, 250.dp, 24.dp, 68.dp, hasPicture = true)
+        check(short, 24f, logo = false, short.head.value, titleFoot = short.head.value + 54f, soft = false)
+        val window = NarrowHero(320.dp, 250.dp, 0.dp, 68.dp, hasPicture = true)
+        check(window, 0f, logo = false, window.head.value, titleFoot = window.head.value + 44f, soft = false)
+    }
 
     /** Back and the cast button over the picture's top, where its fade is [HERO_LOW] at the least: their icon ≥3:1. */
     @Test
@@ -53,7 +62,8 @@ class HeroScrimContrastTest {
         }
     }
 
-    private fun check(logo: Boolean, titleTop: Float, titleFoot: Float) {
+    private fun check(place: NarrowHero, statusBar: Float, logo: Boolean, titleTop: Float, titleFoot: Float, soft: Boolean = true) {
+        val height = place.picture.value
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
             val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
             val stops = heroScrimStops(colors.background, height, statusBar, titleTop, titleFoot, logo)
@@ -62,12 +72,14 @@ class HeroScrimContrastTest {
             val alphas = (statusBar.toInt()..titleFoot.toInt() step 4).map { scrimAt(stops, it / height).alpha }
             val slopes = alphas.zipWithNext { a, b -> (b - a) / 4 }
             val steepest = slopes.maxOf { kotlin.math.abs(it) }
-            assertTrue(steepest <= STEEPEST, "$mode, logo $logo: the curve rises ${steepest} a dp at ${statusBar + 4 * slopes.indexOfFirst { kotlin.math.abs(it) == steepest }} dp")
+            if (soft) assertTrue(steepest <= STEEPEST, "$mode, logo $logo: the curve rises ${steepest} a dp at ${statusBar + 4 * slopes.indexOfFirst { kotlin.math.abs(it) == steepest }} dp")
             val turns = alphas.zipWithNext { a, b -> b - a }.zipWithNext { a, b -> kotlin.math.abs(b - a) / 16 }
-            assertTrue(turns.max() <= SOFTEST, "$mode, logo $logo: the curve turns ${turns.max()} a dp² at ${statusBar + 4 * turns.indexOf(turns.max())} dp")
+            if (soft) assertTrue(turns.max() <= SOFTEST, "$mode, logo $logo: the curve turns ${turns.max()} a dp² at ${statusBar + 4 * turns.indexOf(turns.max())} dp")
             for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
                 for (i in 0..400) {
                     val y = i / 400f * height
+                    // Past the picture's foot the page's colour itself: what follows reads on it as everywhere.
+                    if (y > height) continue
                     val under = scrimAt(stops, y / height).compositeOver(picture)
                     val what = "$mode, logo $logo, $name picture, at $y dp"
                     when {

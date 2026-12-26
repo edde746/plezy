@@ -70,8 +70,9 @@ internal fun Modifier.rising(height: Dp): Modifier = layout { measurable, constr
  * every length from the picture's top, [height] its own, in one soft curve with no edge anywhere: behind the status
  * bar's icons 0.6 at the very top and 0.55 at the bar's foot ([statusBar]); from there easing out to [HERO_LOW], and in
  * one ease back up to 0.85 at [titleFoot], so the lines under the title read ≥4.5:1 even on a white or a black picture.
- * Above a name, which starts at [titleTop], the low lies halfway and the ease passes the name's top well past the 3:1
- * its large bold letters need; [titleFoot] is its first line's foot. Above a [logo] the low lies at the logo's top and
+ * Above a name, which starts at [titleTop], the low lies halfway, or higher where the ease would pass the name's top
+ * under [NAME_SCRIM] (the 3:1 its large bold letters need), and on a page too short even for that the low stays darker;
+ * [titleFoot] is its first line's foot. Above a [logo] the low lies at the logo's top and
  * [titleFoot] is the line under it. The page's colour at the foot. Every piece is eased at both ends ([softly]), meeting
  * the next with no change of slope.
  */
@@ -80,10 +81,13 @@ internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, title
     val bar = (statusBar / height).coerceAtMost(1f)
     val foot = (titleFoot / height).coerceIn(bar, 1f)
     val title = (titleTop / height).coerceIn(bar, foot)
-    val low = if (logo) title else (bar + title) / 2
+    // The name's top at least halfway along the ease, which is NAME_SCRIM there at the least.
+    val low = if (logo) title else minOf((bar + title) / 2, 2 * title - foot).coerceAtLeast(bar)
+    val passed = if (logo || foot <= low) 1f else smootherstep((title - low) / (foot - low))
+    val lowest = if (logo || passed >= 1f) HERO_LOW else maxOf(HERO_LOW, (NAME_SCRIM - TEXT_SCRIM * passed) / (1 - passed))
     // Without a status bar over it (a window, a tablet's split screen below another app) the top needs nothing.
-    val atBar = if (bar > 0f) 0.55f else HERO_LOW
-    return softly(color, 0f, bar, 0.6f, atBar) + softly(color, bar, low, atBar, HERO_LOW) + softly(color, low, foot, HERO_LOW, TEXT_SCRIM) +
+    val atBar = if (bar > 0f) 0.55f else lowest
+    return softly(color, 0f, bar, 0.6f, atBar) + softly(color, bar, low, atBar, lowest) + softly(color, low, foot, lowest, TEXT_SCRIM) +
         softly(color, foot, 1f, TEXT_SCRIM, 1f)
 }
 
@@ -93,13 +97,19 @@ internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, title
  */
 private fun softly(color: Color, start: Float, end: Float, from: Float, to: Float): Array<Pair<Float, Color>> = Array(SOFT_STEPS + 1) { i ->
     val t = i / SOFT_STEPS.toFloat()
-    (start + (end - start) * t) to color.copy(alpha = from + (to - from) * t * t * t * (t * (6 * t - 15) + 10))
+    (start + (end - start) * t) to color.copy(alpha = from + (to - from) * smootherstep(t))
 }
+
+/** A fade's share done at [t] of its way, flat in slope and curvature at both ends. */
+private fun smootherstep(t: Float): Float = t * t * t * (t * (6 * t - 15) + 10)
 
 private const val SOFT_STEPS = 32
 
 /** How light [heroScrimStops] gets between the status bar and the title. */
 internal const val HERO_LOW = 0.2f
+
+/** How dark [heroScrimStops] is at a name's top at the least: its large bold letters stand ≥3:1 in every theme. */
+private const val NAME_SCRIM = 0.52f
 
 /** How dark [heroScrimStops] is from the line under the title on: muted text stands ≥4.5:1 in every theme. */
 private const val TEXT_SCRIM = 0.85f
