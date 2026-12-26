@@ -1148,6 +1148,9 @@ class AppDatabase extends _$AppDatabase {
     await (delete(musicSessions)..where((t) => t.profileId.equals(profileId))).go();
   }
 
+  /// Drop all persisted music sessions across every profile (full sign-out).
+  Future<int> clearAllMusicSessions() => delete(musicSessions).go();
+
   Future<List<SyncRuleItem>> getSyncRules({String? profileId}) {
     final query = select(syncRules);
     if (profileId != null) {

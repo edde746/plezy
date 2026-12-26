@@ -592,10 +592,9 @@ class _MainScreenState extends State<MainScreen>
       });
     }
 
-    // Set up Watch Together callbacks immediately (must be synchronous to catch early messages)
-    if (!_isOffline) {
-      _setupWatchTogetherCallback();
-    }
+    // Set up Watch Together callbacks immediately (even if booting offline, so
+    // reconnecting later in the session can still launch room playback).
+    _setupWatchTogetherCallback();
 
     // Wire profile binder + tracker bootstrap (skip in offline mode)
     WidgetsBinding.instance.addPostFrameCallback((_) async {

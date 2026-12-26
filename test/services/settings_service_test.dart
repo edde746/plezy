@@ -112,6 +112,32 @@ void main() {
       final out = SettingsService.parseMpvConfigText('k="\'a\'"');
       expect(out, {'k': "'a'"});
     });
+
+    test('strips unquoted inline # comments while preserving quoted # values', () {
+      final out = SettingsService.parseMpvConfigText(
+        'hwdec=auto-copy # use NVDEC copyback\n'
+        'sub-color="#FF00AA" # magenta subtitles\n'
+        "sub-font='Netflix #1'\n",
+      );
+      expect(out, {'hwdec': 'auto-copy', 'sub-color': '#FF00AA', 'sub-font': 'Netflix #1'});
+    });
+  });
+
+  group('SettingsService.parseMpvConfigEntries', () {
+    test('preserves repeated *-append directives in declaration order', () {
+      final entries = SettingsService.parseMpvConfigEntries(
+        'glsl-shaders-append=~~/shaders/Anime4K_Clamp_Highlights.glsl # clamp\n'
+        'glsl-shaders-append="~~/shaders/Anime4K_Restore_CNN_VL.glsl"\n'
+        'vf-append=@svp:vapoursynth="~~/svp.vpy"\n'
+        'vf-append=format=yuv420p10\n',
+      );
+      expect(entries.map((e) => (e.key, e.value)).toList(), [
+        ('glsl-shaders-append', '~~/shaders/Anime4K_Clamp_Highlights.glsl'),
+        ('glsl-shaders-append', '~~/shaders/Anime4K_Restore_CNN_VL.glsl'),
+        ('vf-append', '@svp:vapoursynth="~~/svp.vpy"'),
+        ('vf-append', 'format=yuv420p10'),
+      ]);
+    });
   });
 
   group('SettingsService episode action', () {
