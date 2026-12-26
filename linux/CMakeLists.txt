@@ -51,6 +51,8 @@ option(PLEZY_NATIVE_CPU_OPTIMIZE
   "Enable host-native CPU ISA (-march=native -mtune=native, e.g. Zen 5 AVX-512) for non-Debug builds" OFF)
 option(PLEZY_ENABLE_LTO
   "Enable link-time optimization (-flto=auto) for non-Debug native runner targets" OFF)
+option(PLEZY_USE_JEMALLOC
+  "Link jemalloc into the Linux runner to prevent multi-threaded glibc arena fragmentation during playback" OFF)
 
 # Compilation settings that should be applied to most targets.
 #

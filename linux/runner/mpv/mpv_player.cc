@@ -8,6 +8,7 @@
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
 #endif
+#include <dlfcn.h>
 #include <locale.h>
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -83,6 +84,32 @@ static void* get_opengl_proc_address(void* ctx, const char* name) {
 namespace mpv {
 namespace {
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define PLEZY_ASAN_ACTIVE 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define PLEZY_ASAN_ACTIVE 1
+#endif
+
+void PurgeProcessAllocatorArenas() {
+#if !defined(PLEZY_ASAN_ACTIVE)
+#if defined(__linux__)
+  using MallctlFn = int (*)(const char*, void*, size_t*, void*, size_t);
+  static const MallctlFn je_mallctl = reinterpret_cast<MallctlFn>(dlsym(RTLD_DEFAULT, "mallctl"));
+  if (je_mallctl != nullptr) {
+    // jemalloc MALLCTL_ARENAS_ALL == 4096: purge unused dirty/muzzy extents across all arenas.
+    je_mallctl("arena.4096.purge", nullptr, nullptr, nullptr, 0);
+    return;
+  }
+#endif
+#if defined(__GLIBC__)
+  malloc_trim(0);
+#endif
+#endif
+}
+
 NativeRenderTeardownOperations ProductionTeardownOperations() {
   return {
       [](EGLDisplay display, EGLContext context) {
@@ -147,14 +174,12 @@ class NativeRenderTeardownQueue {
   }
 
   void RequestArenaTrim() {
-#if defined(__GLIBC__)
     {
       std::lock_guard<std::mutex> lock(mutex_);
       trim_requested_ = true;
       ++generation_;
     }
     condition_.notify_one();
-#endif
   }
 
  private:
@@ -184,13 +209,9 @@ class NativeRenderTeardownQueue {
       for (auto& batch : work) {
         if (!TryReleaseNativeRenderTeardown(batch, operations)) retry.push_back(std::move(batch));
       }
-#if defined(__GLIBC__)
       if (trim_arenas) {
-        malloc_trim(0);
+        PurgeProcessAllocatorArenas();
       }
-#else
-      (void)trim_arenas;
-#endif
       lock.lock();
       for (auto& batch : retry) batches_.push_back(std::move(batch));
 
@@ -265,9 +286,7 @@ bool TryReleaseNativeRenderTeardown(
   if (batch.handle) {
     operations.terminate_handle(batch.handle);
     batch.handle = nullptr;
-#if defined(__GLIBC__)
-    malloc_trim(0);
-#endif
+    PurgeProcessAllocatorArenas();
   }
   batch.callback_keep_alive.reset();
   return true;
