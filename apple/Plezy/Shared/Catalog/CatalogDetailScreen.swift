@@ -44,27 +44,19 @@ struct CatalogDetailScreen: View {
                 let width = proxy.size.width
                 let height = proxy.size.height + toastRoom
                 let backdropHeight = narrow ? min(width * 9 / 16 + proxy.safeAreaInsets.top, height * 0.6) : height * 0.75
-                // In the picture: the headline starts 140 pt above its foot; a logo stands on its 100 pt slot's foot and
-                // rises as Detail's does, to 140 high and 80 % of the width, stopping 8 under the bars.
+                // In the picture: the headline starts 140 pt above its foot, not above the bars' foot; a logo stands on
+                // its 100 pt slot's foot and rises as Detail's does, to 140 high and 80 % of the width, stopping 8 under
+                // the bars.
                 let barFoot = proxy.safeAreaInsets.top
-                let head = backdropHeight - 140
+                let head = max(backdropHeight - 140, barFoot)
                 let slotFoot = head + Self.logoSlot
                 let logo = DetailLogoBox(
                     width: (width - sides.horizontal) * 0.8, height: min(140, slotFoot - barFoot - 8), slot: Self.logoSlot
                 )
-                let boxTop = slotFoot - max(logo.height, Self.logoSlot)
-                // As Detail's fade: lightest at a logo's top; a name dimmed behind, one standing in for a logo from the
-                // logo's box, as far as it can reach.
-                let title: (top: CGFloat, foot: CGFloat) = logoShown
-                    ? (boxTop, slotFoot + 10) : state.item.logoUrl == nil ? (head, head + 34) : (boxTop, slotFoot)
-                let scrim = HeroScrim.soft(
-                    Palette.background, height: backdropHeight, statusBar: barFoot / backdropHeight, titleTop: title.top / backdropHeight,
-                    titleFoot: title.foot / backdropHeight, logo: logoShown
-                )
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: dimens.sectionSpacing * 1.5) {
                         CatalogHeadline(state: state, store: model.store, app: app, centred: narrow, logo: narrow ? logo : nil)
-                            .padding(.top, narrow ? max(backdropHeight - proxy.safeAreaInsets.top - 140, 0) : backdropHeight * 0.35)
+                            .padding(.top, narrow ? head - barFoot : backdropHeight * 0.35)
                             .padding(sides.insets)
                         CatalogSections(
                             state: state, store: model.store, actions: actions,
@@ -80,7 +72,18 @@ struct CatalogDetailScreen: View {
                         // On iPhone the backdrop scrolls away with the headline, as Detail's: left behind the page,
                         // the cast and facts scrolled over it and their grey words sat on the picture.
                         if narrow {
-                            CatalogBackdrop(url: state.item.backdropFor(targetPx: Int32(width * 2)), height: backdropHeight, scrim: scrim)
+                            // As Detail's fade: lightest at a logo's top; a name dimmed behind, one standing in for a
+                            // logo (while it loads, or failed) from the logo's box, as far as it can reach.
+                            let boxTop = slotFoot - max(logo.height, Self.logoSlot)
+                            let title: (top: CGFloat, foot: CGFloat) = logoShown
+                                ? (boxTop, slotFoot + 10) : state.item.logoUrl == nil ? (head, head + 34) : (boxTop, slotFoot)
+                            CatalogBackdrop(
+                                url: state.item.backdropFor(targetPx: Int32(width * 2)), height: backdropHeight,
+                                scrim: HeroScrim.soft(
+                                    Palette.background, height: backdropHeight, statusBar: barFoot / backdropHeight,
+                                    titleTop: title.top / backdropHeight, titleFoot: title.foot / backdropHeight, logo: logoShown
+                                )
+                            )
                                 .padding(.top, -proxy.safeAreaInsets.top)
                         }
                     }
@@ -161,8 +164,8 @@ private struct CatalogHeadline: View {
     let logo: DetailLogoBox?
 
     @Environment(\.formFactor) private var formFactor
-    /// The logo's load failed: the name stands in for it.
-    @State private var logoFailed = false
+    /// The logo has loaded: until then, and when it fails, the name stands in for it.
+    @State private var logoLoaded = false
     /// The focused action, by name.
     @FocusState private var action: String?
     /// Request opened the request sheet, which is still up: as it goes, focus comes back to Request.
@@ -181,12 +184,12 @@ private struct CatalogHeadline: View {
             if let tagline = state.tagline {
                 Text(tagline)
                     .font(.callout.italic())
-                    .foregroundStyle(Palette.onSurfaceVariant)
+                    .foregroundStyle(secondary)
             }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line.text)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.onSurfaceVariant)
+                    .foregroundStyle(secondary)
                     .accessibilityIdentifier(line.id)
             }
             if state.hasActions {
@@ -212,6 +215,9 @@ private struct CatalogHeadline: View {
         #endif
     }
 
+    /// The tagline's and the facts' colour: on iPhone over the picture's fade, as Detail's facts.
+    private var secondary: Color { centred ? Palette.onBackdropVariant : Palette.onSurfaceVariant }
+
     /// The metadata line, the genres and the stats (`catalogDetail.stats`), each a line where the title has it.
     private var lines: [(id: String, text: String)] {
         [
@@ -234,7 +240,7 @@ private struct CatalogHeadline: View {
                 let image = RemoteImage(
                     artwork: Artwork.companion.fixed(url: url), contentMode: .fit, alignment: centred ? .bottom : .bottomLeading,
                     logo: .title, placeholder: { _ in name },
-                    onResult: { logoFailed = $0 != .loaded }
+                    onResult: { logoLoaded = $0 == .loaded }
                 )
                 Group {
                     if let logo, let slot = logo.slot {
@@ -248,7 +254,7 @@ private struct CatalogHeadline: View {
                             .frame(height: formFactor == .tv ? 160 : 100)
                     }
                 }
-                .preference(key: DetailLogoShown.self, value: !logoFailed)
+                .preference(key: DetailLogoShown.self, value: logoLoaded)
                 .accessibilityLabel(state.title)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("catalogDetail.logo")
