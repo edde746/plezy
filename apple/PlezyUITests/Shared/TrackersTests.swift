@@ -554,9 +554,18 @@ final class TrackersTests: PlezyUITestCase {
             let search = app.keyboards.buttons["Search"]
             if search.exists(within: 5) { search.tap() } else { fail("the keyboard shows no Search key") }
         }
-        // iPad keeps the hidden keyboard in the tree, of no height at the window's foot.
         let keyboard = app.keyboards.firstMatch
-        if !waitUntil(5, { ((try? keyboard.snapshot())?.frame.height ?? 0) < 1 }) { fail("the keyboard stays") }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // iPad keeps the hidden keyboard in the tree, of no height at the window's foot.
+            let hidden = waitUntil(5) {
+                guard keyboard.exists else { return true }
+                guard let frame = try? keyboard.snapshot().frame else { return false }
+                return frame.height < 1
+            }
+            if !hidden { fail("the keyboard stays") }
+        } else if !keyboard.waitForNonExistence(timeout: 5) {
+            fail("the keyboard stays")
+        }
         // The results lay out again as the keyboard leaves, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)
         return result
