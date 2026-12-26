@@ -64,6 +64,8 @@ import com.edde746.plezy.ui.components.rememberAnimatedColor
 import com.edde746.plezy.ui.components.rememberInteractionBits
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
+import kotlin.math.abs
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -298,7 +300,7 @@ fun NavigationScaffold(
         // Beside the screen's place, under the navigation: the background, where no backdrop runs.
         if (start > 0.dp) Box(Modifier.width(start).fillMaxHeight().background(PlezyColors.Background))
         Column(Modifier.fillMaxSize().padding(start = start)) {
-            Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false)) {
+            Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
                 CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalSideNavigation provides side) { content() }
             }
             bottomAccessory()
@@ -389,7 +391,10 @@ val statusBarOverlap: Dp
  * The rail or the TV column beside the current screen: the screen's place starts [inset] from the window's start edge,
  * and the navigation covers [width] from that edge. [focused]: whether focus is on it.
  */
-class SideNavigation internal constructor(val inset: Dp, val width: Dp, val focused: () -> Boolean)
+class SideNavigation internal constructor(val inset: Dp, val width: Dp, val focused: () -> Boolean) {
+    /** The screen's place, beside the navigation, once laid out. */
+    internal var place: LayoutCoordinates? = null
+}
 
 /** The rail or the TV column beside the current screen; null without one (phones' bar, the player). */
 val LocalSideNavigation = staticCompositionLocalOf<SideNavigation?> { null }
@@ -490,7 +495,8 @@ internal fun ScrollEdgeScrim(shown: () -> Boolean, height: Dp, modifier: Modifie
  * button over the page): while [shown] (the content has left its top) the page's background behind this element,
  * opaque, then easing out to clear [ScrimFade] below its bottom, over what lies there (draw this element after it), so
  * the content fades out into the background where it meets the element, with no line. It reaches under the rail or the
- * TV column to the window's start edge, as a backdrop does, and fades in and out.
+ * TV column to the window's start edge, as a backdrop does, where the element starts right beside it (not beside a
+ * split screen's list), and fades in and out.
  */
 @Composable
 fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
@@ -498,20 +504,31 @@ fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
     val scrolled by remember { derivedStateOf { current() } }
     val alpha = animateFloatAsState(if (scrolled) 1f else 0f, tween(160), label = "scrollEdge")
     val background = PlezyColors.Background
-    val inset = LocalSideNavigation.current?.inset ?: 0.dp
-    return drawWithCache {
+    val side = LocalSideNavigation.current
+    val element = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return onPlaced { element[0] = it }.drawWithCache {
         val height = size.height + ScrimFade.toPx()
         val stops = arrayOf(0f to background) + fadeStops(background, size.height / height, 1f, from = 1f)
         val brush = Brush.verticalGradient(*stops, startY = 0f, endY = height)
-        val reach = inset.toPx()
-        val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f)
-        val rectSize = Size(size.width + reach, height)
+        val inset = side?.inset?.toPx() ?: 0f
         onDrawBehind {
             val currentAlpha = alpha.value
             if (currentAlpha == 0f) return@onDrawBehind
-            drawRect(brush, topLeft = topLeft, size = rectSize, alpha = currentAlpha)
+            // Only where the element starts at the screen's place's start edge, right beside the navigation; not
+            // beside a split screen's list.
+            val reach = if (inset > 0f && startsAtPlace(side?.place, element[0], layoutDirection)) inset else 0f
+            val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f)
+            drawRect(brush, topLeft = topLeft, size = Size(size.width + reach, height), alpha = currentAlpha)
         }
     }
+}
+
+/** Whether [element] starts at [place]'s start edge (within a pixel). */
+private fun startsAtPlace(place: LayoutCoordinates?, element: LayoutCoordinates?, direction: LayoutDirection): Boolean {
+    if (place == null || element == null || !place.isAttached || !element.isAttached) return false
+    val x = place.localPositionOf(element, Offset.Zero).x
+    val start = if (direction == LayoutDirection.Rtl) place.size.width - x - element.size.width else x
+    return abs(start) < 1f
 }
 
 /** The bottom bar's height (above the system's navigation bar) with its labels hidden. */
