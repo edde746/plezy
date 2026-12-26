@@ -83,7 +83,6 @@ import com.edde746.plezy.ui.focus.focusReach
 import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
-import com.edde746.plezy.ui.navigation.StatusBarFade
 import com.edde746.plezy.ui.navigation.extendStart
 import com.edde746.plezy.ui.navigation.navigationInset
 import com.edde746.plezy.ui.navigation.statusBarOverlap
@@ -508,12 +507,11 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: F
 private fun NarrowBackdrop(hero: DetailHeroUi, logo: Boolean, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = PlezyColors.Background
     val statusBar = statusBarOverlap
-    val statusFoot = if (statusBar > 0.dp) statusBar + StatusBarFade else 0.dp
     NavigationBackdrop(modifier.layoutProbe("detail.backdrop", reportsFocus = false)) {
         CyclingBackdrop(hero.title, hero.backdrops, Modifier.matchParentSize(), fallback = hero.poster)
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
                 onDrawBehind { drawRect(brush) }
             },
         )

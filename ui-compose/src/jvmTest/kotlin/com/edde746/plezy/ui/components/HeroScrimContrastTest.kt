@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
  * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]) on a phone in portrait (411 dp wide, a
  * 24 dp status bar over its top), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
  * icons (the theme's text colour) ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted
- * ones too; and the picture stays the picture (under 0.1 of the page's colour) from the status bar's fade to the title's:
- * a third of it under a logo; above a name, all there is of it.
+ * ones too; and from the status bar down to the title one soft curve, its slope never turning faster than
+ * [SOFTEST] a dp², so no part of it shows as an edge.
  */
 class HeroScrimContrastTest {
     private val statusBar = 24f
@@ -25,16 +25,16 @@ class HeroScrimContrastTest {
     private val height = titleTop + 140f + 14f + 34f
 
     @Test
-    fun aNamesPageReadsInEveryThemeAndKeepsItsPicture() = check(logo = false, titleFoot = titleTop + 36f)
+    fun aNamesPageReadsInEveryThemeWithNoEdge() = check(logo = false, titleFoot = titleTop + 36f)
 
     @Test
-    fun aLogosPageReadsInEveryThemeAndKeepsItsPicture() = check(logo = true, titleFoot = titleTop + 140f + 14f)
+    fun aLogosPageReadsInEveryThemeWithNoEdge() = check(logo = true, titleFoot = titleTop + 140f + 14f)
 
     @Test
     fun aPictureEndingAboveTheTitlesFootStillFadesInOrder() {
         // A short window: the picture ends before the line under the logo's box.
         for (logo in listOf(true, false)) {
-            val stops = heroScrimStops(Color.Black, 178f, 24f, 40f, 58f, 202f, logo)
+            val stops = heroScrimStops(Color.Black, 178f, 24f, 58f, 202f, logo)
             assertTrue(stops.all { it.first in 0f..1f }, "logo $logo: a stop out of the picture: ${stops.toList()}")
             assertTrue(stops.toList().zipWithNext().all { (a, b) -> a.first <= b.first }, "logo $logo: out of order: ${stops.toList()}")
         }
@@ -43,11 +43,12 @@ class HeroScrimContrastTest {
     private fun check(logo: Boolean, titleFoot: Float) {
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
             val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
-            val stops = heroScrimStops(colors.background, height, statusBar, statusBar + 16f, titleTop, titleFoot, logo)
-            val clear = (0..400).count { scrimAt(stops, it / 400f).alpha < 0.1f } / 401f
-            if (logo) assertTrue(clear >= 1 / 3f, "$mode, logo: ${"%.2f".format(clear)} of the picture is the picture")
-            val middle = (statusBar + 16f)..(titleTop - (titleFoot - titleTop))
-            if (!logo) assertTrue((0..100).all { scrimAt(stops, (middle.start + (middle.endInclusive - middle.start) * it / 100f) / height).alpha < 0.1f }, "$mode: dimmed above the name")
+            val stops = heroScrimStops(colors.background, height, statusBar, titleTop, titleFoot, logo)
+            // The alpha every 4 dp from the status bar's foot to the title's (wider than its 8-bit steps): how fast its
+            // slope changes.
+            val alphas = (statusBar.toInt()..titleFoot.toInt() step 4).map { scrimAt(stops, it / height).alpha }
+            val turns = alphas.zipWithNext { a, b -> b - a }.zipWithNext { a, b -> kotlin.math.abs(b - a) / 16 }
+            assertTrue(turns.max() <= SOFTEST, "$mode, logo $logo: the curve turns ${turns.max()} a dp² at ${statusBar + 4 * turns.indexOf(turns.max())} dp")
             for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
                 for (i in 0..400) {
                     val y = i / 400f * height
@@ -61,6 +62,11 @@ class HeroScrimContrastTest {
                 }
             }
         }
+    }
+
+    private companion object {
+        /** How fast the curve's slope may change, a dp². */
+        const val SOFTEST = 0.0025f
     }
 
     /** The scrim's colour at [at] of the picture's height. */

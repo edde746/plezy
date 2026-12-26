@@ -132,7 +132,6 @@ import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
-import com.edde746.plezy.ui.navigation.StatusBarFade
 import com.edde746.plezy.ui.navigation.UnderStatusBar
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -412,12 +411,11 @@ private val PictureUnderText = 34.dp
 private fun NarrowBackdrop(url: String, logo: Boolean, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = MaterialTheme.colorScheme.background
     val statusBar = statusBarOverlap
-    val statusFoot = if (statusBar > 0.dp) statusBar + StatusBarFade else 0.dp
     NavigationBackdrop(modifier.layoutProbe("catalogDetail.backdrop", reportsFocus = false)) {
         RemoteImage(url, contentDescription = null, modifier = Modifier.matchParentSize())
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
                 onDrawBehind { drawRect(brush) }
             },
         )

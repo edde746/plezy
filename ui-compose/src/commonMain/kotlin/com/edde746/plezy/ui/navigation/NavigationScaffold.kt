@@ -403,9 +403,6 @@ fun UnderStatusBar(content: @Composable () -> Unit) {
     }
 }
 
-/** How far below the status bar the dimming of a picture drawn under it, for the bar's icons, eases out. */
-val StatusBarFade = 16.dp
-
 /** How far the top of the current screen lies under the status bar: start its content this much lower. */
 val statusBarOverlap: Dp
     @Composable get() = LocalStatusBarOverlap.current?.height ?: 0.dp

@@ -27,29 +27,40 @@ internal fun fadeStops(color: Color, start: Float, end: Float, from: Float, to: 
 
 /**
  * The dimming of a narrow page's picture across its top (a media item's, a catalog title's) towards the page's [color],
- * every length from the picture's top, [height] its own: behind the status bar's icons 0.6 at the very top, 0.55 at the
- * bar's foot ([statusBar]), clear at [statusFoot] (Back and the cast button have circles of their own); the picture
- * itself through the middle; then behind
- * the title, which starts at [titleTop]. A [logo] keeps the picture until there and fades to 0.85 at [titleFoot] (the
- * line under the logo's box). A name (large and bold: 3:1) has [TITLE_SCRIM] behind it, eased in over the length of its
- * first line above it, and 0.85 from that line's foot ([titleFoot]), so the lines under it read ≥4.5:1 even on a white or
- * a black picture. The page's colour at the foot.
+ * every length from the picture's top, [height] its own, in one soft curve with no edge anywhere: behind the status
+ * bar's icons 0.6 at the very top and 0.55 at the bar's foot ([statusBar]); from there easing out to [HERO_LOW], and
+ * back in to the title, which starts at [titleTop]. Above a name (large and bold: 3:1) the low lies halfway and the
+ * curve comes back to [TITLE_SCRIM] at the name, then 0.85 at its first line's foot ([titleFoot]), so the lines under it
+ * read ≥4.5:1 even on a white or a black picture. Above a [logo] the low lies at the logo's top, and the curve comes to
+ * 0.85 at the line under the logo's box ([titleFoot]). The page's colour at the foot. Every piece is eased at both ends
+ * ([softly]), meeting the next with no change of slope.
  */
-internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, statusFoot: Float, titleTop: Float, titleFoot: Float, logo: Boolean): Array<Pair<Float, Color>> {
+internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, titleTop: Float, titleFoot: Float, logo: Boolean): Array<Pair<Float, Color>> {
     // A short window's picture can end above the title's foot: the fade then ends at the picture's.
     val bar = (statusBar / height).coerceAtMost(1f)
-    val barFoot = (statusFoot / height).coerceIn(bar, 1f)
-    val foot = (titleFoot / height).coerceIn(barFoot, 1f)
-    val title = (titleTop / height).coerceIn(barFoot, foot)
-    val top = fadeStops(color, 0f, bar, from = 0.6f, to = 0.55f) + fadeStops(color, bar, barFoot, from = 0.55f)
-    val behind = if (logo) {
-        fadeStops(color, title, foot, from = 0f, to = TEXT_SCRIM)
-    } else {
-        fadeStops(color, (2 * title - foot).coerceAtLeast(barFoot), title, from = 0f, to = TITLE_SCRIM) +
-            fadeStops(color, title, foot, from = TITLE_SCRIM, to = TEXT_SCRIM)
-    }
-    return top + behind + fadeStops(color, foot, 1f, from = TEXT_SCRIM, to = 1f)
+    val foot = (titleFoot / height).coerceIn(bar, 1f)
+    val title = (titleTop / height).coerceIn(bar, foot)
+    val low = if (logo) title else (bar + title) / 2
+    val atTitle = if (logo) HERO_LOW else TITLE_SCRIM
+    // Without a status bar over it (a window, a tablet's split screen below another app) the top needs nothing.
+    val atBar = if (bar > 0f) 0.55f else HERO_LOW
+    return softly(color, 0f, bar, 0.6f, atBar) + softly(color, bar, low, atBar, HERO_LOW) + softly(color, low, title, HERO_LOW, atTitle) +
+        softly(color, title, foot, atTitle, TEXT_SCRIM) + softly(color, foot, 1f, TEXT_SCRIM, 1f)
 }
+
+/**
+ * Stops taking [color] from alpha [from] at [start] to [to] at [end] along smootherstep, flat in slope and in curvature at
+ * both ends, in [SOFT_STEPS] pieces, so no join shows as a line.
+ */
+private fun softly(color: Color, start: Float, end: Float, from: Float, to: Float): Array<Pair<Float, Color>> = Array(SOFT_STEPS + 1) { i ->
+    val t = i / SOFT_STEPS.toFloat()
+    (start + (end - start) * t) to color.copy(alpha = from + (to - from) * t * t * t * (t * (6 * t - 15) + 10))
+}
+
+private const val SOFT_STEPS = 32
+
+/** How light [heroScrimStops] gets between the status bar and the title. */
+private const val HERO_LOW = 0.2f
 
 /** How dark [heroScrimStops] is behind a name: its first line stands ≥3:1 in every theme. */
 private const val TITLE_SCRIM = 0.52f
