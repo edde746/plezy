@@ -36,7 +36,7 @@ import org.junit.runner.RunWith
  *
  * TV screens are told apart by focus, not by text the app translates: a card is tall (a poster), a button short; the
  * navigation column's items sit at the screen's start edge. Phone screens by what they hold: a scrollable grid or list
- * of cards, each a clickable element holding its artwork's description (its title).
+ * of cards, each one clickable element described by its title, larger than an icon button.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -93,9 +93,8 @@ class BaselineProfileGenerator {
             repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         } else {
             val card = card()
-            val artwork = card.children.first { !it.contentDescription.isNullOrEmpty() }
-            val title = artwork.contentDescription
-            val bounds = artwork.visibleBounds
+            val title = card.contentDescription
+            val bounds = card.visibleBounds
             card.click()
             // The title shown (the detail page's name or logo) and the card's artwork gone: the detail page is up; then
             // its content's time to load.
@@ -196,6 +195,7 @@ private const val MOVE_MS = 2_000L
 private const val SETTLE_MS = 2_000L
 private const val MAX_PRESSES = 10
 private const val VIDEO_MS = 5_000L
+private const val CARD_MIN_DP = 64
 
 /**
  * Home, the app killed, then the launch: a session signed into [SERVER] (opening [open]) unless [dev] is false (the
@@ -308,17 +308,33 @@ private fun MacrobenchmarkScope.fill(field: UiObject2, text: String) {
     check(input.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) { "the text field took no keyboard action" }
 }
 
-/** The libraries page on its first library, its grid loaded: on a TV its first card focused. */
+/** The libraries page on its first library, its grid loaded: on a TV a card of its first row focused. */
 private fun MacrobenchmarkScope.openLibrary() {
     coldStart(open = "libraries")
-    // On a TV the grid's first card takes focus once the session has signed in and the grid loaded.
-    if (TV) awaitFocus("the grid's first card") { isCard(it) } else card()
+    card()
+    // On a TV focus starts on the tab's chip above the grid; Down goes into the grid.
+    if (TV) pressUntil("the grid's first row", KeyEvent.KEYCODE_DPAD_DOWN) { isCard(it) }
 }
 
-/** A card shown: a clickable element in a scrollable grid or list, holding its artwork's description (the title). */
+/**
+ * A card shown: a clickable element in a scrollable grid or list, described by its title, both sides longer than
+ * [CARD_MIN_DP] (an icon button's are shorter).
+ */
 private fun MacrobenchmarkScope.card(): UiObject2 {
-    val selector = By.pkg(PACKAGE).clickable(true).hasChild(By.desc(Pattern.compile(".+"))).hasAncestor(By.scrollable(true))
-    return checkNotNull(device.wait(Until.findObject(selector), TIMEOUT_MS)) { "no card within ${TIMEOUT_MS / 1000} s" }
+    val selector = By.pkg(PACKAGE).clickable(true).desc(Pattern.compile(".+")).hasAncestor(By.scrollable(true))
+    val least = CARD_MIN_DP * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+    var card: UiObject2? = null
+    waitFor("card") {
+        card = device.findObjects(selector).firstOrNull { node ->
+            try {
+                node.visibleBounds.let { it.width() > least && it.height() > least }
+            } catch (e: StaleObjectException) {
+                false
+            }
+        }
+        card != null
+    }
+    return checkNotNull(card)
 }
 
 /** The screen's scrollable grid or list (the largest, when there are several). */
