@@ -8,6 +8,7 @@ import com.edde746.plezy.playback.players.ExternalPlayerPlatform
 import com.edde746.plezy.playback.players.FakeProbe
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.libraries.LibrariesLoad
+import com.edde746.plezy.presentation.libraries.LibraryListEntry
 import com.edde746.plezy.presentation.browse.PLAY_EXTERNAL
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogSourceId
@@ -914,6 +915,65 @@ class AppServersTest {
         assertEquals(setOf("lib-y", "lib-z"), libraries.libraries.map { it.id }.toSet())
         assertTrue(shown.isNotEmpty())
         assertTrue(shown.none { "machine-1" in it }, "$shown")
+        app.close()
+    }
+
+    /** A hold on the bar's Libraries item lists the one visible library, checked; with it hidden, nothing opens. */
+    @Test
+    fun aHoldListsTheVisibleLibrariesWithTheShownOneAndNothingOnceAllAreHidden() = runTest {
+        val app = appWithJellyfin()
+        val held = assertNotNull(app.heldLibraries())
+        assertEquals(listOf("lib-movies"), held.entries.filterIsInstance<LibraryListEntry.Row>().map { it.library.id })
+        assertEquals("machine-1:lib-movies", held.shown)
+
+        app.servers.hiddenLibraries.hideLibrary("machine-1:lib-movies", checkNotNull(app.profiles.active.value).id)
+        assertNull(app.heldLibraries())
+        app.close()
+    }
+
+    /**
+     * While a profile switch hasn't reached the screens, a hold opens nothing rather than the last profile's libraries,
+     * or the next profile's with the last one's Libraries screen's library checked.
+     */
+    @Test
+    fun aHoldDuringAProfileSwitchNeverListsTheLastProfilesLibraries() = runTest {
+        val views = server.handler
+        server.handler = { request ->
+            if (request.url.host == "jf2.local" && request.path == "/UserViews") {
+                FakeResponse(200, """{"Items":[{"Id":"lib-y","Name":"Y","CollectionType":"movies","Type":"CollectionFolder"}]}""")
+            } else {
+                views(request)
+            }
+        }
+        val app = appWithJellyfin()
+        app.navigator.select(TopLevelDestination.LIBRARIES)
+        assertNotNull(app.libraries()).state.first { it.selected != null }
+        assertEquals("machine-1:lib-movies", assertNotNull(app.heldLibraries()).shown)
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        val connection = server.connection().copy(id = "machine-2/user-1", baseUrl = "http://jf2.local:8096", serverMachineId = "machine-2", serverName = "machine-2")
+        ConnectionStore(app.graph.data, app.graph.secrets).upsert(StoredConnection(connection.id, connection.kind, connection.toConfigJson(), connection.createdAt))
+        ProfileConnectionRegistry(app.graph.data, app.graph.secrets).upsert(
+            ProfileConnection(profileId = "profile-2", connectionId = connection.id, userIdentifier = "user-1"),
+            makeDefault = true,
+        )
+        val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
+        // A hold as each library list shows while the other profile is active: its servers and the library checked.
+        val listed = mutableListOf<List<String?>>()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            app.servers.libraries.state.collect {
+                if (app.profiles.active.value?.id == "profile-2") {
+                    app.heldLibraries()?.let { held -> listed += held.entries.filterIsInstance<LibraryListEntry.Row>().map { it.library.serverId } + held.shown }
+                }
+            }
+        }
+
+        app.profiles.switchProfile(other) { _, _ -> null }
+        app.awaitScreensFor("profile-2")
+        app.servers.libraries.state.first { state -> state.libraries.any { it.id == "lib-y" } }
+        val after = assertNotNull(app.heldLibraries())
+
+        assertEquals(listOf("lib-y"), after.entries.filterIsInstance<LibraryListEntry.Row>().map { it.library.id })
+        assertTrue(listed.none { held -> held.any { it?.startsWith("machine-1") == true } }, "$listed")
         app.close()
     }
 

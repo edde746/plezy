@@ -134,7 +134,13 @@ import com.edde746.plezy.ui.music.NowPlayingScreen
 import com.edde746.plezy.ui.music.nowPlayingRailItem
 import com.edde746.plezy.ui.livetv.LiveTvScreen
 import com.edde746.plezy.ui.livetv.ShowScheduleScreen
+import com.edde746.plezy.ui.libraries.HeldLibrariesSheet
 import com.edde746.plezy.ui.libraries.LibrariesDestination
+import com.edde746.plezy.presentation.libraries.HeldLibraries
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.BarProfile
@@ -381,6 +387,22 @@ private fun ChromeContent(app: AppSession) {
     // Search keeps Search highlighted.
     val highlighted = shell.selected
     val profile = app.userMenu.state.collectAsState().value.active
+    // A phone's hold on the bar's Libraries item opens the library switcher, with a short buzz, where it has a list to
+    // pick from; going offline closes it (a profile switch makes this anew, [AppContent]).
+    val switcher = remember { mutableStateOf<HeldLibraries?>(null) }
+    LaunchedEffect(shell.offline) { if (shell.offline) switcher.value = null }
+    val haptics = LocalHapticFeedback.current
+    val holdScope = rememberCoroutineScope()
+    val onLibrariesHold = remember(app, switcher, haptics) {
+        {
+            holdScope.launch {
+                val libraries = app.heldLibraries() ?: return@launch
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                switcher.value = libraries
+            }
+            Unit
+        }
+    }.takeIf { LocalWindowLayout.current.formFactor == FormFactor.HANDHELD }
     // On a TV, whose boxes take a second or two over it, Back while the player opens is its own, not the screen's still
     // in view: nothing opens.
     val backPress = LocalBackPress.current
@@ -423,6 +445,7 @@ private fun ChromeContent(app: AppSession) {
                 offline = shell.offline,
                 menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
             ),
+            onLibrariesHold = onLibrariesHold,
         ) {
             val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && !shell.offline }
             Column(Modifier.fillMaxSize()) {
@@ -506,6 +529,7 @@ private fun ChromeContent(app: AppSession) {
                 }
             }
         }
+        HeldLibrariesSheet(switcher.value, onLibrary = app::pickLibrary, onDismiss = { switcher.value = null })
         // A sheet's parting message ("Request submitted") is the app's notice, shown over the screen it closed back to.
         layout.sheet?.let { SheetContent(app, it, onNotice = app::notify) }
         ExitPrompt(shell.exitPrompt, Modifier.align(Alignment.BottomCenter))

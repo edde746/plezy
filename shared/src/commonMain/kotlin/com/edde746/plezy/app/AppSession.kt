@@ -125,7 +125,9 @@ import com.edde746.plezy.presentation.home.librariesAnswer
 import com.edde746.plezy.presentation.home.remembered
 import com.edde746.plezy.presentation.home.shortcut
 import com.edde746.plezy.presentation.home.shortcutsSettled
+import com.edde746.plezy.presentation.libraries.HeldLibraries
 import com.edde746.plezy.presentation.libraries.LibrariesScreenStore
+import com.edde746.plezy.presentation.libraries.libraryListEntries
 import com.edde746.plezy.presentation.libraries.LibraryPlayRequest
 import com.edde746.plezy.presentation.navigation.KnownLiveTv
 import com.edde746.plezy.presentation.navigation.LiveTvOffer
@@ -846,6 +848,30 @@ class AppSession(
         }
         store?.selectLibrary(globalKey)
         shell.selectLibrary(globalKey, standsFor?.globalKey)
+    }
+
+    /**
+     * What a hold on the phone bar's Libraries item lists, read as it happens: the visible libraries as Libraries' own
+     * picker lists them, and the one Libraries shows (before it has shown one, the one it opens on: the saved library
+     * while visible, else the first). Null where the hold opens nothing: offline, while the library list loads, until a
+     * profile switch has reached the screens (the list is still the last profile's), and with no visible library.
+     */
+    suspend fun heldLibraries(): HeldLibraries? {
+        if (shell.state.value.offline || screensProfile.value != profiles.active.value?.id) return null
+        val same = sameProfile()
+        val hidden = servers.hiddenLibraries
+        hidden.ensureInitialized()
+        val list = servers.libraries.state.value
+        if (!list.hasLoaded) return null
+        val visible = list.libraries.filter { it.globalKey !in hidden.hiddenLibraryKeys }
+        if (visible.isEmpty()) return null
+        val shown = (navigator.retained(Route.Libraries) as LibrariesScreenStore?)?.state?.value?.selected?.globalKey
+            ?: graph.data.libraryPrefs.selectedLibraryKey()?.takeIf { key -> visible.any { it.globalKey == key } }
+            ?: visible.first().globalKey
+        val entries = libraryListEntries(visible, graph.data.deviceSettings.value(AppSettings.groupLibrariesByServer))
+        // Gone offline meanwhile, or a switch began (the list is then the last profile's).
+        if (shell.state.value.offline || !same() || screensProfile.value != profiles.active.value?.id) return null
+        return HeldLibraries(entries, shown)
     }
 
     /**

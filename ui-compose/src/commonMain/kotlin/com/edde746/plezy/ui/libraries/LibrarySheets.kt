@@ -65,6 +65,7 @@ import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaFilterValue
 import com.edde746.plezy.presentation.libraries.BrowseUiState
+import com.edde746.plezy.presentation.libraries.HeldLibraries
 import com.edde746.plezy.presentation.libraries.LibrariesUiState
 import com.edde746.plezy.presentation.libraries.LibraryBrowseStore
 import com.edde746.plezy.presentation.libraries.LibraryListEntry
@@ -141,33 +142,50 @@ internal fun LibraryPicker(
             contentLabel = selected != null,
             modifier = Modifier.layoutProbe("libraries.picker"),
         )
-        val sections = buildList {
-            var title: String? = null
-            val rows = mutableListOf<ItemMenuEntry>()
-            fun flush() {
-                if (rows.isNotEmpty() || title != null) add(ItemMenuSection(title, rows.toList()))
-                rows.clear()
-            }
-            for (entry in state.entries) {
-                when (entry) {
-                    is LibraryListEntry.Header -> {
-                        flush()
-                        title = entry.serverName
-                    }
-                    is LibraryListEntry.Row -> rows += ItemMenuEntry(
-                        entry.library.title,
-                        probe = entry.library.title,
-                        selected = entry.library.globalKey == selected?.globalKey,
-                        icon = libraryIcon(entry.library.kind),
-                        contentLabel = true,
-                        detail = entry.library.serverName.takeIf { entry.showServerName },
-                    ) { onLibrary(entry.library.globalKey) }
-                }
-            }
-            flush()
-        }
-        SectionedItemMenu(open, onDismiss = { open = false }, sections = sections, probe = "libraries.pick", title = T.libraries.selectLibrary)
+        SectionedItemMenu(open, onDismiss = { open = false }, sections = librarySections(state.entries, selected?.globalKey, onLibrary), probe = "libraries.pick", title = T.libraries.selectLibrary)
     }
+}
+
+/**
+ * The library switcher a hold on the phone bar's Libraries item opens while [held] (the bar's [HeldLibraries]): the
+ * library chip's list as a bottom sheet, the library Libraries shows checked. A pick goes to [onLibrary]; it, a tap
+ * outside and Back close it ([onDismiss]). Harness names: the sheet `libraries.held.sheet`, its entries
+ * `libraries.held.<title>`.
+ */
+@Composable
+internal fun HeldLibrariesSheet(held: HeldLibraries?, onLibrary: (String) -> Unit, onDismiss: () -> Unit) {
+    // The list as it opened stays through the sheet's exit.
+    var shown by remember { mutableStateOf(held) }
+    if (held != null) shown = held
+    val list = shown ?: return
+    SectionedItemMenu(held != null, onDismiss, librarySections(list.entries, list.shown, onLibrary), probe = "libraries.held", title = T.libraries.selectLibrary, media = true)
+}
+
+/** A library list's [entries] as menu sections, one per server header, the [selected] library checked. */
+private fun librarySections(entries: List<LibraryListEntry>, selected: String?, onLibrary: (String) -> Unit): List<ItemMenuSection> = buildList {
+    var title: String? = null
+    val rows = mutableListOf<ItemMenuEntry>()
+    fun flush() {
+        if (rows.isNotEmpty() || title != null) add(ItemMenuSection(title, rows.toList()))
+        rows.clear()
+    }
+    for (entry in entries) {
+        when (entry) {
+            is LibraryListEntry.Header -> {
+                flush()
+                title = entry.serverName
+            }
+            is LibraryListEntry.Row -> rows += ItemMenuEntry(
+                entry.library.title,
+                probe = entry.library.title,
+                selected = entry.library.globalKey == selected,
+                icon = libraryIcon(entry.library.kind),
+                contentLabel = true,
+                detail = entry.library.serverName.takeIf { entry.showServerName },
+            ) { onLibrary(entry.library.globalKey) }
+        }
+    }
+    flush()
 }
 
 /**
