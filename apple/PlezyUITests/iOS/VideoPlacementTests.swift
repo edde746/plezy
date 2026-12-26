@@ -52,8 +52,10 @@ final class VideoPlacementTests: PlezyUITestCase {
             return fail("the video never moved to an external screen: \(surface.label)")
         }
         XCTAssertTrue(waitUntil(60) { self.position() >= 3 }, "the video plays on the external screen")
+        // Hidden by themselves first, so the tap always finds them hidden, never on their way out. It goes to the
+        // player: the app's first window may be the external screen's.
         let playPause = element("player.playPause")
-        if !(playPause.exists && playPause.isHittable) { app.windows.firstMatch.tap() }
+        if playPause.waitForNonExistence(timeout: 15) { element("player.video").tap() }
         XCTAssertTrue(waitUntil(5) { playPause.isHittable }, "the controls stay on the device")
         shot("device with the video on the external screen")
         shot("external screen during playback", of: screen)
@@ -80,7 +82,13 @@ final class VideoPlacementTests: PlezyUITestCase {
             return fail("the video never moved to an external screen: \(surface.label)")
         }
         _ = waitUntil(60) { self.position() >= 3 }
-        let open = watch(screen)
+        // Watched again while the stream still stops to buffer.
+        var open = watch(screen)
+        _ = waitUntil(60) {
+            if open.played >= 3 { return true }
+            open = self.watch(screen)
+            return open.played >= 3
+        }
         if open.first.pngRepresentation == open.later.pngRepresentation || open.played < 3 {
             return fail("the video doesn't play on the external screen with the device open either: \(open.played) s")
         }
