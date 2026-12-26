@@ -17,8 +17,8 @@ import kotlin.test.assertTrue
  * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]) on a phone in portrait (411 dp wide, a
  * 24 dp status bar over its top, the headline where [NarrowHero] puts it), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
  * icons (the theme's text colour) ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted
- * ones too; and from the status bar down to the title one soft curve, its slope never turning faster than
- * [SOFTEST] a dp², so no part of it shows as an edge.
+ * ones too; and from the status bar down to the title one soft curve, never steeper than [STEEPEST] a dp and its slope
+ * never turning faster than [SOFTEST] a dp², so no part of it shows as an edge, behind the name neither.
  */
 class HeroScrimContrastTest {
     private val statusBar = 24f
@@ -60,6 +60,9 @@ class HeroScrimContrastTest {
             // The alpha every 4 dp from the status bar's foot to the title's (wider than its 8-bit steps): how fast its
             // slope changes.
             val alphas = (statusBar.toInt()..titleFoot.toInt() step 4).map { scrimAt(stops, it / height).alpha }
+            val slopes = alphas.zipWithNext { a, b -> (b - a) / 4 }
+            val steepest = slopes.maxOf { kotlin.math.abs(it) }
+            assertTrue(steepest <= STEEPEST, "$mode, logo $logo: the curve rises ${steepest} a dp at ${statusBar + 4 * slopes.indexOfFirst { kotlin.math.abs(it) == steepest }} dp")
             val turns = alphas.zipWithNext { a, b -> b - a }.zipWithNext { a, b -> kotlin.math.abs(b - a) / 16 }
             assertTrue(turns.max() <= SOFTEST, "$mode, logo $logo: the curve turns ${turns.max()} a dp² at ${statusBar + 4 * turns.indexOf(turns.max())} dp")
             for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
@@ -80,6 +83,9 @@ class HeroScrimContrastTest {
     private companion object {
         /** How fast the curve's slope may change, a dp². */
         const val SOFTEST = 0.0025f
+
+        /** How steep the curve may be, a dp. */
+        const val STEEPEST = 0.012f
     }
 
     /** The scrim's colour at [at] of the picture's height. */

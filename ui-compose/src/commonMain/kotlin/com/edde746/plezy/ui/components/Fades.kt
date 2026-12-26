@@ -68,12 +68,12 @@ internal fun Modifier.rising(height: Dp): Modifier = layout { measurable, constr
 /**
  * The dimming of a narrow page's picture across its top (a media item's, a catalog title's) towards the page's [color],
  * every length from the picture's top, [height] its own, in one soft curve with no edge anywhere: behind the status
- * bar's icons 0.6 at the very top and 0.55 at the bar's foot ([statusBar]); from there easing out to [HERO_LOW], and
- * back in to the title, which starts at [titleTop]. Above a name (large and bold: 3:1) the low lies halfway and the
- * curve comes back to [TITLE_SCRIM] at the name, then 0.85 at its first line's foot ([titleFoot]), so the lines under it
- * read ≥4.5:1 even on a white or a black picture. Above a [logo] the low lies at the logo's top, and the curve comes to
- * 0.85 at the line under the logo's box ([titleFoot]). The page's colour at the foot. Every piece is eased at both ends
- * ([softly]), meeting the next with no change of slope.
+ * bar's icons 0.6 at the very top and 0.55 at the bar's foot ([statusBar]); from there easing out to [HERO_LOW], and in
+ * one ease back up to 0.85 at [titleFoot], so the lines under the title read ≥4.5:1 even on a white or a black picture.
+ * Above a name, which starts at [titleTop], the low lies halfway and the ease passes the name's top well past the 3:1
+ * its large bold letters need; [titleFoot] is its first line's foot. Above a [logo] the low lies at the logo's top and
+ * [titleFoot] is the line under it. The page's colour at the foot. Every piece is eased at both ends ([softly]), meeting
+ * the next with no change of slope.
  */
 internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, titleTop: Float, titleFoot: Float, logo: Boolean): Array<Pair<Float, Color>> {
     // A short window's picture can end above the title's foot: the fade then ends at the picture's.
@@ -81,11 +81,10 @@ internal fun heroScrimStops(color: Color, height: Float, statusBar: Float, title
     val foot = (titleFoot / height).coerceIn(bar, 1f)
     val title = (titleTop / height).coerceIn(bar, foot)
     val low = if (logo) title else (bar + title) / 2
-    val atTitle = if (logo) HERO_LOW else TITLE_SCRIM
     // Without a status bar over it (a window, a tablet's split screen below another app) the top needs nothing.
     val atBar = if (bar > 0f) 0.55f else HERO_LOW
-    return softly(color, 0f, bar, 0.6f, atBar) + softly(color, bar, low, atBar, HERO_LOW) + softly(color, low, title, HERO_LOW, atTitle) +
-        softly(color, title, foot, atTitle, TEXT_SCRIM) + softly(color, foot, 1f, TEXT_SCRIM, 1f)
+    return softly(color, 0f, bar, 0.6f, atBar) + softly(color, bar, low, atBar, HERO_LOW) + softly(color, low, foot, HERO_LOW, TEXT_SCRIM) +
+        softly(color, foot, 1f, TEXT_SCRIM, 1f)
 }
 
 /**
@@ -101,9 +100,6 @@ private const val SOFT_STEPS = 32
 
 /** How light [heroScrimStops] gets between the status bar and the title. */
 internal const val HERO_LOW = 0.2f
-
-/** How dark [heroScrimStops] is behind a name: its first line stands ≥3:1 in every theme. */
-private const val TITLE_SCRIM = 0.52f
 
 /** How dark [heroScrimStops] is from the line under the title on: muted text stands ≥4.5:1 in every theme. */
 private const val TEXT_SCRIM = 0.85f
