@@ -77,7 +77,8 @@ import kotlin.time.TimeSource
  *
  * Errors: a failed resolve, open or engine error goes out on [errors] and skips to the next track; three failures in a
  * row without playback progress, or one with no next track, park the session on the failed track with
- * [MusicPlaybackStatus.ERROR] ([parkOnFailure]): its queue and saved session stay, and play tries it again.
+ * [MusicPlaybackStatus.ERROR] ([parkOnFailure]): its queue and saved session stay, and play tries it again. An engine
+ * error that lands while an open hasn't handed its track to the engine yet is the replaced entry's, and is dropped.
  *
  * Main thread. [scope] is the app's: the final reports, the session writes and the volume write outlive [close].
  *
@@ -790,6 +791,9 @@ class MusicPlaybackService(
         if (status == MusicPlaybackStatus.IDLE || status == MusicPlaybackStatus.ERROR) return
         Log.w(TAG) { "Music player error: $message" }
         if (settlingGeneration == generation) return
+        // Not the new track's: the open hasn't given it to the engine yet. The entry it replaces failed, such as the armed
+        // one the engine moved on into as the track before it failed.
+        if (opening && currentSource == null) return
         val position = currentPosition()
         // As an open: a pause or play until the failure is settled decides whether the next track plays.
         val generation = generation

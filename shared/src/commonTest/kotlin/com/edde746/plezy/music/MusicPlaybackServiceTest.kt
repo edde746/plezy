@@ -809,6 +809,67 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aFailedTracksLateErrorLeavesTheWorkingTrackAfterItPlaying() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2, t3))
+        assertEquals(urlFor(t2), h.player.armed?.uri)
+        val t2Open = h.player.gateNextOpen()
+        val t3Resolve = h.resolver.gateNextResolve("t3")
+
+        // t1 fails, and the engine moves on into the armed t2, which fails as its own open goes out.
+        h.player.emitError("loading failed")
+        h.pump()
+        assertTrue(t2Open.entered.isCompleted)
+        h.player.emitError("loading failed")
+        h.pump()
+        assertTrue(t3Resolve.entered.isCompleted)
+        // Then the open of t2 fails too, while t3's is still on its way to the engine.
+        h.player.emitError("loading failed")
+        h.pump()
+        t2Open.release()
+        t3Resolve.release()
+        h.pump()
+
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
+    fun anErrorOfTheEntryTheEngineMovedOnIntoIsNotTheNextOpensFailure() = musicTest {
+        // Tracks played from their URLs alone, as a development session's: with no server to ask, a failure taken for
+        // the open's parks the session at once.
+        val h = MusicHarness(this)
+        h.connected = false
+        val t4 = track("t4")
+        val tracks = listOf(t1, t2, t3, t4)
+        tracks.forEach { h.resolver.reporting[it.id] = PlaybackReportingMode.DISABLED }
+        h.playTracks(tracks)
+        val t2Resolve = h.resolver.gateNextResolve("t2")
+
+        // t1 fails, and the engine moves on into the armed t2, which fails before t2's open goes out.
+        h.player.emitError("loading failed")
+        h.pump()
+        h.player.emitError("loading failed")
+        h.pump()
+        t2Resolve.release()
+        h.pump()
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+
+        // The opens of t2 and t3 fail: three in a row park the session on t3, and Next plays the t4 it kept.
+        h.player.emitError("loading failed")
+        h.pump()
+        h.player.emitError("loading failed")
+        h.pump()
+        assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
+        assertEquals("t3", h.state.currentTrack?.id)
+        h.service.next()
+        h.pump()
+        assertEquals("t4", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
     fun playbackProgressAfterAnErrorResetsTheStrikeCounter() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2, t3, track("t4")))
