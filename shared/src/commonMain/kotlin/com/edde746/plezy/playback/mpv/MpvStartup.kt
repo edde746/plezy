@@ -6,8 +6,8 @@ import dev.edde746.mpv.engine.MpvUserConfig
 
 /**
  * What a video engine's mpv takes from this device's settings as it starts, one table for every engine. The engine
- * sets [properties] and the stored audio output ([preferredAudioDevice]) once mpv runs, before the user's mpv.conf
- * ([userConfig]), so a line there wins; then [volumeMax] and the opening [volume], which the app keeps.
+ * sets [properties], the stored audio output ([preferredAudioDevice]) and [volumeMax] once mpv runs, before the user's
+ * mpv.conf ([userConfig]), so a line there wins; then the opening [volume], which the app keeps, within the top mpv took.
  */
 object MpvStartup {
     /**
