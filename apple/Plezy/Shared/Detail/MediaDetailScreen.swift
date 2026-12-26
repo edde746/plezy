@@ -656,7 +656,8 @@ enum HeroScrim {
     static func top(_ color: Color, barFoot: CGFloat, headline: CGFloat) -> LinearGradient {
         let headline = max(min(headline, 0.9), 0.2)
         let bars = min(barFoot, headline)
-        let between = 0.55 * max(1 - (headline - bars) / 0.15, 0)
+        // No valley under a gap of 0.05 (straight from 0.55 to 0.6), clear from 0.15.
+        let between = 0.575 * min(max((0.15 - (headline - bars)) / 0.1, 0), 1)
         return LinearGradient(
             stops: [
                 .init(color: color.opacity(0.6), location: 0),
