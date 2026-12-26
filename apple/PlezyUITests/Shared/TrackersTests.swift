@@ -495,7 +495,8 @@ final class TrackersTests: PlezyUITestCase {
         openMenu(on: card)
         require("menu.watchlist_remove", timeout: 10, "the first menu after a relaunch offers Remove from Watchlist")
         shot("first menu on the watchlist")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        // Beside the menu, a few points in: an iPad's card menu starts 20 points in, where a tap at 2 % lands on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 4, dy: 0)).tap()
         _ = element("menu.watchlist_remove").waitForNonExistence(timeout: 5)
 
         openMenu(on: card)
@@ -553,7 +554,9 @@ final class TrackersTests: PlezyUITestCase {
             let search = app.keyboards.buttons["Search"]
             if search.exists(within: 5) { search.tap() } else { fail("the keyboard shows no Search key") }
         }
-        if !app.keyboards.firstMatch.waitForNonExistence(timeout: 5) { fail("the keyboard stays") }
+        // iPad keeps the hidden keyboard in the tree, of no height at the window's foot.
+        let keyboard = app.keyboards.firstMatch
+        if !waitUntil(5, { ((try? keyboard.snapshot())?.frame.height ?? 0) < 1 }) { fail("the keyboard stays") }
         // The results lay out again as the keyboard leaves, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)
         return result

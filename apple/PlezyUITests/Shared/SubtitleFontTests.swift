@@ -229,15 +229,21 @@ final class SubtitleFontTests: PlezyUITestCase {
         return source.lastPathComponent
     }
 
-    /// Picks the file `name` in On My iPhone (On My iPad) in the document picker.
+    /// Picks the file `name` in On My iPhone (On My iPad) in the document picker: iPhone's under its Browse tab, iPad's in
+    /// the picker's sidebar of locations.
     private func pickInDocumentPicker(_ name: String) {
-        let browse = app.buttons["Browse"].firstMatch
-        guard browse.exists(within: 15) else { return fail("no document picker after Add Font File…") }
-        shot("document picker", settled: true)
-        browse.tap()
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "On My iPad" : "On My iPhone"
-        let location = app.cells.containing(.staticText, identifier: device).firstMatch
-        if location.exists(within: 5) { location.tap() } else { app.staticTexts[device].firstMatch.tap() }
+        let browse = app.buttons["Browse"].firstMatch
+        let sidebarItem = app.cells["DOC.sidebar.item.\(device)"]
+        guard waitUntil(15, { browse.exists || sidebarItem.exists }) else { return fail("no document picker after Add Font File…") }
+        shot("document picker", settled: true)
+        if sidebarItem.exists {
+            sidebarItem.tap()
+        } else {
+            browse.tap()
+            let location = app.cells.containing(.staticText, identifier: device).firstMatch
+            if location.exists(within: 5) { location.tap() } else { app.staticTexts[device].firstMatch.tap() }
+        }
         let stem = (name as NSString).deletingPathExtension
         let file = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", stem)).firstMatch
         guard file.exists(within: 15) else { return fail("no \(name) in \(device)") }
