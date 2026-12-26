@@ -252,6 +252,8 @@ private struct DetailNarrowLayout: View {
         let logo = DetailLogoBox(
             width: logoWidth, height: min(140, titleTop + DetailLogoBox.narrowSlot - insets.top - 8), slot: DetailLogoBox.narrowSlot
         )
+        // The picture darkens from where the title starts: a logo's box top, above its slot.
+        let scrimTop = hero.logo == nil ? top : top + DetailLogoBox.narrowSlot - max(logo.height, DetailLogoBox.narrowSlot)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // Leading-aligned: the backdrop is wider than the page by the trailing safe area (iOS 27.1's vertical
@@ -259,7 +261,7 @@ private struct DetailNarrowLayout: View {
                 ZStack(alignment: .topLeading) {
                     if backdrop {
                         // The safe area's top is the status bar's and the navigation bar's: the bars' foot.
-                        DetailBackdrop(backdrops: hero.backdrops, style: .top(barFoot: insets.top / backdropHeight, headline: top / backdropHeight), sidebar: sidebar)
+                        DetailBackdrop(backdrops: hero.backdrops, style: .top(barFoot: insets.top / backdropHeight, headline: scrimTop / backdropHeight), sidebar: sidebar)
                             .frame(width: insets.leading + width + insets.trailing, height: backdropHeight)
                             .padding(.leading, -insets.leading)
                     }
