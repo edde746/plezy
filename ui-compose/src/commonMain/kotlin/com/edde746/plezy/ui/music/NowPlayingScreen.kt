@@ -502,6 +502,8 @@ internal fun SeekBar(
     val focused by interactions.collectIsFocusedAsState()
     val showFocus = focused && isFocusVisible()
     var heldKey by remember { mutableStateOf<Key?>(null) }
+    // The track the held key's press began on: a new track drops the seek it was making.
+    var heldTrack by remember { mutableStateOf<String?>(null) }
     val heardSemantics = remember(heardSeconds, duration) {
         val heard = MusicProgress(heardSeconds.seconds, duration)
         val total = duration.inWholeSeconds.toFloat()
@@ -526,8 +528,10 @@ internal fun SeekBar(
         when (event.type) {
             KeyEventType.KeyDown -> {
                 // A key held down repeats its press without letting go in between.
-                step(forward, heldKey == event.key)
+                val repeat = heldKey == event.key
+                step(forward, repeat)
                 heldKey = event.key
+                if (!repeat) heldTrack = progress.value.track
             }
             KeyEventType.KeyUp -> {
                 heldKey = null
@@ -545,8 +549,10 @@ internal fun SeekBar(
                     endStep()
                 }
             }
-            // A late repeat steps only the press this seek bar holds.
-            .takesLateRepeats { event -> event.type == KeyEventType.KeyDown && event.key == heldKey && onKey(event) }
+            // A late repeat steps only the press this seek bar holds, on the track it began on.
+            .takesLateRepeats { event ->
+                event.type == KeyEventType.KeyDown && event.key == heldKey && progress.value.track == heldTrack && onKey(event)
+            }
             .onPreviewKeyEvent(::onKey)
             .focusable(interactionSource = interactions)
             .padding(vertical = 4.dp)

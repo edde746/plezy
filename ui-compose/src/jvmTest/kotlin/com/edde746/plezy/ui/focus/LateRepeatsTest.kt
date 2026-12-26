@@ -87,4 +87,17 @@ class LateRepeatsTest {
         runOnIdle { assertFalse(LateRepeats.take(right), "the press went with the focus") }
         assertEquals(listOf(true to false), steps)
     }
+
+    @Test
+    fun aLateRepeatFromTheTrackBeforeGoesNowhere() = runComposeUiTest {
+        val steps = mutableListOf<Pair<Boolean, Boolean>>()
+        val playhead = MutableStateFlow(MusicProgress(20.seconds, 600.seconds, track = "one"))
+        val seekBar = FocusRequester()
+        setContent { SeekBar(playhead, { f, r -> steps += f to r }, {}, {}, Modifier.focusRequester(seekBar)) }
+        runOnIdle { seekBar.requestFocus() }
+        onRoot().performKeyPress(right)
+        runOnIdle { playhead.value = MusicProgress(0.seconds, 300.seconds, track = "two") }
+        runOnIdle { assertFalse(LateRepeats.take(right), "the press was the track before's") }
+        assertEquals(listOf(true to false), steps)
+    }
 }
