@@ -42,6 +42,11 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     /// (`decodeVideoWhileSeen`).
     private var inBackground = false
     #endif
+    #if os(iOS)
+    /// The external screen that showed the video went with the app already away and no picture in picture up: it opens
+    /// by itself only as the app leaves, so it doesn't until the app was back (`pictureInPictureStarting`).
+    private var screenLostWhileAway = false
+    #endif
     #if os(macOS)
     /// The PreventUserIdleDisplaySleep assertion while the display is kept awake (`keepDisplayAwake`).
     private var displayAssertion: IOPMAssertionID?
@@ -84,11 +89,12 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
 
     var engine: any PlayerEngine { mpv }
 
-    /// iOS: with auto picture in picture on, the window may open as the app leaves, so the lifecycle is left alone;
-    /// the Mac plays on in the background and tvOS has no auto start.
+    /// iOS: with auto picture in picture on, the window may open as the app leaves, so the lifecycle is left alone, but
+    /// for a video whose external screen went later (`screenLostWhileAway`); the Mac plays on in the background and
+    /// tvOS has no auto start.
     var pictureInPictureStarting: Bool {
         #if os(iOS)
-        surface.pictureInPicture.autoPipOn
+        surface.pictureInPicture.autoPipOn && !screenLostWhileAway
         #else
         false
         #endif
@@ -129,7 +135,12 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
         }
         #endif
         #if os(iOS)
-        surface.onPlacementChanged = { [weak self] in self?.followExternalScreen() }
+        surface.onPlacementChanged = { [weak self] in
+            guard let self else { return }
+            // Before the store hears of the move, whose pause asks `pictureInPictureStarting`.
+            screenLostWhileAway = inBackground && !surface.videoOnExternalScreen && !surface.pictureInPicture.showsVideo
+            followExternalScreen()
+        }
         followExternalScreen()
         #endif
     }
@@ -248,6 +259,9 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
                     guard let self, let store = self.attachedStore else { return }
                     store.onVisibleChanged(visible: visible)
                     self.inBackground = !visible
+                    #if os(iOS)
+                    if visible { self.screenLostWhileAway = false }
+                    #endif
                     if visible { self.surface.recoverDisplayLayer() }
                     self.decodeVideoWhileSeen()
                 }
