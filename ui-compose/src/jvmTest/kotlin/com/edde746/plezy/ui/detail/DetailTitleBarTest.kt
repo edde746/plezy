@@ -84,6 +84,31 @@ class DetailTitleBarTest {
         }
     }
 
+    /**
+     * A page given room for its title in a window it just overflows, then in one so short its hero and its end can't
+     * show together: at its end no room is left under its last section.
+     */
+    @Test
+    fun theTitlesRoomGoesOnceThePageIsLongerThanIt() = runComposeUiTest {
+        // The page overflows this window by a few dp: its title gets most of its room at the foot.
+        val height = mutableStateOf(700.dp)
+        detail(DetailFixture.movie(tv = false, overview = "A linguist works with the military."), height)
+        toEnd()
+        height.value = 360.dp
+        waitForIdle()
+        toEnd()
+        val list = checkNotNull(placed["detail.list"])
+        val info = checkNotNull(placed["detail.info"]) { "the page's end isn't in view" }
+        // The list's own foot padding (twice a phone's 16 dp section spacing) and no more.
+        val foot = with(density) { 40.dp.toPx() }
+        assertTrue(list.bottom - info.bottom <= foot, "${list.bottom - info.bottom} px under the last section")
+    }
+
+    private fun ComposeUiTest.toEnd() {
+        repeat(4) { onRoot().performTouchInput { swipeUp(startY = bottom - 20f, endY = top + 20f, durationMillis = 400) } }
+        waitForIdle()
+    }
+
     private fun ComposeUiTest.detail(fixture: DetailFixture, height: MutableState<Dp> = mutableStateOf(760.dp)) {
         setContent {
             val owner = remember { backOwner() }

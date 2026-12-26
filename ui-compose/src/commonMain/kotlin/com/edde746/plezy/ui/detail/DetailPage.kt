@@ -191,18 +191,24 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     // A page that scrolls, but not far enough for its title to go all the way under the bar ([TitleBar]), gets that room
     // at its foot, so the bar never rests half shown; a page that fits doesn't scroll, and its bar never shows.
     var titleRoom by remember { mutableIntStateOf(0) }
-    val footPadding = with(density) { (dimens.sectionSpacing * 2).roundToPx() }
+    val footPadding by rememberUpdatedState(with(density) { (dimens.sectionSpacing * 2).roundToPx() })
     val fullyUnder by rememberUpdatedState(with(density) { (place.head - overlap - BackButtonSpace + TitleBarFade).roundToPx() } + titleHeight)
     LaunchedEffect(list) {
         snapshotFlow {
             val info = list.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()
-            // How far the page scrolls without the room, known while both its top and its end are in view.
-            if (list.firstVisibleItemIndex > 0 || last == null || last.index != info.totalItemsCount - 1) {
-                null
-            } else {
-                val reach = list.firstVisibleItemScrollOffset + last.offset + last.size + footPadding - info.viewportEndOffset
-                if (reach <= 0) 0 else (fullyUnder - reach).coerceAtLeast(0)
+            when {
+                last == null -> null
+                // The hero gone: the page reaches past the title's room by itself (the room never scrolls it out).
+                list.firstVisibleItemIndex > 0 -> 0
+                // How far the page scrolls without the room, while both its top and its end are in view.
+                last.index == info.totalItemsCount - 1 -> {
+                    val reach = list.firstVisibleItemScrollOffset + last.offset + last.size + footPadding - info.viewportEndOffset
+                    if (reach <= 0) 0 else (fullyUnder - reach).coerceAtLeast(0)
+                }
+                // Its end out of view: it reaches at least this far, past the title's room when it is long.
+                list.firstVisibleItemScrollOffset + last.offset + last.size - info.viewportEndOffset >= fullyUnder -> 0
+                else -> null
             }
         }.collect { if (it != null) titleRoom = it }
     }
