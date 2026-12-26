@@ -1165,7 +1165,6 @@
     }
   },
   "discover": {
-    "title": "Обзор",
     "noContentAvailable": "Контент недоступен",
     "addMediaToLibraries": "Добавьте медиафайлы в ваши библиотеки",
     "continueWatching": "Продолжить просмотр",

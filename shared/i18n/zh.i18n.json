@@ -1138,7 +1138,6 @@
     }
   },
   "discover": {
-    "title": "发现",
     "noContentAvailable": "没有可用内容",
     "addMediaToLibraries": "请向你的媒体库添加一些媒体",
     "continueWatching": "继续观看",

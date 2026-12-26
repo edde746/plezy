@@ -1138,7 +1138,6 @@
     }
   },
   "discover": {
-    "title": "探す",
     "noContentAvailable": "コンテンツがありません",
     "addMediaToLibraries": "ライブラリにメディアを追加してください",
     "continueWatching": "視聴を続ける",

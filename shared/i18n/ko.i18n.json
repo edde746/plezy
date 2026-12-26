@@ -1138,7 +1138,6 @@
     }
   },
   "discover": {
-    "title": "둘러보기",
     "noContentAvailable": "사용 가능한 콘텐츠가 없습니다",
     "addMediaToLibraries": "미디어 라이브러리에 미디어를 추가해 주세요",
     "continueWatching": "계속 시청",
