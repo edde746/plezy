@@ -265,6 +265,48 @@ class KeySeekTest {
         assertTrue(state.controlsVisible)
     }
 
+    // A held arrow's repeats that reached the window late (the window keeps them from the screen)
+
+    @Test
+    fun lateRepeatsStepTheHeldArrowsSeekAsFarAsOnTime() = remoteTest {
+        input(InputEvent.KeyDown(InputKey.RIGHT, source = KeySource.REMOTE))
+        assertTrue(store.lateSeekStep(forward = true))
+        input(InputEvent.KeyDown(InputKey.RIGHT, repeat = true, source = KeySource.REMOTE))
+        assertTrue(store.lateSeekStep(forward = true))
+        assertTrue(engine.seeks.isEmpty())
+        input(InputEvent.KeyUp(InputKey.RIGHT))
+        assertEquals(listOf(655.0), engine.seeks.map { it.first }, "10 s and three repeats at 1.5×, as three on time")
+        assertFalse(state.controlsVisible)
+    }
+
+    @Test
+    fun aLateRepeatStartsNothing() = remoteTest {
+        assertFalse(store.lateSeekStep(forward = true), "no press of its key under way")
+        tap(InputKey.RIGHT)
+        assertFalse(store.lateSeekStep(forward = true), "its key already let go")
+        input(InputEvent.KeyDown(InputKey.LEFT, source = KeySource.REMOTE))
+        assertFalse(store.lateSeekStep(forward = true), "the other way")
+        input(InputEvent.KeyUp(InputKey.LEFT))
+        advance(2.seconds)
+        assertEquals(listOf(610.0, 600.0), engine.seeks.map { it.first })
+        assertFalse(state.controlsVisible)
+    }
+
+    @Test
+    fun aLateRepeatStepsTheFocusedTimelineOnlyWhileItHasFocus() = playerTest(InputProfile.TV) {
+        playing(position = 600.0, duration = 3600.0)
+        dispatch(PlayerCommand.ShowControls)
+        input(InputEvent.ControlFocus(onControl = true))
+        store.onTimelineFocusChanged(true)
+        input(InputEvent.KeyDown(InputKey.RIGHT, source = KeySource.REMOTE))
+        assertTrue(store.lateSeekStep(forward = true))
+        assertEquals("10:25", timeline.position)
+        store.onTimelineFocusChanged(false)
+        assertFalse(store.lateSeekStep(forward = true), "focus on another control: its repeats aren't the seek's")
+        input(InputEvent.KeyUp(InputKey.RIGHT))
+        assertEquals(listOf(625.0), engine.seeks.map { it.first })
+    }
+
     // The keyboard's seek shortcuts
 
     @Test

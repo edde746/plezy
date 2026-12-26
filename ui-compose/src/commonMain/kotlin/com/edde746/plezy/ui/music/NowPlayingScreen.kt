@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -141,6 +142,7 @@ import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.overlayOpener
+import com.edde746.plezy.ui.focus.takesLateRepeats
 import com.edde746.plezy.ui.components.scaleDownToFit
 import dev.edde746.focus.focusGrowth
 import dev.edde746.focus.isFocusVisible
@@ -500,6 +502,8 @@ internal fun SeekBar(
     val focused by interactions.collectIsFocusedAsState()
     val showFocus = focused && isFocusVisible()
     var heldKey by remember { mutableStateOf<Key?>(null) }
+    // The track the held key's press began on: a new track drops the seek it was making.
+    var heldTrack by remember { mutableStateOf<String?>(null) }
     val heardSemantics = remember(heardSeconds, duration) {
         val heard = MusicProgress(heardSeconds.seconds, duration)
         val total = duration.inWholeSeconds.toFloat()
@@ -515,29 +519,41 @@ internal fun SeekBar(
     val knob = dragging != null || showFocus
     val drawn = remember { SliderState() }
     LaunchedEffect(drawn) { snapshotFlow { progress.value.fraction }.collect { drawn.value = it } }
+    fun onKey(event: KeyEvent): Boolean {
+        val forward = when (event.key) {
+            Key.DirectionRight -> true
+            Key.DirectionLeft -> false
+            else -> return false
+        }
+        when (event.type) {
+            KeyEventType.KeyDown -> {
+                // A key held down repeats its press without letting go in between.
+                val repeat = heldKey == event.key
+                if (!repeat) heldTrack = playhead.value.track
+                step(forward, repeat)
+                heldKey = event.key
+            }
+            KeyEventType.KeyUp -> {
+                heldKey = null
+                endStep()
+            }
+        }
+        return true
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) endStep() }
-            .onPreviewKeyEvent { event ->
-                val forward = when (event.key) {
-                    Key.DirectionRight -> true
-                    Key.DirectionLeft -> false
-                    else -> return@onPreviewKeyEvent false
+            .onFocusChanged {
+                if (!it.isFocused) {
+                    heldKey = null
+                    endStep()
                 }
-                when (event.type) {
-                    KeyEventType.KeyDown -> {
-                        // A key held down repeats its press without letting go in between.
-                        step(forward, heldKey == event.key)
-                        heldKey = event.key
-                    }
-                    KeyEventType.KeyUp -> {
-                        heldKey = null
-                        endStep()
-                    }
-                }
-                true
             }
+            // A late repeat steps only the press this seek bar holds, on the track it began on.
+            .takesLateRepeats { event ->
+                event.type == KeyEventType.KeyDown && event.key == heldKey && playhead.value.track == heldTrack && onKey(event)
+            }
+            .onPreviewKeyEvent(::onKey)
             .focusable(interactionSource = interactions)
             .padding(vertical = 4.dp)
             .layoutProbe("music.np.seek")

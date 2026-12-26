@@ -27,7 +27,10 @@ internal class SeekBurst(
 ) {
     var target: Double? = null
         private set
-    private var forward: Boolean? = null
+
+    /** The way a held direction key's steps ([step]) are going, until its burst ends; null without one. */
+    var stepping: Boolean? = null
+        private set
     private var repeats = 0
     private var debounce: Job? = null
 
@@ -37,8 +40,8 @@ internal class SeekBurst(
      * on a [live] window. Returns the seconds moved (negative backward).
      */
     fun step(forward: Boolean, repeat: Boolean, stepSeconds: Double, from: Double, duration: Double, live: Boolean = false): Double {
-        if (this.forward != forward) {
-            this.forward = forward
+        if (stepping != forward) {
+            stepping = forward
             repeats = 0
         }
         if (repeat) repeats += 1
@@ -67,7 +70,7 @@ internal class SeekBurst(
 
     /** Seeks to the pending target, if any, and starts the next press at the slowest tier. */
     fun flush() {
-        forward = null
+        stepping = null
         repeats = 0
         debounce?.cancel()
         debounce = null
@@ -78,7 +81,7 @@ internal class SeekBurst(
 
     /** Drops the pending target without seeking (something else moved the playhead or the item changed). */
     fun cancel() {
-        forward = null
+        stepping = null
         repeats = 0
         debounce?.cancel()
         debounce = null
