@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
 
 /**
  * A phone's detail whose logo doesn't load shows its name where the logo was, over the picture dimmed as for a name: the
- * picture beside the name is dimmed, not left as it is under a logo.
+ * picture beside the name is dimmed, not left as it is under a logo. Without any art the name starts under Back's row.
  */
 @OptIn(ExperimentalTestApi::class)
 class NarrowHeroScrimTest {
@@ -57,6 +57,15 @@ class NarrowHeroScrimTest {
         val y = with(density) { ((title.top + title.bottom) / 2).toPx().roundToInt() }
         val red = pixels[with(density) { 4.dp.toPx().roundToInt() }, y].red
         assertTrue(red < 0.6f, "the red picture beside the name keeps $red of its red")
+    }
+
+    /** Without a picture the name starts just under Back's row, as on an iPhone, not where a picture's foot would be. */
+    @Test
+    fun aPageWithoutArtStartsItsNameUnderBack() = runComposeUiTest {
+        colourImages(mutableListOf())
+        detail(DetailFixture(DetailFixture.item("movie", MediaKind.MOVIE, "Arrival"), tv = false))
+        val title = onAllNodesWithText("Arrival").onFirst().getBoundsInRoot()
+        assertTrue(title.top in 68.dp..100.dp, "the name's top at ${title.top}")
     }
 
     private fun ComposeUiTest.detail(fixture: DetailFixture) {

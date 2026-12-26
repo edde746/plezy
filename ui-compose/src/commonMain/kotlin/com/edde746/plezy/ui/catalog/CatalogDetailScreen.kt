@@ -314,9 +314,9 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
     // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
     val overlap = statusBarOverlap
-    val place = NarrowHero(width, height, overlap, BackButtonSpace)
-    val head = if (backdrop != null) place.head else overlap + BackButtonSpace
-    val slotFoot = head + NarrowHero.TITLE_SLOT
+    val place = NarrowHero(width, height, overlap, BackButtonSpace, hasPicture = backdrop != null)
+    val head = place.head
+    val slotFoot = place.slotFoot
     // Behind the title: a logo from its box's top to the line under it; a name (also one standing in for a logo that
     // failed, on the slot's foot) from its top to its first line's foot.
     var logoFailed by remember(state.item.logoUrl) { mutableStateOf(false) }
@@ -334,7 +334,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
             if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
             Column(Modifier.fillMaxWidth().padding(top = head).padding(horizontal = dimens.screenPadding)) {
                 Headline(
-                    state, intents, memory, firstAction, centred = true, titleHeight = place.logoHeight, scrollBack = scrollBack, slot = NarrowHero.TITLE_SLOT,
+                    state, intents, memory, firstAction, centred = true, titleHeight = place.logoHeight, scrollBack = scrollBack, slot = place.slot,
                     nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
                 )
             }

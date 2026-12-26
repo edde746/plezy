@@ -167,7 +167,7 @@ internal fun TitleArt(
                         .widthIn(max = box.width).fillMaxWidth().height(box.height).layoutProbe("detail.logo"),
                     contentScale = ContentScale.Fit,
                     alignment = alignment,
-                    error = { Box(Modifier.fillMaxSize(), contentAlignment = alignment) { name() } },
+                    error = { Box(if (slot != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = alignment) { name() } },
                     logo = LogoRecolour.TITLE,
                     onResult = { _, loaded -> onLogo(loaded) },
                 )

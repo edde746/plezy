@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
  */
 class HeroScrimContrastTest {
     private val statusBar = 24f
-    private val place = NarrowHero(411.dp, 840.dp, statusBar.dp, 68.dp)
+    private val place = NarrowHero(411.dp, 840.dp, statusBar.dp, 68.dp, hasPicture = true)
     private val height = place.picture.value
 
     @Test

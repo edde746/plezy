@@ -32,17 +32,19 @@ internal fun fadeStops(color: Color, start: Float, end: Float, from: Float, to: 
  * top under the status bar ([overlap] of it there): the picture 9:16 of the [width] (at most half the [height]) over the
  * status bar's room, which counts as at least the iPhone's (62 of 402 points' width), and 40 more ([picture]); the
  * headline's [head] 96 above that 9:16's foot, at least 12 under the bars' foot ([overlap] and [backButtonSpace]).
- * The title's slot is [TITLE_SLOT] tall from there: a name starts at its head, a logo stands on its foot ([slotFoot]),
- * as tall as [logoHeight] lets it: up to [LOGO_HEIGHT], its top at least 8 under the bars' foot.
+ * The title's [slot] is [TITLE_SLOT] tall from there: a name starts at its head, a logo stands on its foot
+ * ([slotFoot]), as tall as [logoHeight] lets it: up to [LOGO_HEIGHT], its top at least 8 under the bars' foot. Without
+ * a [hasPicture] the headline starts 12 under the bars' foot and a logo has a box of its own there, with no slot.
  */
-internal class NarrowHero(width: Dp, height: Dp, overlap: Dp, backButtonSpace: Dp) {
+internal class NarrowHero(width: Dp, height: Dp, overlap: Dp, backButtonSpace: Dp, hasPicture: Boolean) {
     private val room = maxOf(overlap, width * (62f / 402f))
     private val nineSixteen = minOf(width * (9f / 16f), height / 2) + room
     private val barsFoot = overlap + backButtonSpace
-    val head = maxOf(nineSixteen - 96.dp, barsFoot + 12.dp)
+    val head = if (hasPicture) maxOf(nineSixteen - 96.dp, barsFoot + 12.dp) else barsFoot + 12.dp
     val picture = nineSixteen + 40.dp
+    val slot = TITLE_SLOT.takeIf { hasPicture }
     val slotFoot = head + TITLE_SLOT
-    val logoHeight = minOf(LOGO_HEIGHT, slotFoot - barsFoot - 8.dp)
+    val logoHeight = if (hasPicture) minOf(LOGO_HEIGHT, slotFoot - barsFoot - 8.dp) else LOGO_HEIGHT
 
     companion object {
         /** The title's place on a narrow page, as tall as a logo is at the least. */

@@ -169,7 +169,8 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     val dimens = LocalPlezyDimens.current
     // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
     val overlap = statusBarOverlap
-    val place = NarrowHero(width, height, overlap, BackButtonSpace)
+    val pictured = hero.backdrops.isNotEmpty() || hero.poster != null
+    val place = NarrowHero(width, height, overlap, BackButtonSpace, pictured)
     val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, place.logoHeight)
     // Behind the title: a logo from its box's top to the metadata line; a name (also one standing in for a logo that
     // failed, on the slot's foot) from its top to its first line's foot.
@@ -193,7 +194,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
+                if (pictured) NarrowBackdrop(hero, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
                 Column(
                     Modifier.fillMaxWidth().padding(top = place.head).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
@@ -201,7 +202,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
                 ) {
                     Headline(
                         state, hero, focus, intents, centred = true, box, scrollToTop = { list.animateScrollToItem(0) },
-                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height }, slot = NarrowHero.TITLE_SLOT,
+                        titleModifier = Modifier.onSizeChanged { titleHeight = it.height }, slot = place.slot,
                         nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
                     )
                 }
