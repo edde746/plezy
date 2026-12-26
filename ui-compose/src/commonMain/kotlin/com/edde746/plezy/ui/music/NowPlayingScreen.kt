@@ -529,9 +529,9 @@ internal fun SeekBar(
             KeyEventType.KeyDown -> {
                 // A key held down repeats its press without letting go in between.
                 val repeat = heldKey == event.key
+                if (!repeat) heldTrack = playhead.value.track
                 step(forward, repeat)
                 heldKey = event.key
-                if (!repeat) heldTrack = progress.value.track
             }
             KeyEventType.KeyUp -> {
                 heldKey = null
@@ -551,7 +551,7 @@ internal fun SeekBar(
             }
             // A late repeat steps only the press this seek bar holds, on the track it began on.
             .takesLateRepeats { event ->
-                event.type == KeyEventType.KeyDown && event.key == heldKey && progress.value.track == heldTrack && onKey(event)
+                event.type == KeyEventType.KeyDown && event.key == heldKey && playhead.value.track == heldTrack && onKey(event)
             }
             .onPreviewKeyEvent(::onKey)
             .focusable(interactionSource = interactions)

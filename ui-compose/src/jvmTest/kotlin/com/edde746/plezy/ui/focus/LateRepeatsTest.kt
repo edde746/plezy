@@ -96,8 +96,11 @@ class LateRepeatsTest {
         setContent { SeekBar(playhead, { f, r -> steps += f to r }, {}, {}, Modifier.focusRequester(seekBar)) }
         runOnIdle { seekBar.requestFocus() }
         onRoot().performKeyPress(right)
-        runOnIdle { playhead.value = MusicProgress(0.seconds, 300.seconds, track = "two") }
-        runOnIdle { assertFalse(LateRepeats.take(right), "the press was the track before's") }
+        runOnIdle {
+            // Before the seek bar has seen the new track.
+            playhead.value = MusicProgress(0.seconds, 300.seconds, track = "two")
+            assertFalse(LateRepeats.take(right), "the press was the track before's")
+        }
         assertEquals(listOf(true to false), steps)
     }
 }
