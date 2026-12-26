@@ -691,11 +691,11 @@ enum HeroScrim {
 
     /// A media item's narrow page, every length a share of the picture's height, in one soft curve with no edge anywhere:
     /// 0.6 at the top and 0.55 at the bars' foot (`statusBar`), so the status bar's icons and the bar's buttons stand
-    /// ≥3:1; easing out to 0.2 and back in to the title, which starts at `titleTop`. Above a name the low lies halfway
-    /// and the curve comes back to 0.52 at the name (its first line ≥3:1), then 0.85 at that line's foot (`titleFoot`),
-    /// so the lines under it read ≥4.5:1 even on a white or a black picture. Above a `logo` the low lies at the logo's
-    /// top, which carries itself, and the curve comes to 0.85 at the line under the logo's box. The page's colour at the
-    /// foot. Every piece is eased at both ends (smootherstep), meeting the next with no change of slope.
+    /// ≥3:1; easing out to 0.2 and back in, in one ease, to 0.85 at `titleFoot`, so the lines under the title read ≥4.5:1
+    /// even on a white or a black picture. Above a name (from `titleTop`) the low lies halfway and the ease passes the
+    /// name's top at about 0.65, its first line ≥3:1, reaching 0.85 at that line's foot; above a `logo` the low lies at
+    /// the logo's top, which carries itself, and the ease reaches 0.85 at the line under the logo's box. The page's
+    /// colour at the foot. Every piece is eased at both ends (smootherstep), meeting the next with no change of slope.
     static func soft(_ color: Color, height: CGFloat, statusBar: CGFloat, titleTop: CGFloat, titleFoot: CGFloat, logo: Bool) -> LinearGradient {
         // A short picture can end above the title's foot: the fade then ends at the picture's.
         let bar = min(statusBar, 1)
@@ -708,8 +708,7 @@ enum HeroScrim {
         // without turning faster than 0.0025 a point²: a smootherstep of depth d over L turns at most 5.77·d/L².
         let way = Double((low - bar) * height)
         let lowest = max(softLow, atBar - 0.0025 / 5.77 * way * way)
-        let atTitle = logo ? lowest : max(0.52, lowest)
-        let pieces: [(CGFloat, CGFloat, Double, Double)] = [(0, bar, 0.6, atBar), (bar, low, atBar, lowest), (low, title, lowest, atTitle), (title, foot, atTitle, 0.85), (foot, 1, 0.85, 1)]
+        let pieces: [(CGFloat, CGFloat, Double, Double)] = [(0, bar, 0.6, atBar), (bar, low, atBar, lowest), (low, foot, lowest, 0.85), (foot, 1, 0.85, 1)]
         let stops = pieces.filter { $0.1 > $0.0 }.flatMap { start, end, from, to in
             (0...softSteps).map { i -> Gradient.Stop in
                 let t = Double(i) / Double(softSteps)
