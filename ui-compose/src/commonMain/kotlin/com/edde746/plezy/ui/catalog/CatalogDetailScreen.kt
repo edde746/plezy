@@ -132,6 +132,7 @@ import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
+import com.edde746.plezy.ui.navigation.StatusBarFade
 import com.edde746.plezy.ui.navigation.UnderStatusBar
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -237,7 +238,7 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
                 UnderStatusBar {
                     Box(Modifier.fillMaxSize()) {
                         NarrowPage(state, intents, menu, memory, firstAction, width, height)
-                        BackButton(intents, memory)
+                        BackButton(intents, memory, IconButtonStyle.OVER_PICTURE)
                     }
                 }
             }
@@ -256,16 +257,16 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
     FocusInto(firstAction, state.request?.enabled, ready = toFirst && state.firstControl != null)
 }
 
-/** Back over the page's top, below the status bar. */
+/** Back over the page's top, below the status bar, in [style]. */
 @Composable
-private fun BackButton(intents: CatalogDetailIntents, memory: FocusMemory) {
+private fun BackButton(intents: CatalogDetailIntents, memory: FocusMemory, style: IconButtonStyle = IconButtonStyle.TONAL) {
     val back = intents.back ?: return
     PlezyIconButton(
         PlezyIcons.ArrowBack,
         T.common.back,
         back,
         Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).control(memory, "catalogDetail.back"),
-        style = IconButtonStyle.TONAL,
+        style = style,
     )
 }
 
@@ -312,11 +313,14 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
     // Under the status bar ([statusBarOverlap]) the page keeps its place below it, the picture reaching up behind it.
     val overlap = statusBarOverlap
     val titleTop = overlap + if (backdrop != null) (heroHeight - NarrowTitleHeight).coerceAtLeast(BackButtonSpace) else BackButtonSpace
+    // Under the line under a logo's box, else the name's first line: the lines under the title start no higher.
+    val logo = Artwork.fixed(state.item.logoUrl) != null
+    val titleFoot = titleTop + if (logo) NarrowTitleHeight + 14.dp else with(LocalDensity.current) { MaterialTheme.typography.headlineMedium.lineHeight.toDp() }
     val scroll = rememberScrollState()
     val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
     Column(Modifier.fillMaxSize().then(scrollBack.modifier).verticalScroll(scroll).padding(bottom = dimens.sectionSpacing * 2)) {
         Box(Modifier.fillMaxWidth()) {
-            if (backdrop != null) NarrowBackdrop(backdrop, overlap + BackButtonSpace, titleTop, Modifier.fillMaxWidth().height(overlap + heroHeight + PictureUnderText))
+            if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(overlap + heroHeight + PictureUnderText))
             Column(Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding)) {
                 Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollBack = scrollBack)
             }
@@ -400,18 +404,19 @@ private val WideTitleHeight = 140.dp
 private val PictureUnderText = 34.dp
 
 /**
- * Narrow windows: the backdrop, dimmed towards the page's colour behind the status bar and the back button down to
- * [barFoot] and from the title's top ([titleTop]) to its foot ([heroScrimStops]), where the title sits. Harness name
- * `catalogDetail.backdrop`.
+ * Narrow windows: the backdrop, dimmed towards the page's colour under the status bar and behind the title, from
+ * [titleTop] to [titleFoot] ([heroScrimStops]), where the title sits. Harness name `catalogDetail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(url: String, barFoot: Dp, titleTop: Dp, modifier: Modifier) {
+private fun NarrowBackdrop(url: String, logo: Boolean, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = MaterialTheme.colorScheme.background
+    val statusBar = statusBarOverlap
+    val statusFoot = if (statusBar > 0.dp) statusBar + StatusBarFade else 0.dp
     NavigationBackdrop(modifier.layoutProbe("catalogDetail.backdrop", reportsFocus = false)) {
         RemoteImage(url, contentDescription = null, modifier = Modifier.matchParentSize())
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(*heroScrimStops(page, barFoot.toPx() / size.height, titleTop.toPx() / size.height))
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo))
                 onDrawBehind { drawRect(brush) }
             },
         )

@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,12 +130,7 @@ import com.edde746.plezy.ui.trackers.DetailWatchlistButton
  */
 @Composable
 internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier) {
-    val layout = LocalWindowLayout.current
-    val style = when {
-        LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
-        layout.widthClass == WidthClass.COMPACT -> MaterialTheme.typography.headlineMedium
-        else -> MaterialTheme.typography.displaySmall
-    }.copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
+    val style = titleStyle().copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
     val alignment = if (centred) Alignment.BottomCenter else Alignment.BottomStart
     val name = @Composable { Text(hero.title, style = style) }
     Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
@@ -167,6 +163,14 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
             )
         }
     }
+}
+
+/** The item's name's style where it stands for its logo ([TitleArt]). */
+@Composable
+internal fun titleStyle(): TextStyle = when {
+    LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
+    LocalWindowLayout.current.widthClass == WidthClass.COMPACT -> MaterialTheme.typography.headlineMedium
+    else -> MaterialTheme.typography.displaySmall
 }
 
 /** The metadata line: "S1 E4", the date or year, certification, duration, the edition, the quality labels and the genres. Harness name `detail.infoLine`. */

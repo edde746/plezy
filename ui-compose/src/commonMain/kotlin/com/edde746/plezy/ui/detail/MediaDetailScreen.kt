@@ -140,7 +140,7 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
                 if (maxWidth >= WideLayoutWidth) {
                     WidePage(state, hero, memory, intents, maxWidth, maxHeight)
                     BackButton(intents.back, Modifier.padding(BackButtonPadding))
-                    if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
+                    if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), IconButtonStyle.TONAL)
                 } else {
                     // The picture reaches up under the status bar; the page keeps its place below it.
                     val width = maxWidth
@@ -149,8 +149,9 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
                         Box(Modifier.fillMaxSize()) {
                             NarrowPage(state, hero, memory, intents, width, height)
                             val buttons = Modifier.padding(top = statusBarOverlap).padding(BackButtonPadding)
-                            BackButton(intents.back, buttons)
-                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), overPicture = true)
+                            // Over the picture itself: circles that read on any picture.
+                            BackButton(intents.back, buttons, IconButtonStyle.OVER_PICTURE)
+                            if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).then(buttons), IconButtonStyle.OVER_PICTURE)
                         }
                     }
                 }
@@ -260,8 +261,8 @@ internal const val PLAY_KEY = "play"
 /** The back button's place over the page, its room [BackButtonSpace]. */
 internal val BackButtonPadding = 12.dp
 
-/** The round back button over the picture, which shows through it. Harness name `detail.back`. */
+/** The round back button, in [style]: over the page's picture, which shows through it. Harness name `detail.back`. */
 @Composable
-internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
+internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier, style: IconButtonStyle = IconButtonStyle.TONAL) {
+    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, modifier.layoutProbe("detail.back"), style = style)
 }

@@ -74,6 +74,7 @@ import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.SectionTitle
+import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.components.heroScrimStops
 import dev.edde746.focus.FocusMemory
@@ -82,6 +83,7 @@ import com.edde746.plezy.ui.focus.focusReach
 import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
+import com.edde746.plezy.ui.navigation.StatusBarFade
 import com.edde746.plezy.ui.navigation.extendStart
 import com.edde746.plezy.ui.navigation.navigationInset
 import com.edde746.plezy.ui.navigation.statusBarOverlap
@@ -178,6 +180,8 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     val titleTop = overlap + (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
     val textTop = titleTop + NarrowLogoHeight + HeadlineGap
     val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, NarrowLogoHeight)
+    // Under the line under a logo's box, else the name's first line: the lines under the title start no higher.
+    val titleFoot = if (hero.logo != null) textTop else titleTop + with(LocalDensity.current) { titleStyle().lineHeight.toDp() }
     val inset = navigationInset
     val list = rememberLazyListState()
     val thumbnailWidth = listThumbnailWidth()
@@ -191,7 +195,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, overlap + BackButtonSpace, titleTop, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, titleTop, titleFoot, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
                 Column(
                     Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
@@ -487,23 +491,25 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: F
         },
     ) {
         PlaySplitButton(actions, intents.store, focus, play)
-        if (!castInTopBar) CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
+        if (!castInTopBar) CastButton(Modifier.rememberFocus(focus, "cast"), IconButtonStyle.TONAL)
     }
 }
 
 /**
  * The narrow page's backdrop across the top, turning through the hero's backgrounds ([CyclingBackdrop]; the poster
- * where there is none), dimmed towards the page's colour behind the bars down to [barFoot] and from the title's top
- * ([titleTop]) to its foot ([heroScrimStops]). Beside a rail it runs under it. Harness name `detail.backdrop`.
+ * where there is none), dimmed towards the page's colour under the status bar and behind the title, from [titleTop] to
+ * [titleFoot] ([heroScrimStops]). Beside a rail it runs under it. Harness name `detail.backdrop`.
  */
 @Composable
-private fun NarrowBackdrop(hero: DetailHeroUi, barFoot: Dp, titleTop: Dp, modifier: Modifier) {
+private fun NarrowBackdrop(hero: DetailHeroUi, titleTop: Dp, titleFoot: Dp, modifier: Modifier) {
     val page = PlezyColors.Background
+    val statusBar = statusBarOverlap
+    val statusFoot = if (statusBar > 0.dp) statusBar + StatusBarFade else 0.dp
     NavigationBackdrop(modifier.layoutProbe("detail.backdrop", reportsFocus = false)) {
         CyclingBackdrop(hero.title, hero.backdrops, Modifier.matchParentSize(), fallback = hero.poster)
         Box(
             Modifier.matchParentSize().drawWithCache {
-                val brush = Brush.verticalGradient(*heroScrimStops(page, barFoot.toPx() / size.height, titleTop.toPx() / size.height))
+                val brush = Brush.verticalGradient(*heroScrimStops(page, size.height, statusBar.toPx(), statusFoot.toPx(), titleTop.toPx(), titleFoot.toPx(), logo = hero.logo != null))
                 onDrawBehind { drawRect(brush) }
             },
         )

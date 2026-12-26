@@ -394,13 +394,17 @@ val LocalStatusBarRoom = staticCompositionLocalOf { 0.dp }
  */
 @Composable
 fun UnderStatusBar(content: @Composable () -> Unit) {
+    // One call site whatever the room: the banner coming or going, or the layout changing, keeps the content's state.
     val room = LocalStatusBarRoom.current
-    if (room <= 0.dp) return content()
-    val overlap = remember(room) { StatusBarOverlap(room) }
+    val inherited = LocalStatusBarOverlap.current
+    val overlap = remember(room, inherited) { if (room > 0.dp) StatusBarOverlap((inherited?.height ?: 0.dp) + room) else inherited }
     Box(Modifier.fillMaxSize().extendUp(room)) {
         CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides 0.dp) { content() }
     }
 }
+
+/** How far below the status bar the dimming of a picture drawn under it, for the bar's icons, eases out. */
+val StatusBarFade = 16.dp
 
 /** How far the top of the current screen lies under the status bar: start its content this much lower. */
 val statusBarOverlap: Dp

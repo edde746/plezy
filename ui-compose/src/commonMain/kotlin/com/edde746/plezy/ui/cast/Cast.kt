@@ -127,13 +127,12 @@ fun CastOverlays(app: AppSession) {
 }
 
 /**
- * The cast button beside Play, or across from Back on phones ([castInTopBar]; [overPicture]: drawn as Back and the
- * detail's other round buttons are, over the page's picture): the cast icon, the connected one in the primary fill
- * while casting; it opens the device picker.
+ * The cast button beside Play, or across from Back on phones ([castInTopBar]), at rest in [rest] (over a page's picture,
+ * as Back there is): the cast icon, the connected one in the primary fill while casting; it opens the device picker.
  * Nothing without a [LocalCastSender]. Harness name `cast.button`.
  */
 @Composable
-fun CastButton(modifier: Modifier = Modifier, overPicture: Boolean = false) {
+fun CastButton(modifier: Modifier = Modifier, rest: IconButtonStyle = IconButtonStyle.FILLED) {
     val sender = LocalCastSender.current ?: return
     val casting = sender.state.collectAsState().value.casting
     PlezyIconButton(
@@ -141,11 +140,7 @@ fun CastButton(modifier: Modifier = Modifier, overPicture: Boolean = false) {
         T.cast.title,
         { sender.openPicker(fromPlayer = false) },
         modifier.layoutProbe("cast.button"),
-        style = when {
-            casting -> IconButtonStyle.PRIMARY
-            overPicture -> IconButtonStyle.TONAL
-            else -> IconButtonStyle.FILLED
-        },
+        style = if (casting) IconButtonStyle.PRIMARY else rest,
         selected = casting,
     )
 }

@@ -13,31 +13,40 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]), keeps what is drawn over it readable on a
- * white, a black and a mid-grey picture in every built-in theme: the title (the theme's text colour) from its top down
- * and the muted lines under it ≥4.5:1, the status bar's icons and the bar's buttons (the theme's text colour) ≥3:1.
+ * A narrow detail page's picture, dimmed towards the page ([heroScrimStops]) on a phone in portrait (411 dp wide, a
+ * 24 dp status bar over its top), on a white, a black and a mid-grey picture in every built-in theme: the status bar's
+ * icons (the theme's text colour) ≥3:1; a name's first line ≥3:1; the lines under the title or a logo ≥4.5:1, muted
+ * ones too; and the picture stays the picture (under 0.1 of the page's colour) from the status bar's fade to the title's:
+ * a third of it under a logo; above a name, all there is of it.
  */
 class HeroScrimContrastTest {
+    private val statusBar = 24f
+    private val titleTop = statusBar + 411f * 0.62f - 140f
+    private val height = titleTop + 140f + 14f + 34f
+
     @Test
-    fun whatLiesOverTheNarrowPagesPictureReadsInEveryTheme() {
-        // A phone's page in portrait (411 dp wide, a 24 dp status bar over its top): where the bars end, the title
-        // starts, the lines under it start, and the picture's foot.
-        val barFoot = 24f + 68f
-        val titleTop = 24f + 411f * 0.62f - 140f
-        val textTop = titleTop + 140f + 14f
-        val height = textTop + 34f
+    fun aNamesPageReadsInEveryThemeAndKeepsItsPicture() = check(logo = false, titleFoot = titleTop + 36f)
+
+    @Test
+    fun aLogosPageReadsInEveryThemeAndKeepsItsPicture() = check(logo = true, titleFoot = titleTop + 140f + 14f)
+
+    private fun check(logo: Boolean, titleFoot: Float) {
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
             val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
-            val stops = heroScrimStops(colors.background, barFoot / height, titleTop / height)
+            val stops = heroScrimStops(colors.background, height, statusBar, statusBar + 16f, titleTop, titleFoot, logo)
+            val clear = (0..400).count { scrimAt(stops, it / 400f).alpha < 0.1f } / 401f
+            if (logo) assertTrue(clear >= 1 / 3f, "$mode, logo: ${"%.2f".format(clear)} of the picture is the picture")
+            val middle = (statusBar + 16f)..(titleTop - (titleFoot - titleTop))
+            if (!logo) assertTrue((0..100).all { scrimAt(stops, (middle.start + (middle.endInclusive - middle.start) * it / 100f) / height).alpha < 0.1f }, "$mode: dimmed above the name")
             for ((name, picture) in listOf("white" to Color.White, "black" to Color.Black, "grey" to Color(0xFF808080))) {
-                for (i in 0..200) {
-                    val at = i / 200f
-                    val y = at * height
-                    val under = scrimAt(stops, at).compositeOver(picture)
+                for (i in 0..400) {
+                    val y = i / 400f * height
+                    val under = scrimAt(stops, y / height).compositeOver(picture)
+                    val what = "$mode, logo $logo, $name picture, at $y dp"
                     when {
-                        y <= barFoot -> assertReads(colors.text, under, 3.0, "$mode, $name picture: the bars at $y dp")
-                        y >= textTop -> assertReads(colors.textMuted, under, 4.5, "$mode, $name picture: a muted line at $y dp")
-                        y >= titleTop -> assertReads(colors.text, under, 4.5, "$mode, $name picture: the title at $y dp")
+                        y <= statusBar -> assertReads(colors.text, under, 3.0, "$what: the status bar")
+                        y >= titleFoot -> assertReads(colors.textMuted, under, 4.5, "$what: a muted line")
+                        !logo && y >= titleTop -> assertReads(colors.text, under, 3.0, "$what: the name")
                     }
                 }
             }
