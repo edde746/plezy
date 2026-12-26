@@ -28,6 +28,9 @@ internal expect fun KeyEvent.inputSource(): KeySource
  */
 val LocalHiddenPointerIcon = staticCompositionLocalOf<PointerIcon?> { null }
 
+/** Platform-specific raw keycode mappings (e.g., Android TV KEYCODE_BREAK and alternate TV menu keys). */
+internal expect fun KeyEvent.platformInputKey(): InputKey?
+
 /**
  * The modifiers held with this key, as the keymap reads them. AltGr typing one of the player's punctuation keys is the
  * layout's, not a modifier: Windows reports it as Ctrl and Alt both down, which the keymap would read as a shortcut
@@ -46,7 +49,7 @@ internal val KeyEvent.inputModifiers: KeyModifiers
  * digits and the rest go by the layout's key (Compose reports it). A key-up may type nothing: the player gives it the
  * key its press had.
  */
-internal fun KeyEvent.toInputKey(): InputKey? = typedPunctuation() ?: KEYS[key]
+internal fun KeyEvent.toInputKey(): InputKey? = typedPunctuation() ?: KEYS[key] ?: platformInputKey()
 
 private fun KeyEvent.typedPunctuation(): InputKey? = when (utf16CodePoint.toChar()) {
     '[' -> InputKey.BRACKET_LEFT
