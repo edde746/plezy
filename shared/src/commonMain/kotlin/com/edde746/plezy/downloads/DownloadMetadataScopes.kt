@@ -58,10 +58,20 @@ internal class DownloadMetadataScopes(
      * profile-to-user binding (a cold start or profile switch must not inherit the download row's creator scope), then
      * the live scope; Plex uses the profile's private scope.
      */
-    suspend fun profileClientScopeIdForServer(serverId: ServerId, activeProfileId: String?): String? {
+    suspend fun profileClientScopeIdForServer(serverId: ServerId, activeProfileId: String?): String? =
+        profileScope(serverId, activeProfileId)?.second
+
+    /**
+     * The backend of [serverId] with the namespace [activeProfileId] sees there. The backend is the server's, else the
+     * one the profile claimed its downloads through: a Plex account's stored server list may miss the server, and its
+     * downloads still show offline.
+     */
+    private suspend fun profileScope(serverId: ServerId, activeProfileId: String?): Pair<BackendKind, String?>? {
         if (activeProfileId.isNullOrEmpty()) return null
-        val backend = backendForServer(serverId) ?: return null
-        return profileScopeIdForBackend(backend, serverId, activeProfileId)
+        val backend = backendForServer(serverId)
+            ?: database.ownerBackendForServer(activeProfileId, serverId.value)?.let(::backendOf)
+            ?: return null
+        return backend to profileScopeIdForBackend(backend, serverId, activeProfileId)
     }
 
     private suspend fun profileScopeIdForBackend(backend: BackendKind, serverId: ServerId, activeProfileId: String): String? {
@@ -78,9 +88,7 @@ internal class DownloadMetadataScopes(
         val serverIds = database.getAllDownloads().filter { it.global_key in ownerKeys }.mapTo(linkedSetOf()) { it.server_id }
         val scopes = linkedMapOf<String, Pair<BackendKind, String?>>()
         for (raw in serverIds) {
-            val serverId = ServerId(raw)
-            val backend = backendForServer(serverId) ?: continue
-            scopes[raw] = backend to profileScopeIdForBackend(backend, serverId, activeProfileId)
+            scopes[raw] = profileScope(ServerId(raw), activeProfileId) ?: continue
         }
         val items = linkedMapOf<String, MediaItem>()
         for ((cache, kinds) in caches.entries.groupBy({ it.value }, { it.key })) {
@@ -92,8 +100,8 @@ internal class DownloadMetadataScopes(
 
     suspend fun lookupMetadata(serverId: ServerId, itemId: String, preferActiveScope: Boolean, activeProfileId: String?): MediaItem? {
         if (preferActiveScope) {
-            val scopeId = profileClientScopeIdForServer(serverId, activeProfileId) ?: return null
-            return lookup(serverId, itemId, scopeId)
+            val (backend, scopeId) = profileScope(serverId, activeProfileId) ?: return null
+            return cacheFor(backend).getMetadata(scopeId ?: return null, itemId)
         }
         val download = database.getDownloadedMedia(buildGlobalKey(serverId, itemId))
         for (scopeId in metadataScopeCandidates(serverId, download?.client_scope_id)) {
@@ -130,8 +138,10 @@ internal class DownloadMetadataScopes(
     /** The backend of [serverId]: its live client's, else its saved connection's (works while the server is offline). */
     suspend fun backendForServer(serverId: ServerId): BackendKind? {
         client(serverId)?.let { return it.backend }
-        return database.connectionKindForServer(serverId.value)?.let { kind -> BackendKind.entries.firstOrNull { it.id == kind } }
+        return database.connectionKindForServer(serverId.value)?.let(::backendOf)
     }
+
+    private fun backendOf(id: String): BackendKind? = BackendKind.entries.firstOrNull { it.id == id }
 
     /**
      * The cached metadata of [itemId] in [clientScopeId] (else the live client's scope, else the bare server id). A

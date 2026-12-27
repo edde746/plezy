@@ -235,6 +235,13 @@ SELECT * FROM download_owners WHERE global_key = ?;
 selectOwnersForProfile:
 SELECT * FROM download_owners WHERE profile_id = ?;
 
+-- The backend a profile claimed its downloads of a server through.
+selectOwnerBackendForServer:
+SELECT download_owners.backend FROM download_owners
+JOIN downloaded_media ON downloaded_media.global_key = download_owners.global_key
+WHERE download_owners.profile_id = ? AND downloaded_media.server_id = ? AND download_owners.backend IS NOT NULL
+LIMIT 1;
+
 selectAllOwners:
 SELECT * FROM download_owners;
 
