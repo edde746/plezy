@@ -410,7 +410,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         val land = deps.watchState.landing()
         val settled = try {
-            client.fetchItemWithOnDeck(itemId) { first ->
+            client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) { first ->
                 landed = first
                 // The item shows as it lands, unless another load has settled the screen by then.
                 if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON || !showsItemFetch(fetch)) return@fetchItemWithOnDeck
@@ -487,7 +487,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         val land = deps.watchState.landing()
         val settled = try {
-            client.fetchItemWithOnDeck(itemId)
+            client.fetchItemWithOnDeck(itemId, backgroundRefresh = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1073,7 +1073,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         scope.launch {
             val land = deps.watchState.landing()
-            val fresh = bestEffort("refresh") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
+            val fresh = bestEffort("refresh") { client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) } ?: return@launch
             if (!showsItemFetch(fetch)) return@launch
             fresh.item?.let { item = land.one(it.stamped(client)) }
             onDeck = fresh.onDeckEpisode?.let { land.one(it.stamped(client)) }
@@ -1160,7 +1160,7 @@ class MediaDetailStore(
             val watermark = deps.watchState.observationWatermark
             val land = deps.watchState.landing()
             val fetch = ++itemFetchesSent
-            val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
+            val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) } ?: return@launch
             val freshSeasons = if (shown.kind == MediaKind.SHOW && allSeasons.isNotEmpty()) {
                 bestEffort("seasons") { client.fetchChildren(shown.id).filter { it.kind == MediaKind.SEASON }.map { it.stamped(client, shown) } }
             } else {
