@@ -748,6 +748,7 @@
     "favorited": "已收藏",
     "saved": "已保存",
     "notAvailable": "未找到匹配项",
+    "notLoaded": "无法加载评分",
     "noConnectedServices": "在设置中连接服务，即可在此评分。"
   },
   "accessibility": {

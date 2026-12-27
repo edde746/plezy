@@ -753,6 +753,7 @@
     "favorited": "Tillagd i favoriter",
     "saved": "Sparat",
     "notAvailable": "Ingen matchning hittades",
+    "notLoaded": "Det gick inte att läsa in betyget",
     "noConnectedServices": "Anslut en tjänst i Inställningar för att betygsätta där."
   },
   "accessibility": {

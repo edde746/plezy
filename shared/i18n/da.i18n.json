@@ -753,6 +753,7 @@
     "favorited": "Føjet til favoritter",
     "saved": "Gemt",
     "notAvailable": "Intet match fundet",
+    "notLoaded": "Kunne ikke indlæse bedømmelsen",
     "noConnectedServices": "Forbind en tjeneste under Indstillinger for at bedømme via den."
   },
   "accessibility": {

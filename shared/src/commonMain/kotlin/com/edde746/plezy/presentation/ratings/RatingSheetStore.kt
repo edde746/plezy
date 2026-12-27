@@ -190,7 +190,7 @@ class RatingSheetStore internal constructor(
             // The server or the anime mapping didn't answer: settle the rows, or they spin forever.
             Log.w(TAG, e) { "the item's tracker ids didn't resolve" }
             unread += services
-            setTrackers(services) { it.copy(loading = false, status = failed()) }
+            setTrackers(services) { it.copy(loading = false, status = notLoaded()) }
             return
         }
         if (target == null) {
@@ -212,7 +212,7 @@ class RatingSheetStore internal constructor(
                 } catch (e: Exception) {
                     Log.w(TAG, e) { "${service.id} rating not read" }
                     unread += service
-                    failed()
+                    notLoaded()
                 }
                 setTrackers(setOf(service)) { it.copy(loading = false, status = status) }
             }
@@ -385,5 +385,7 @@ class RatingSheetStore internal constructor(
         private fun notAvailable() = RatingRowStatus(T.rateSheet.notAvailable, isError = true)
 
         private fun failed() = RatingRowStatus(T.errors.failedToRate, isError = true)
+
+        private fun notLoaded() = RatingRowStatus(T.rateSheet.notLoaded, isError = true)
     }
 }

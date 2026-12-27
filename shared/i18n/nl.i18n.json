@@ -753,6 +753,7 @@
     "favorited": "Toegevoegd aan favorieten",
     "saved": "Opgeslagen",
     "notAvailable": "Geen overeenkomst gevonden",
+    "notLoaded": "Beoordeling kon niet worden geladen",
     "noConnectedServices": "Koppel een dienst in Instellingen om daar een beoordeling te geven."
   },
   "accessibility": {

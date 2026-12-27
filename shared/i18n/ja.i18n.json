@@ -748,6 +748,7 @@
     "favorited": "お気に入りに追加済み",
     "saved": "保存済み",
     "notAvailable": "一致なし",
+    "notLoaded": "評価を読み込めませんでした",
     "noConnectedServices": "評価するには、設定でサービスを接続してください。"
   },
   "accessibility": {

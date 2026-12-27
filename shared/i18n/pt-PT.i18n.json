@@ -755,6 +755,7 @@
     "favorited": "Adicionado aos favoritos",
     "saved": "Guardado",
     "notAvailable": "Nenhuma correspondência encontrada",
+    "notLoaded": "Não foi possível carregar a avaliação",
     "noConnectedServices": "Ligue um serviço nas Definições para avaliar a partir daí."
   },
   "accessibility": {

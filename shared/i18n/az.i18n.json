@@ -753,6 +753,7 @@
     "favorited": "Sevimlilərə əlavə edildi",
     "saved": "Yadda saxlanıldı",
     "notAvailable": "Uyğunluq tapılmadı",
+    "notLoaded": "Qiymətləndirmə yüklənə bilmədi",
     "noConnectedServices": "Orada qiymətləndirmək üçün Tənzimləmələrdən xidmət qoşun."
   },
   "accessibility": {

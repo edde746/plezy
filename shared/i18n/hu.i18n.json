@@ -753,6 +753,7 @@
     "favorited": "Kedvencekhez hozzáadva",
     "saved": "Mentve",
     "notAvailable": "Nincs találat",
+    "notLoaded": "Az értékelést nem sikerült betölteni",
     "noConnectedServices": "Az értékeléshez csatlakoztass egy szolgáltatást a Beállításokban."
   },
   "accessibility": {

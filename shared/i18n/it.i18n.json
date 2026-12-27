@@ -755,6 +755,7 @@
     "favorited": "Aggiunto ai preferiti",
     "saved": "Salvato",
     "notAvailable": "Nessuna corrispondenza trovata",
+    "notLoaded": "Impossibile caricare la valutazione",
     "noConnectedServices": "Collega un servizio nelle Impostazioni per assegnare valutazioni anche su quel servizio."
   },
   "accessibility": {

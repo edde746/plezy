@@ -755,6 +755,7 @@
     "favorited": "Ajouté aux favoris",
     "saved": "Enregistré",
     "notAvailable": "Aucune correspondance trouvée",
+    "notLoaded": "Impossible de charger la note",
     "noConnectedServices": "Connectez un service dans les paramètres pour pouvoir y attribuer une note."
   },
   "accessibility": {

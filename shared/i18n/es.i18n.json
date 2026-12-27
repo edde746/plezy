@@ -755,6 +755,7 @@
     "favorited": "Marcado como favorito",
     "saved": "Guardado",
     "notAvailable": "No se encontró coincidencia",
+    "notLoaded": "No se pudo cargar la valoración",
     "noConnectedServices": "Conecta un servicio en Configuración para valorar el contenido en él."
   },
   "accessibility": {

@@ -763,6 +763,7 @@
     "favorited": "Dodano do ulubionych",
     "saved": "Zapisano",
     "notAvailable": "Nie znaleziono dopasowania",
+    "notLoaded": "Nie udało się wczytać oceny",
     "noConnectedServices": "Połącz usługę w Ustawieniach, aby tam oceniać."
   },
   "accessibility": {

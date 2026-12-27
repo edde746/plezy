@@ -753,6 +753,7 @@
     "favorited": "Favorited",
     "saved": "Saved",
     "notAvailable": "No match found",
+    "notLoaded": "Couldn't load rating",
     "noConnectedServices": "Connect a service in Settings to rate there."
   },
   "accessibility": {

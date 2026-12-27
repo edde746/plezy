@@ -110,6 +110,7 @@ class RatingSheetStoreTest {
 
     private val notAvailable = RatingRowStatus(T.rateSheet.notAvailable, isError = true)
     private val failed = RatingRowStatus(T.errors.failedToRate, isError = true)
+    private val notLoaded = RatingRowStatus(T.rateSheet.notLoaded, isError = true)
     private val saved = RatingRowStatus(T.rateSheet.saved, isError = false)
 
     @Test
@@ -147,7 +148,7 @@ class RatingSheetStoreTest {
         val (fixture, store) = sheet()
         runCurrent()
 
-        assertTrue(store.state.value.trackers.all { it.status == failed && !it.loading }, "no row may keep loading")
+        assertTrue(store.state.value.trackers.all { it.status == notLoaded && !it.loading }, "no row may keep loading")
         fixture.close()
     }
 
@@ -166,7 +167,7 @@ class RatingSheetStoreTest {
         assertNull(store.tracker(TrackerService.TRAKT).status)
         assertEquals(notAvailable, store.tracker(TrackerService.MYANIMELIST).status, "no MyAnimeList id")
         assertEquals(0, store.tracker(TrackerService.ANILIST).value, "not rated")
-        assertEquals(failed, store.tracker(TrackerService.SIMKL).status)
+        assertEquals(notLoaded, store.tracker(TrackerService.SIMKL).status)
         assertTrue(store.state.value.trackers.none { it.loading })
         assertEquals(1, resolver.asks, "the ids resolve once for every tracker")
         fixture.close()
@@ -218,12 +219,12 @@ class RatingSheetStoreTest {
             },
         )
         runCurrent()
-        assertEquals(failed, store.tracker(TrackerService.TRAKT).status)
+        assertEquals(notLoaded, store.tracker(TrackerService.TRAKT).status)
 
         store.submit(trakt)
         assertTrue(store.tracker(TrackerService.TRAKT).loading)
         runCurrent()
-        assertEquals(failed, store.tracker(TrackerService.TRAKT).status)
+        assertEquals(notLoaded, store.tracker(TrackerService.TRAKT).status)
         store.step(trakt, +1)
         runCurrent()
         advanceTimeBy(RatingSheetStore.AUTO_SAVE_DELAY * 2)

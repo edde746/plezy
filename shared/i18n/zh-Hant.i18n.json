@@ -748,6 +748,7 @@
     "favorited": "已加入最愛",
     "saved": "已儲存",
     "notAvailable": "找不到相符項目",
+    "notLoaded": "無法載入評分",
     "noConnectedServices": "在設定中連結外部服務後，即可在此評分。"
   },
   "accessibility": {

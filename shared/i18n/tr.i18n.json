@@ -753,6 +753,7 @@
     "favorited": "Favorilere Eklendi",
     "saved": "Kaydedildi",
     "notAvailable": "Eşleşme bulunamadı",
+    "notLoaded": "Puan yüklenemedi",
     "noConnectedServices": "Orada oylamak için Ayarlar'dan bir servis bağlayın."
   },
   "accessibility": {

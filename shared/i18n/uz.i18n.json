@@ -753,6 +753,7 @@
     "favorited": "Tanlanganlarga qoʻshildi",
     "saved": "Saqlandi",
     "notAvailable": "Moslik topilmadi",
+    "notLoaded": "Bahoni yuklab boʻlmadi",
     "noConnectedServices": "Baho berish uchun Sozlamalardan xizmatni ulang."
   },
   "accessibility": {

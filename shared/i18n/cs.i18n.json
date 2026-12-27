@@ -757,6 +757,7 @@
     "favorited": "V oblíbených",
     "saved": "Uloženo",
     "notAvailable": "Nenalezena žádná shoda",
+    "notLoaded": "Hodnocení se nepodařilo načíst",
     "noConnectedServices": "Chcete-li hodnotit tam, připojte službu v Nastavení."
   },
   "accessibility": {

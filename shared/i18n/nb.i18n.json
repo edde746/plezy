@@ -753,6 +753,7 @@
     "favorited": "Lagt til i favoritter",
     "saved": "Lagret",
     "notAvailable": "Ingen treff",
+    "notLoaded": "Kunne ikke laste vurderingen",
     "noConnectedServices": "Koble til en tjeneste i Innstillinger for å vurdere her."
   },
   "accessibility": {

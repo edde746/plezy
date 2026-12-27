@@ -753,6 +753,7 @@
     "favorited": "Favorisiert",
     "saved": "Gespeichert",
     "notAvailable": "Keine Übereinstimmung gefunden",
+    "notLoaded": "Bewertung konnte nicht geladen werden",
     "noConnectedServices": "Verbinde einen Dienst in den Einstellungen, um dort zu bewerten."
   },
   "accessibility": {
