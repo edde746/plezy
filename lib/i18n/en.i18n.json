@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "Media deletion is turned off on this server. Turn on \"Allow media deletion\" in the server's Library settings.",
     "rate": "Rate",
     "playFromBeginning": "Play from Beginning",
+    "alwaysRestartEpisodes": "Always restart episodes",
+    "restartThisShow": "This show",
+    "restartEntireLibrary": "Entire library",
+    "restartEpisodesDescription": "Start matching episodes at 0:00, including downloads. This applies to your profile on this device.",
     "playVersion": "Play Version..."
   },
   "rateSheet": {

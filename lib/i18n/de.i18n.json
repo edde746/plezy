@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Bewerten",
     "playFromBeginning": "Von Anfang an abspielen",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Version abspielen …"
   },
   "rateSheet": {

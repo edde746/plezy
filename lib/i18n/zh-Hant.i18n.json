@@ -760,6 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "評分",
     "playFromBeginning": "從頭播放",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "播放版本…"
   },
   "rateSheet": {

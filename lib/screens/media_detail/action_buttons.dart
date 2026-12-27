@@ -17,7 +17,17 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
   Widget _buildActionButtons(MediaItem metadata) {
     // Tie asynchronous playback prompts to the actionable subtree, not the
     // route's State: a deleted first-route detail intentionally stays mounted.
-    return Builder(builder: (context) => _buildAvailableActionButtons(context, metadata));
+    Widget buildButtons(BuildContext context) => _buildAvailableActionButtons(context, metadata);
+    final target = metadata.isShow ? _showPlayEpisode() : metadata;
+    final prefs = target != null && target.isEpisode ? EpisodeRestartPreferences.of(context, target) : null;
+    if (prefs == null) return Builder(builder: buildButtons);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        if (prefs.show case final show?) SettingsService.instance.listenable(show),
+        if (prefs.library case final library?) SettingsService.instance.listenable(library),
+      ]),
+      builder: (context, _) => buildButtons(context),
+    );
   }
 
   Widget _buildAvailableActionButtons(BuildContext context, MediaItem metadata) {

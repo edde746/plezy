@@ -73,6 +73,7 @@ import '../utils/app_logger.dart';
 import '../utils/formatters.dart';
 import '../utils/scroll_utils.dart';
 import '../utils/dialogs.dart';
+import '../utils/episode_restart_preferences.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/video_player_navigation.dart';
 import '../widgets/app_bar_back_button.dart';
@@ -5067,23 +5068,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   IconData _getPlayButtonIcon(MediaItem metadata) {
-    // For TV shows
-    if (metadata.isShow) {
-      final episode = _showPlayEpisode();
-      if (episode != null) {
-        final fresh = _fresh(episode);
-        // Check if episode has been partially watched
-        if (fresh.viewOffsetMs != null && fresh.viewOffsetMs! > 0) {
-          return Symbols.resume_rounded; // Resume icon
-        }
-      }
-    } else {
-      // For movies or episodes
-      if (metadata.viewOffsetMs != null && metadata.viewOffsetMs! > 0) {
-        return Symbols.resume_rounded; // Resume icon
-      }
+    final episode = metadata.isShow ? _showPlayEpisode() : null;
+    final target = episode == null ? metadata : _fresh(episode);
+    if (target.isShow || (target.viewOffsetMs ?? 0) <= 0) return Symbols.play_arrow_rounded;
+    if (target.isEpisode && EpisodeRestartPreferences.of(context, target)?.enabled(SettingsService.instance) == true) {
+      return Symbols.play_arrow_rounded;
     }
-
-    return Symbols.play_arrow_rounded; // Default play icon
+    return Symbols.resume_rounded;
   }
 }

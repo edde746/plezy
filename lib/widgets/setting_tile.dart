@@ -72,6 +72,7 @@ class SettingSwitchTile extends StatelessWidget {
   final String? subtitle;
   final FutureOr<void> Function(bool)? onAfterWrite;
   final bool enabled;
+  final bool autofocus;
   final FocusNode? focusNode;
 
   const SettingSwitchTile({
@@ -82,6 +83,7 @@ class SettingSwitchTile extends StatelessWidget {
     this.subtitle,
     this.onAfterWrite,
     this.enabled = true,
+    this.autofocus = false,
     this.focusNode,
   });
 
@@ -91,6 +93,7 @@ class SettingSwitchTile extends StatelessWidget {
       valueListenable: SettingsService.instance.listenable(pref),
       builder: (_, value, _) => FocusableSwitchListTile(
         focusNode: focusNode,
+        autofocus: autofocus,
         secondary: AppIcon(icon, fill: 1),
         title: Text(title),
         subtitle: subtitle != null ? Text(subtitle!) : null,

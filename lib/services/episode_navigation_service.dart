@@ -12,6 +12,17 @@ import '../providers/playback_state_provider.dart';
 import '../services/multi_server_manager.dart';
 import '../utils/app_logger.dart';
 
+/// A series queue can lack library metadata even when the episode that
+/// started playback had it. Never carry library settings across shows.
+MediaItem? withEpisodeLibrary(MediaItem? adjacent, MediaItem current) {
+  if (adjacent == null || !adjacent.isEpisode || adjacent.libraryId != null) return adjacent;
+  if (!current.isEpisode || current.serverId == null || current.libraryId == null || current.grandparentId == null) {
+    return adjacent;
+  }
+  if (adjacent.seriesGlobalKey != current.seriesGlobalKey) return adjacent;
+  return adjacent.copyWith(libraryId: current.libraryId, libraryTitle: current.libraryTitle);
+}
+
 /// Result of loading adjacent episodes
 class AdjacentEpisodes {
   const AdjacentEpisodes({this.next, this.previous, required this.nextStatus, required this.previousStatus});

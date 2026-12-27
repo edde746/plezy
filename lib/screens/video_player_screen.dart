@@ -73,6 +73,7 @@ import '../services/player_sync_offsets.dart';
 import '../services/preferred_audio_device.dart';
 import '../services/scoped_player_prefs.dart';
 import '../services/settings_service.dart';
+import '../utils/episode_restart_preferences.dart';
 import '../services/sleep_timer_service.dart';
 import '../services/subtitle_preference.dart';
 import '../services/track_manager.dart';
@@ -1830,7 +1831,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             // holding it.
             startPosition: resolveOpenResumePosition(
               requested: widget.initialPosition,
-              shuffleFromBeginning: widget.initialPosition == null && _opensShuffledFromBeginning(settingsService),
+              fromBeginning: widget.initialPosition == null && _opensFromBeginning(settingsService, _currentMetadata),
               viewOffsetMs: _currentMetadata.viewOffsetMs,
             ),
           ),

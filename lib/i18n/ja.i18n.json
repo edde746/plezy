@@ -760,6 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "評価",
     "playFromBeginning": "最初から再生",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "バージョンを選んで再生…"
   },
   "rateSheet": {

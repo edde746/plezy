@@ -79,16 +79,16 @@ class _MediaOpenResult {
 
 /// Start position for a fresh open, in precedence order: an explicit
 /// caller request (version switch, stream recovery, Watch Together), the
-/// shuffle-starts-from-beginning override (#2303), locally tracked offline
+/// shuffle or episode restart preference, locally tracked offline
 /// progress, then the server-side view offset.
 Duration? resolveOpenResumePosition({
   Duration? requested,
-  bool shuffleFromBeginning = false,
+  bool fromBeginning = false,
   int? offlineOffsetMs,
   int? viewOffsetMs,
 }) {
   if (requested != null) return requested;
-  if (shuffleFromBeginning) return Duration.zero;
+  if (fromBeginning) return Duration.zero;
   if (offlineOffsetMs != null && offlineOffsetMs > 0) {
     return Duration(milliseconds: offlineOffsetMs);
   }
@@ -195,29 +195,30 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     return rateEligible || resolutionEligible;
   }
 
-  /// A shuffled queue opts out of resume when the user asked for it (#2303):
-  /// every item opens at 0:00, including episodes reached through
-  /// auto-advance and Plex server-side window refetches. Explicit requests
-  /// still win, so callers only ask when no request is in play.
-  bool _opensShuffledFromBeginning(SettingsService settings) =>
-      mounted &&
-      context.read<PlaybackStateProvider>().isShuffleActive &&
-      settings.read(SettingsService.shuffleStartsFromBeginning);
+  /// Check each item, including auto-advance and refetched queue windows.
+  /// Use the same policy for part selection and the eventual player seek.
+  bool _opensFromBeginning(SettingsService settings, MediaItem item) {
+    if (!mounted) return false;
+    if (context.read<PlaybackStateProvider>().isShuffleActive &&
+        settings.read(SettingsService.shuffleStartsFromBeginning)) {
+      return true;
+    }
+    return item.isEpisode && !_wtRoomOpen && EpisodeRestartPreferences.of(context, item)?.enabled(settings) == true;
+  }
 
-  /// Resolve where a fresh open should start: explicit request → shuffle
-  /// override → locally tracked offline progress → server view offset.
+  /// Resolve where a fresh open should start before consulting offline progress.
   Future<Duration?> _resolveOpenResumePosition({
     required MediaItem metadata,
     required bool isOffline,
     required OfflineWatchSyncService offlineWatchService,
     Duration? requested,
   }) async {
-    final shuffleFromBeginning =
-        requested == null && mounted && _opensShuffledFromBeginning(await SettingsService.getInstance());
+    final fromBeginning =
+        requested == null && mounted && _opensFromBeginning(await SettingsService.getInstance(), metadata);
     int? offlineOffsetMs;
     // In offline mode, prefer locally tracked progress over the cached server
     // value since the user may have watched further since downloading.
-    if (requested == null && !shuffleFromBeginning && isOffline) {
+    if (requested == null && !fromBeginning && isOffline) {
       offlineOffsetMs = await offlineWatchService.getLocalViewOffset(metadata.globalKey);
       if (offlineOffsetMs != null && offlineOffsetMs > 0) {
         appLogger.d('Resuming offline playback from local progress: ${offlineOffsetMs}ms');
@@ -225,7 +226,7 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     }
     return resolveOpenResumePosition(
       requested: requested,
-      shuffleFromBeginning: shuffleFromBeginning,
+      fromBeginning: fromBeginning,
       offlineOffsetMs: offlineOffsetMs,
       viewOffsetMs: metadata.viewOffsetMs,
     );

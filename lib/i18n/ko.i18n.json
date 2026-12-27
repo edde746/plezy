@@ -760,6 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "평가",
     "playFromBeginning": "처음부터 재생",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "버전 재생..."
   },
   "rateSheet": {

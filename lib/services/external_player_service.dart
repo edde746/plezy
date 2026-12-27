@@ -15,6 +15,7 @@ import '../media/watch_progress.dart';
 import '../models/external_player_models.dart';
 import '../mpv/models.dart';
 import '../utils/app_logger.dart';
+import '../utils/episode_restart_preferences.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/watch_state_notifier.dart';
@@ -132,7 +133,16 @@ class ExternalPlayerService {
       // An external player is handed one file. For an item stacked across
       // several files that is one part, on that part's clock.
       MediaPartTimeline? partTimeline;
-      final resume = (metadata?.viewOffsetMs ?? 0) > 0 ? Duration(milliseconds: metadata!.viewOffsetMs!) : null;
+      final settings = await SettingsService.getInstance();
+      if (!context.mounted || !current()) return false;
+      final restart =
+          metadata?.kind == MediaKind.episode &&
+          EpisodeRestartPreferences.of(context, metadata!)?.enabled(settings) == true;
+      final resume = restart
+          ? Duration.zero
+          : (metadata?.viewOffsetMs ?? 0) > 0
+          ? Duration(milliseconds: metadata!.viewOffsetMs!)
+          : null;
 
       if (videoUrl != null) {
         resolvedUrl = videoUrl;
@@ -167,7 +177,6 @@ class ExternalPlayerService {
           ? resume - partTimeline.current.start
           : null;
 
-      final settings = await SettingsService.getInstance();
       if (!current()) return false;
       final player = settings.read(SettingsService.selectedExternalPlayer);
       // Nothing to hand off to: System Default on Apple TV is the case this

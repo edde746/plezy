@@ -43,6 +43,9 @@ import '../utils/music_navigation.dart';
 import '../utils/platform_detector.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/dialogs.dart';
+import '../utils/episode_restart_preferences.dart';
+import 'dialog_action_button.dart';
+import 'setting_tile.dart';
 import '../utils/downloads_folder_actions.dart';
 import '../services/external_player_service.dart';
 import 'collection_picker_dialog.dart';
@@ -640,6 +643,8 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       if (mediaKind.isMusic) ..._musicMenuActions(context, menu, mediaItem),
       if (hasActiveProgress)
         _MenuAction(value: 'play_from_beginning', icon: Symbols.replay_rounded, label: t.mediaMenu.playFromBeginning),
+      if (EpisodeRestartPreferences.of(context, mediaItem) != null)
+        _MenuAction(value: 'restart_episodes', icon: Symbols.repeat_rounded, label: t.mediaMenu.alwaysRestartEpisodes),
       // Trailer playback. The detail row may hide its trailer button on small
       // screens, so surface it here whenever the screen wires up onPlayTrailer.
       if (widget.onPlayTrailer != null)
@@ -897,6 +902,9 @@ class MediaContextMenuState extends State<MediaContextMenu> {
           await navigateToVideoPlayer(context, metadata: mediaItem.copyWith(viewOffsetMs: 0), resolveWatchState: false);
         }
         break;
+      case 'restart_episodes':
+        await _showEpisodeRestartSettings(context, mediaItem, autofocus: openedFromKeyboard);
+        break;
       case 'play_trailer':
         outcome.didNavigate = true;
         widget.onPlayTrailer?.call();
@@ -1082,6 +1090,44 @@ class MediaContextMenuState extends State<MediaContextMenu> {
     },
     t.messages.errorLoadingSeries,
   );
+
+  Future<void> _showEpisodeRestartSettings(BuildContext context, MediaItem item, {required bool autofocus}) async {
+    final prefs = EpisodeRestartPreferences.of(context, item);
+    if (prefs == null) return;
+    await showScopedDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.mediaMenu.alwaysRestartEpisodes),
+        scrollable: true,
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(t.mediaMenu.restartEpisodesDescription),
+              if (prefs.show case final show?)
+                SettingSwitchTile(
+                  pref: show,
+                  autofocus: autofocus,
+                  icon: Symbols.tv_rounded,
+                  title: t.mediaMenu.restartThisShow,
+                  subtitle: item.isEpisode ? item.grandparentTitle : item.displayTitle,
+                ),
+              if (prefs.library case final library?)
+                SettingSwitchTile(
+                  pref: library,
+                  autofocus: autofocus && prefs.show == null,
+                  icon: Symbols.video_library_rounded,
+                  title: t.mediaMenu.restartEntireLibrary,
+                  subtitle: item.libraryTitle,
+                ),
+            ],
+          ),
+        ),
+        actions: [DialogActionButton(label: t.common.close, onPressed: () => Navigator.pop(context))],
+      ),
+    );
+  }
 
   List<AppMenuEntry<String>> _menuEntries(List<_MenuAction> actions) {
     return [

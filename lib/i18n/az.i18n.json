@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Qiymətləndir",
     "playFromBeginning": "Əvvəldən oynat",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Versiyanı oynat..."
   },
   "rateSheet": {

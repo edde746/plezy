@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Baho berish",
     "playFromBeginning": "Boshidan ijro etish",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Versiyani ijro etish..."
   },
   "rateSheet": {

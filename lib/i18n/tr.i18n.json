@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Oyla",
     "playFromBeginning": "Baştan Oynat",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Sürümü Oynat..."
   },
   "rateSheet": {

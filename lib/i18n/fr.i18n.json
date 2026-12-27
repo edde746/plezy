@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Noter",
     "playFromBeginning": "Lire depuis le début",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Lire la version..."
   },
   "rateSheet": {

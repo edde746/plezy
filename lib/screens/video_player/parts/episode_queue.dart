@@ -144,8 +144,8 @@ extension _VideoPlayerEpisodeQueueMethods on VideoPlayerScreenState {
       return;
     }
     _setPlayerState(() {
-      _episode.next = adjacentEpisodes.next;
-      _episode.previous = adjacentEpisodes.previous;
+      _episode.next = withEpisodeLibrary(adjacentEpisodes.next, targetMetadata);
+      _episode.previous = withEpisodeLibrary(adjacentEpisodes.previous, targetMetadata);
       _episode.nextStatus = adjacentEpisodes.nextStatus;
     });
     _primeNextEpisodePlaybackMetadata(adjacentEpisodes.next);

@@ -769,6 +769,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Оценить",
     "playFromBeginning": "Воспроизвести сначала",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Воспроизвести версию..."
   },
   "rateSheet": {

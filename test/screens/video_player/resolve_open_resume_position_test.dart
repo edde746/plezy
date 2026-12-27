@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/screens/video_player_screen.dart';
 
 /// Pins the precedence contract of [resolveOpenResumePosition] (#2303):
-/// explicit request > shuffle-starts-from-beginning > offline progress >
+/// explicit request > shuffle or episode restart > offline progress >
 /// server view offset.
 void main() {
   group('resolveOpenResumePosition', () {
@@ -10,7 +10,7 @@ void main() {
       expect(
         resolveOpenResumePosition(
           requested: const Duration(minutes: 7),
-          shuffleFromBeginning: true,
+          fromBeginning: true,
           offlineOffsetMs: 60_000,
           viewOffsetMs: 120_000,
         ),
@@ -18,9 +18,9 @@ void main() {
       );
     });
 
-    test('shuffle override returns zero even with stored offsets', () {
+    test('starting from the beginning overrides both local and server offsets', () {
       expect(
-        resolveOpenResumePosition(shuffleFromBeginning: true, offlineOffsetMs: 60_000, viewOffsetMs: 120_000),
+        resolveOpenResumePosition(fromBeginning: true, offlineOffsetMs: 60_000, viewOffsetMs: 120_000),
         Duration.zero,
       );
     });

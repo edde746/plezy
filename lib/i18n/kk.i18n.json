@@ -763,6 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Бағалау",
     "playFromBeginning": "Басынан бастап ойнату",
+    "alwaysRestartEpisodes": "",
+    "restartThisShow": "",
+    "restartEntireLibrary": "",
+    "restartEpisodesDescription": "",
     "playVersion": "Нұсқаны ойнату..."
   },
   "rateSheet": {

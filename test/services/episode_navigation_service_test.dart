@@ -112,6 +112,16 @@ class _ProbeWidgetState extends State<_ProbeWidget> {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('adjacent episodes inherit a missing library only within the same series and server', () {
+    final current = _jfEpisode('1', seriesId: 'A').copyWith(libraryId: 'kids', libraryTitle: 'Kids');
+    final next = _jfEpisode('2', seriesId: 'A');
+    expect(withEpisodeLibrary(next, current)?.libraryId, 'kids');
+    expect(withEpisodeLibrary(next, current)?.libraryTitle, 'Kids');
+    expect(withEpisodeLibrary(next.copyWith(libraryId: 'other'), current)?.libraryId, 'other');
+    expect(withEpisodeLibrary(next.copyWith(grandparentId: 'B'), current)?.libraryId, isNull);
+    expect(withEpisodeLibrary(next.copyWith(serverId: 'other'), current)?.libraryId, isNull);
+  });
+
   group('loadAdjacentEpisodes', () {
     testWidgets('returns unavailable when no play queue is active for a standalone movie', (tester) async {
       final playback = PlaybackStateProvider();

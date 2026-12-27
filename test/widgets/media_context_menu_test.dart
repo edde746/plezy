@@ -51,6 +51,7 @@ import 'package:plezy/services/plex_auth_service.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/services/catalog/catalog_source.dart';
 import 'package:plezy/utils/deletion_notifier.dart';
+import 'package:plezy/utils/episode_restart_preferences.dart';
 import 'package:plezy/utils/external_ids.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/utils/media_server_http_client.dart';
@@ -70,6 +71,39 @@ import '../test_helpers/profile_stack.dart';
 import '../test_helpers/stub_music_playback_service.dart';
 
 void main() {
+  testWidgets('TV menu changes episode restart defaults for the active profile', (tester) async {
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    final settings = await SettingsService.getInstance();
+    final episode = testMediaItem(
+      kind: MediaKind.episode,
+      serverId: 'plex-1',
+      grandparentId: 'show',
+      grandparentTitle: 'Cartoons',
+      libraryId: '1',
+      libraryTitle: 'Kids',
+    );
+    final menu = await _pumpPlexMovieMenu(tester, const [], item: episode, activeProfileId: 'child');
+    final prefs = EpisodeRestartPreferences.forItem(episode, 'child')!;
+    menu.currentState!.showContextMenu(tester.element(find.text('picker target')));
+    await tester.pumpAndSettle();
+    expect(find.text(t.mediaMenu.alwaysRestartEpisodes), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Cartoons'), findsOneWidget);
+    expect(find.text('Kids'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(settings.read(prefs.show!), isTrue);
+    expect(settings.read(prefs.library!), isFalse);
+    await tester.tap(find.text(t.mediaMenu.restartEntireLibrary));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.common.close));
+    await tester.pumpAndSettle();
+    expect(settings.read(prefs.library!), isTrue);
+    expect(find.text(t.mediaMenu.restartThisShow), findsNothing);
+  });
+
   testWidgets('cancelled media menu restores its live captured item', (tester) async {
     final destination = FocusNode();
     addTearDown(destination.dispose);
@@ -1877,6 +1911,7 @@ Future<GlobalKey<MediaContextMenuState>> _pumpPlexMovieMenu(
   List<({String id, String title})> playlists, {
   Widget Function(Widget menu)? wrapMenu,
   MediaItem? item,
+  String? activeProfileId,
 }) async {
   LocaleSettings.setLocaleSync(AppLocale.en);
   TvDetectionService.debugSetAppleTVOverride(true);
@@ -1920,13 +1955,18 @@ Future<GlobalKey<MediaContextMenuState>> _pumpPlexMovieMenu(
   );
   final manager = MultiServerManager()..debugRegisterClientForTesting(client);
   final multiServerProvider = testMultiServerProvider(manager);
-  final stack = await ProfileStack.create(db: db, withStorage: false);
+  final stack = await ProfileStack.create(db: db, withStorage: activeProfileId != null);
   addTearDown(() async {
     await stack.dispose();
     multiServerProvider.dispose();
     manager.dispose();
     await db.close();
   });
+  if (activeProfileId != null) {
+    final profile = Profile.local(id: activeProfileId, displayName: 'Child', createdAt: DateTime(2026));
+    await stack.profiles.upsert(profile);
+    await stack.active.activate(profile);
+  }
 
   final menuKey = GlobalKey<MediaContextMenuState>();
   final menu = MediaContextMenu(
