@@ -868,6 +868,8 @@ class MultiServerManager(
         if (rebound) {
             serverStatus[machineId] = false
             refused.remove(machineId)
+            // No probe started before is this client's.
+            appliedTurns[machineId] = startProbe(machineId)
         }
         connects[machineId]?.job?.cancel()
         val probe = MediaBrowserProbe(bindSerial)
@@ -1005,7 +1007,9 @@ class MultiServerManager(
                 val turn = startProbe(serverId)
                 val status = client.checkHealth()
                 if (connectionId != null) {
-                    if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = status
+                    // The active user's answer only while no probe started after it has answered.
+                    val superseded = isActiveMediaBrowser(serverId, connectionId) && (appliedTurns[serverId] ?: 0) > turn
+                    if (mediaBrowserByScope[connectionId] === client && !superseded) mediaBrowserHealth[connectionId] = status
                     if (!isActiveMediaBrowser(serverId, connectionId)) {
                         Log.d(TAG) { "Ignoring a stale health result for $connectionId" }
                         return@launch
