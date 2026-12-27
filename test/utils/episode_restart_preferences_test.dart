@@ -65,6 +65,7 @@ void main() {
     final movie = testMediaItem(kind: MediaKind.movie, serverId: 'server', libraryId: 'kids');
     expect(EpisodeRestartPreferences.forItem(movie, 'child'), isNull);
     expect(EpisodeRestartPreferences.forItem(episode, null), isNull);
+    expect(EpisodeRestartPreferences.forItem(episode, ' '), isNull);
     expect(EpisodeRestartPreferences.forItem(episode.copyWith(serverId: ''), 'child'), isNull);
     expect(EpisodeRestartPreferences.forItem(episode.copyWith(grandparentId: null, libraryId: ''), 'child'), isNull);
     expect(EpisodeRestartPreferences.forItem(episode.copyWith(grandparentId: null), 'child')!.show, isNull);

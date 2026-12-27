@@ -3518,6 +3518,10 @@ void main() {
       final ep = p.downloadedEpisodes.single;
       expect(ep.libraryId, 'lib-9');
       expect(ep.libraryTitle, 'Shows');
+      // Offline On Deck and the show's episode picker use this narrower lookup.
+      final playable = p.getDownloadedEpisodesForShow('srv:show-1').single;
+      expect(playable.libraryId, 'lib-9');
+      expect(playable.libraryTitle, 'Shows');
       p.dispose();
     });
 

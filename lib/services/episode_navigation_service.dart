@@ -16,10 +16,13 @@ import '../utils/app_logger.dart';
 /// started playback had it. Never carry library settings across shows.
 MediaItem? withEpisodeLibrary(MediaItem? adjacent, MediaItem current) {
   if (adjacent == null || !adjacent.isEpisode || adjacent.libraryId != null) return adjacent;
-  if (!current.isEpisode || current.serverId == null || current.libraryId == null || current.grandparentId == null) {
+  if (!current.isEpisode || current.libraryId == null || serverIdOrNull(current.serverId) == null) {
     return adjacent;
   }
-  if (adjacent.seriesGlobalKey != current.seriesGlobalKey) return adjacent;
+  final show = current.grandparentId;
+  if (show == null || show.trim().isEmpty || adjacent.serverId != current.serverId || adjacent.grandparentId != show) {
+    return adjacent;
+  }
   return adjacent.copyWith(libraryId: current.libraryId, libraryTitle: current.libraryTitle);
 }
 

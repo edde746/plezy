@@ -504,6 +504,7 @@ Future<bool?> navigateToVideoPlayer(
         isOffline: isOffline,
         watchTogetherCopy: watchTogetherCopy,
         initialPosition: initialPosition,
+        explicitStartPolicy: explicitStartPolicy,
         strictMediaSelection: strictMediaSelection,
         isLaunchCurrent: isLaunchCurrent,
         launchObserver: launchObserver,

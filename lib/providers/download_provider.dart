@@ -1222,18 +1222,12 @@ class DownloadProvider extends ChangeNotifier with DisposableChangeNotifierMixin
   List<MediaItem> getDownloadedEpisodesForShow(String showGlobalKey) {
     final show = parseGlobalKey(showGlobalKey);
     if (show == null) return const <MediaItem>[];
-    return _metadata.entries
-        .where((entry) {
-          if (!_ownsDownloadKey(entry.key)) return false;
-          final progress = _downloads[entry.key];
-          final meta = entry.value;
-          return progress?.status == DownloadStatus.completed &&
-              meta.isEpisode &&
-              meta.serverId == show.serverId.value &&
-              meta.grandparentId == show.ratingKey;
-        })
-        .map((entry) => _metadataStore.applyWatchState(entry.value))
-        .toList();
+    // Offline On Deck and the episode picker need the same library identity
+    // as the Downloads tab, including older episodes with an unstamped row.
+    return _completedLeaves(
+      isLeaf: (meta) => meta.isEpisode && meta.serverId == show.serverId.value && meta.grandparentId == show.ratingKey,
+      containerOf: _showLibraryFallbackFor,
+    );
   }
 
   /// Get leaf downloads (episodes or tracks) of one server's container,

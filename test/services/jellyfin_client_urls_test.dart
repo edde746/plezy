@@ -995,6 +995,36 @@ void main() {
       expect(uri.queryParameters['Container'], 'mp4');
     });
 
+    test('an episode restart does not negotiate a transcode at the saved offset', () async {
+      late http.Request negotiation;
+      final scoped = _clientWithPlaybackInfo((request) async {
+        negotiation = request;
+        return jsonResponse({
+          'MediaSources': [
+            {'Id': 'src-1', 'TranscodingUrl': '/Videos/item-1/master.m3u8'},
+          ],
+        });
+      });
+      addTearDown(scoped.close);
+
+      await scoped.getPlaybackInitialization(
+        PlaybackInitializationOptions(
+          metadata: testMediaItem(
+            id: 'item-1',
+            backend: MediaBackend.jellyfin,
+            kind: MediaKind.episode,
+            serverId: 'srv-1',
+            viewOffsetMs: 143894,
+          ),
+          selectedMediaIndex: 0,
+          qualityPreset: TranscodeQualityPreset.p720_2mbps,
+          startPosition: Duration.zero,
+        ),
+      );
+      expect(negotiation.url.queryParameters, isNot(contains('StartTimeTicks')));
+      expect(jsonDecode(negotiation.body), isNot(contains('StartTimeTicks')));
+    });
+
     test('getPlaybackInitialization sends resume ticks without rewriting TranscodingUrl', () async {
       final playbackInfoUris = <Uri>[];
       final playbackInfoBodies = <String>[];

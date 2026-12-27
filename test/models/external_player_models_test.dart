@@ -191,6 +191,15 @@ void main() {
     });
   });
 
+  test('an explicit restart sends position zero only to players that accept it', () {
+    const options = ExternalPlayerLaunchOptions(startPosition: Duration.zero);
+    const url = 'https://srv/v.mkv';
+    for (final player in ['infuse', 'outplayer']) {
+      expect(KnownPlayers.callbackPlayUri(player, url, options)!.queryParameters['position'], '0');
+    }
+    expect(KnownPlayers.callbackPlayUri('vlc', url, options)!.queryParameters, isNot(contains('position')));
+  });
+
   test('Infuse play link has no x-cancel: Infuse reports every exit through x-success', () {
     final uri = KnownPlayers.callbackPlayUri(
       'infuse',

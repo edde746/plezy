@@ -183,6 +183,7 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
           isOffline: true,
           offlineWatchService: offlineWatchService,
           requested: widget.initialPosition,
+          allowRestart: widget.useDefaultStart,
         );
         if (!attempt.isCurrent) return;
         playbackContext = await playbackResolver.resolve(
@@ -309,6 +310,7 @@ extension _VideoPlayerPlaybackStartMethods on VideoPlayerScreenState {
             isOffline: _isOfflinePlayback,
             offlineWatchService: offlineWatchService,
             requested: widget.initialPosition,
+            allowRestart: widget.useDefaultStart,
           );
           return mounted && player == currentPlayer;
         },

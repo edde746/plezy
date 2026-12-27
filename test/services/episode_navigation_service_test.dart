@@ -120,6 +120,8 @@ void main() {
     expect(withEpisodeLibrary(next.copyWith(libraryId: 'other'), current)?.libraryId, 'other');
     expect(withEpisodeLibrary(next.copyWith(grandparentId: 'B'), current)?.libraryId, isNull);
     expect(withEpisodeLibrary(next.copyWith(serverId: 'other'), current)?.libraryId, isNull);
+    final unknown = next.copyWith(grandparentId: '');
+    expect(withEpisodeLibrary(unknown, current.copyWith(grandparentId: ''))?.libraryId, isNull);
   });
 
   group('loadAdjacentEpisodes', () {

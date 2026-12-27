@@ -19,7 +19,7 @@ class EpisodeRestartPreferences {
 
   static EpisodeRestartPreferences? forItem(MediaItem item, String? profileId) {
     final server = serverIdOrNull(item.serverId);
-    if (profileId == null || profileId.isEmpty || server == null) return null;
+    if (profileId == null || profileId.trim().isEmpty || server == null) return null;
     if (item.kind != MediaKind.show && item.kind != MediaKind.season && item.kind != MediaKind.episode) return null;
 
     final showId = switch (item.kind) {

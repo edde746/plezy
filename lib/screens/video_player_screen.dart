@@ -495,6 +495,13 @@ class VideoPlayerScreen extends StatefulWidget {
   /// for it.
   final WatchCopy? watchTogetherCopy;
   final Duration? initialPosition;
+
+  /// An explicit resume has no timestamp. It must still take precedence over
+  /// restart preferences on the initial item, without affecting auto-advance.
+  final bool explicitStartPolicy;
+
+  bool get useDefaultStart => initialPosition == null && !explicitStartPolicy;
+
   final bool strictMediaSelection;
   final bool Function()? isLaunchCurrent;
   final PlaybackLaunchObserver? launchObserver;
@@ -529,6 +536,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.live,
     this.watchTogetherCopy,
     this.initialPosition,
+    this.explicitStartPolicy = false,
     this.strictMediaSelection = false,
     this.isLaunchCurrent,
     this.launchObserver,
@@ -1831,7 +1839,7 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
             // holding it.
             startPosition: resolveOpenResumePosition(
               requested: widget.initialPosition,
-              fromBeginning: widget.initialPosition == null && _opensFromBeginning(settingsService, _currentMetadata),
+              fromBeginning: widget.useDefaultStart && _opensFromBeginning(settingsService, _currentMetadata),
               viewOffsetMs: _currentMetadata.viewOffsetMs,
             ),
           ),

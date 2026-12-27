@@ -212,9 +212,13 @@ extension _VideoPlayerOpenMethods on VideoPlayerScreenState {
     required bool isOffline,
     required OfflineWatchSyncService offlineWatchService,
     Duration? requested,
+    bool allowRestart = true,
   }) async {
     final fromBeginning =
-        requested == null && mounted && _opensFromBeginning(await SettingsService.getInstance(), metadata);
+        requested == null &&
+        allowRestart &&
+        mounted &&
+        _opensFromBeginning(await SettingsService.getInstance(), metadata);
     int? offlineOffsetMs;
     // In offline mode, prefer locally tracked progress over the cached server
     // value since the user may have watched further since downloading.

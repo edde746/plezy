@@ -68,7 +68,7 @@ class XCallbackPlayer {
   /// Values are percent-encoded by hand because [Uri.queryParameters] writes
   /// spaces as `+`.
   Uri playUri(String url, ExternalPlayerLaunchOptions options) {
-    final startSeconds = supportsStartPosition ? options.startPosition?.inSeconds ?? 0 : 0;
+    final startSeconds = supportsStartPosition ? options.startPosition?.inSeconds : null;
     final returnLinks = options.returnLinks;
     final filename = supportsFilename ? options.filename : null;
     String returnLink(Uri link) {
@@ -79,7 +79,7 @@ class XCallbackPlayer {
     final query = <String>[
       'url=${Uri.encodeComponent(url)}',
       if (filename != null) 'filename=${Uri.encodeComponent(filename)}',
-      if (startSeconds > 0) 'position=$startSeconds',
+      if (startSeconds != null && startSeconds >= 0) 'position=$startSeconds',
       if (returnLinks != null) ...[
         'x-success=${returnLink(returnLinks.success)}',
         if (supportsCancel) 'x-cancel=${returnLink(returnLinks.cancel)}',
