@@ -369,6 +369,10 @@ internal class DownloadLibraryRepository(private val db: Db) {
         return db.read { downloadedMediaQueries.selectOwnersForProfile(profileId).executeAsList() }
     }
 
+    /** The backend (`plex`, `jellyfin`, `emby`) [profileId] claimed its downloads of [serverId] through; null when none names one. */
+    suspend fun ownerBackendForServer(profileId: String, serverId: String): String? =
+        db.read { downloadedMediaQueries.selectOwnerBackendForServer(profileId, serverId).executeAsOneOrNull() }
+
     suspend fun getValidDownloadOwnersForKey(globalKey: String): List<Download_owners> = db.write { validOwners(globalKey, null) }
 
     /** Whether a valid owner sees [globalKey] through [backendId]'s client scope [clientScopeId]. */

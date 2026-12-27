@@ -60,9 +60,16 @@ internal class DownloadMetadataScopes(
      */
     suspend fun profileClientScopeIdForServer(serverId: ServerId, activeProfileId: String?): String? {
         if (activeProfileId.isNullOrEmpty()) return null
-        val backend = backendForServer(serverId) ?: return null
+        val backend = backendForProfile(serverId, activeProfileId) ?: return null
         return profileScopeIdForBackend(backend, serverId, activeProfileId)
     }
+
+    /**
+     * The backend of [serverId], else the one [profileId] claimed its downloads through: a Plex account's stored server
+     * list may miss the server, and its downloads still show offline.
+     */
+    private suspend fun backendForProfile(serverId: ServerId, profileId: String): BackendKind? =
+        backendForServer(serverId) ?: database.ownerBackendForServer(profileId, serverId.value)?.let(::backendOf)
 
     private suspend fun profileScopeIdForBackend(backend: BackendKind, serverId: ServerId, activeProfileId: String): String? {
         if (backend.usesMediaBrowserApi) {
@@ -79,7 +86,7 @@ internal class DownloadMetadataScopes(
         val scopes = linkedMapOf<String, Pair<BackendKind, String?>>()
         for (raw in serverIds) {
             val serverId = ServerId(raw)
-            val backend = backendForServer(serverId) ?: continue
+            val backend = backendForProfile(serverId, activeProfileId) ?: continue
             scopes[raw] = backend to profileScopeIdForBackend(backend, serverId, activeProfileId)
         }
         val items = linkedMapOf<String, MediaItem>()
@@ -130,8 +137,10 @@ internal class DownloadMetadataScopes(
     /** The backend of [serverId]: its live client's, else its saved connection's (works while the server is offline). */
     suspend fun backendForServer(serverId: ServerId): BackendKind? {
         client(serverId)?.let { return it.backend }
-        return database.connectionKindForServer(serverId.value)?.let { kind -> BackendKind.entries.firstOrNull { it.id == kind } }
+        return database.connectionKindForServer(serverId.value)?.let(::backendOf)
     }
+
+    private fun backendOf(id: String): BackendKind? = BackendKind.entries.firstOrNull { it.id == id }
 
     /**
      * The cached metadata of [itemId] in [clientScopeId] (else the live client's scope, else the bare server id). A

@@ -124,6 +124,30 @@ class DownloadManagerServiceMetadataTest {
     }
 
     @Test
+    fun `cold Plex hydration finds a download whose server the persisted account no longer lists`() = runTest {
+        harness = DmsHarness.create()
+        val scope = PlexProfileScopeId.of(ServerId("plex-machine"), "profile-b").value
+        harness.connection(
+            "plex-account-uuid",
+            "plex",
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"servers":[{"clientIdentifier":"other-machine"}]}""") as JsonObject,
+        )
+        harness.data.insertDownload("plex-machine", "item-1", status = COMPLETED, clientScopeId = scope)
+        harness.library.addDownloadOwner("profile-b", "plex-machine:item-1", BackendKind.PLEX.id, scope)
+        harness.putPlexMetadata(scope, "item-1", plexFields("ratingKey" to "item-1", "type" to "movie", "title" to "Offline Plex"))
+        harness.plexCache.pinForOffline(scope, "item-1")
+        val manager = harness.manager()
+
+        val all = manager.getAllPinnedMetadata("profile-b")
+        val item = manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = "profile-b")
+
+        assertEquals("Offline Plex", all.items["plex-machine:item-1"]?.title)
+        assertEquals(mapOf("plex-machine" to scope), all.scopesByServer)
+        assertEquals("Offline Plex", item?.title)
+        assertNull(manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = "profile-a"))
+    }
+
+    @Test
     fun `active Plex lookup selects the exact profile namespace without bare fallback`() = runTest {
         harness = DmsHarness.create()
         val serverId = ServerId("plex-machine")
