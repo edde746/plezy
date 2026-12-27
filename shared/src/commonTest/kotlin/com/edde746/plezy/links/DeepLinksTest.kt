@@ -34,6 +34,7 @@ class DeepLinksTest {
         override var switchCommitted = false
         override var entered = true
         override var picking = false
+        override var offline = false
 
         /** Ends the switch in flight; on success [activeProfileId] follows. */
         fun finishSwitch(result: ProfileSwitchResult) {
@@ -61,7 +62,7 @@ class DeepLinksTest {
 
     private class Session(profileId: String?) {
         val launched = mutableListOf<String>()
-        val session = LinkSession(profileId) { launched += it.toUrl() }
+        val session = LinkSession(profileId) { link, _ -> launched += link.toUrl() }
     }
 
     private val reports = mutableListOf<String>()
@@ -364,7 +365,7 @@ class DeepLinksTest {
         links.host = host
         val resolution = CompletableDeferred<Unit>()
         val played = mutableListOf<String>()
-        val parentsSession = LinkSession("parents") { link ->
+        val parentsSession = LinkSession("parents") { link, _ ->
             resolution.await()
             played += link.toUrl()
             reports += "Couldn't play it."
@@ -386,7 +387,7 @@ class DeepLinksTest {
     private class SlowSession(profileId: String) {
         val slow = CompletableDeferred<Unit>()
         val played = mutableListOf<String>()
-        val session = LinkSession(profileId) { link ->
+        val session = LinkSession(profileId) { link, _ ->
             if ("server=slow" in link.toUrl()) slow.await()
             played += link.toUrl()
         }

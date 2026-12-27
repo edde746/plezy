@@ -85,6 +85,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
             override val picking: Boolean get() = picking()
             override val profiles: List<Profile> get() = profiles.profiles.value
             override val activeProfileId: String? get() = profiles.active.value?.id
+            override val offline: Boolean get() = isOffline()
 
             override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
                 // Only a choice made in the picker, its PIN typed over it, closes it: not one from before the return.
@@ -119,7 +120,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                 if (profileId != null && session?.profileId == profileId) return@collect
                 session?.let(queue::detach)
                 session = profileId?.takeIf { !profiles.bindState.value.unsettled }?.let { id ->
-                    LinkSession(id) { link ->
+                    LinkSession(id) { link, waitsForServer ->
                         val store = servers.store
                         val plex = plexCatalog()
                         val resolver = PlayLinkResolver(
@@ -139,7 +140,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                                 downloadedItem = { serverId: ServerId, itemId: String -> downloads.metadata(buildGlobalKey(serverId, itemId)) },
                                 resolvePlexHash = if (plex == null) null else { target -> plex.resolveItemIds(target.kind, target.ids)?.plex },
                             ),
-                            serverWait = if (isOffline()) Duration.ZERO else PlayLinkResolver.SERVER_WAIT,
+                            serverWait = if (waitsForServer) PlayLinkResolver.SERVER_WAIT else Duration.ZERO,
                         )
                         launch(link, resolver)
                     }
