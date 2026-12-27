@@ -286,11 +286,13 @@ class StartupFailures(directory: String) {
      * Sends the record on disk to the crash reporter, once: [send] (null while no reporter runs: the record waits for
      * the next start) gives it to the reporter and says whether it took it; only then is it marked reported. A user who
      * turned reports off ([optedIn] false) or a build that has none ([canEverReport] false) never sends it, so it is
-     * marked reported at once rather than kept forever.
+     * marked reported at once rather than kept forever. So is a locked keyring ([StartupPhase.CREDENTIALS]), which is
+     * no crash.
      */
     suspend fun flush(optedIn: Boolean, canEverReport: Boolean, send: ((StartupFailureRecord) -> Boolean)?) {
         val record = peek()
         if (record == null || record.reported) return
+        if (record.phase == StartupPhase.CREDENTIALS) return markReported(record)
         if (!optedIn || !canEverReport) {
             Log.d(TAG) { if (optedIn) "startup failure not reported: this build has no crash reports" else "startup failure not reported: crash reports are off" }
             markReported(record)
