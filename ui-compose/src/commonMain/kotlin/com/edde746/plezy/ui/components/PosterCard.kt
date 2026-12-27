@@ -607,7 +607,9 @@ val LocalOpenRoute = staticCompositionLocalOf<((Route) -> Unit)?> { null }
 /**
  * [text] in at most [maxLines] lines (as many reserved) that opens [route]'s detail on a click or a tap ([LocalOpenRoute]):
  * the hand pointer and an underline on hover, announced as "View details". A long press is the item's ([onLongClick]:
- * its menu). Under a keyboard or a remote (or without a route) plain text: the card itself is what takes focus.
+ * its menu). Under a keyboard or a remote (or without a route) plain text: the card itself is what takes focus. A [stop]
+ * (a name in a detail's information, which no card holds) takes focus there itself and opens on Enter or Select; the
+ * caller's [modifier] rings it.
  */
 @Composable
 internal fun DetailLinkText(
@@ -619,9 +621,10 @@ internal fun DetailLinkText(
     maxLines: Int = 1,
     minLines: Int = maxLines,
     onLongClick: (() -> Unit)? = null,
+    stop: Boolean = false,
 ) {
     val open = LocalOpenRoute.current
-    if (route == null || open == null || isFocusVisible()) {
+    if (route == null || open == null || (!stop && isFocusVisible())) {
         Text(text, modifier, color = color, style = style, maxLines = maxLines, minLines = minLines, overflow = TextOverflow.Ellipsis)
         return
     }
@@ -631,7 +634,7 @@ internal fun DetailLinkText(
         text,
         modifier
             .pointerHoverIcon(PointerIcon.Hand)
-            .focusProperties { canFocus = false }
+            .focusProperties { canFocus = stop }
             .combinedClickable(hover, indication = null, onClickLabel = T.mediaMenu.viewDetails, onLongClick = onLongClick) { open(route) },
         color = color,
         style = if (hovered) style.copy(textDecoration = TextDecoration.Underline) else style,

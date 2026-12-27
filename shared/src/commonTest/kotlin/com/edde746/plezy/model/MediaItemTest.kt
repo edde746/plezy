@@ -1,9 +1,12 @@
 package com.edde746.plezy.model
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -437,6 +440,21 @@ class MediaItemTest {
     }
 
     // JSON
+
+    @Test
+    fun `stored directors keep their ids and stay readable by versions that know only their names`() {
+        val original = MediaItem(
+            id = "m",
+            backend = BackendKind.JELLYFIN,
+            kind = MediaKind.MOVIE,
+            directors = listOf(MediaRole(id = "7", tag = "Ann", thumbPath = "/ann"), MediaRole(tag = "Bo")),
+        )
+        val json = original.toJson()
+        assertEquals(original, MediaItem.fromJson(json))
+        assertEquals(listOf("Ann", "Bo"), json["directors"]?.jsonArray?.map { it.jsonPrimitive.content })
+        val older = MediaItem.fromJson(Json.parseToJsonElement("""{"backend":"jellyfin","id":"m","kind":"movie","directors":["Ann","Bo"]}""").jsonObject)
+        assertEquals(listOf(MediaRole(tag = "Ann"), MediaRole(tag = "Bo")), older.directors)
+    }
 
     @Test
     fun jsonRoundTripsPlexOnlyFields() {

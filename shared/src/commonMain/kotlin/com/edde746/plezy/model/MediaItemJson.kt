@@ -66,7 +66,9 @@ fun MediaItem.toJson(): JsonObject {
         putObjects("ratings", ratings) { it.toJson() }
         putOpt("isFavorite", isFavorite)
         putStrings("genres", genres)
-        putStrings("directors", directors)
+        // The names alone under the key versions before the credits read; the credits beside them.
+        putStrings("directors", directors?.map { it.tag })
+        putObjects("directorCredits", directors) { it.toJson() }
         putStrings("writers", writers)
         putStrings("producers", producers)
         putStrings("countries", countries)
@@ -144,7 +146,8 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         ratings = objectsOrNull(json["ratings"]) { MediaRatingSource.fromJson(it) },
         isFavorite = json["isFavorite"].asBooleanOrNull,
         genres = json.stringifiedStrings("genres"),
-        directors = json.stringifiedStrings("directors"),
+        directors = objectsOrNull(json["directorCredits"]) { MediaRole.fromJson(it) }
+            ?: json.stringifiedStrings("directors")?.map { MediaRole(tag = it) },
         writers = json.stringifiedStrings("writers"),
         producers = json.stringifiedStrings("producers"),
         countries = json.stringifiedStrings("countries"),

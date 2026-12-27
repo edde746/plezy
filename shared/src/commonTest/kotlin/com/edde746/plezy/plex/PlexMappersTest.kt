@@ -9,6 +9,7 @@ import com.edde746.plezy.model.MediaDisplayColorType
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.PersonCredit
 import com.edde746.plezy.model.PlaybackExtras
@@ -80,7 +81,7 @@ class PlexMappersTest {
                 {"image":"themoviedb://image.rating","type":"audience","value":9.1}
               ],
               "Genre":[{"tag":"Action"},{"tag":"Sci-Fi"}],
-              "Director":[{"tag":"Christopher Nolan"}],
+              "Director":[{"id":31,"filter":"director=31","tag":"Christopher Nolan","thumb":"https://metadata-static.plex.tv/nolan.jpg"}],
               "Writer":[{"tag":"Christopher Nolan"}],
               "Producer":[{"tag":"Emma Thomas"}],
               "Country":[{"tag":"United States"}],
@@ -124,7 +125,7 @@ class PlexMappersTest {
         assertEquals("/library/metadata/12345/art/1700000000", item.artPath)
 
         assertEquals(listOf("Action", "Sci-Fi"), item.genres)
-        assertEquals(listOf("Christopher Nolan"), item.directors)
+        assertEquals(listOf(MediaRole("31", "Christopher Nolan", thumbPath = "https://metadata-static.plex.tv/nolan.jpg")), item.directors)
         assertEquals(listOf("Christopher Nolan"), item.writers)
         assertEquals(listOf("Emma Thomas"), item.producers)
         assertEquals(listOf("United States"), item.countries)
@@ -311,6 +312,12 @@ class PlexMappersTest {
         assertEquals("699", item.grandparentId)
         assertEquals("Daft Punk", item.grandparentTitle)
         assertEquals(MediaKind.TRACK, PlexMappers.mediaItem(obj("""{"ratingKey":"711","type":"audio"}""")).kind)
+    }
+
+    @Test
+    fun `a bare director name is kept without an id and a tag loses its role`() {
+        val item = PlexMappers.mediaItem(obj("""{"ratingKey":"1","type":"movie","Director":["Ann",{"id":7,"tag":"Bo","role":"Director"}]}"""))
+        assertEquals(listOf(MediaRole(tag = "Ann"), MediaRole("7", "Bo")), item.directors)
     }
 
     // media versions + image arrays

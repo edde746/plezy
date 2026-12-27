@@ -1325,7 +1325,49 @@ class MediaDetailStoreTest {
         val store = store("m")
         runCurrent()
         assertEquals(listOf("Ann", "Dee"), store.state.value.cast.map { it.name })
-        assertEquals("d", store.castRoute(1)?.personId)
+        assertEquals("d", store.personRoute(store.state.value.cast[1].credit!!)?.personId)
+    }
+
+    @Test
+    fun `each director with an id opens their titles and one without stays plain`() = runTest {
+        val directors = listOf(MediaRole("7", "Ann", thumbPath = "/ann"), MediaRole(null, "Bo"), MediaRole("9", "Cy"))
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(directors = directors) }, null) }
+        val store = store("m")
+        runCurrent()
+        val row = store.state.value.info.single { it.label == T.discover.directors }
+        assertEquals(listOf("Ann", "Bo", "Cy").joinToString(T.detail.listSeparator), row.value)
+        assertEquals(listOf("Ann", "Bo", "Cy"), row.links.map { it.text })
+        assertEquals(listOf(Route.Person(serverId, "7", "Ann", "/ann"), null, Route.Person(serverId, "9", "Cy")), row.links.map { store.personRoute(it.credit) })
+    }
+
+    @Test
+    fun `an actor who also directs opens from each credit with its own line`() = runTest {
+        backend.detail = { _, _ ->
+            ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(roles = listOf(MediaRole("7", "Ann", "Hero")), directors = listOf(MediaRole("7", "Ann"))) }, null)
+        }
+        val store = store("m")
+        runCurrent()
+        assertEquals("Hero", store.personRoute(store.state.value.cast.single().credit!!)?.characterName)
+        assertNull(store.personRoute(store.state.value.info.single().links.single().credit)?.characterName)
+    }
+
+    @Test
+    fun `an actor in two roles opens each with that role and a blank id opens nothing`() = runTest {
+        val roles = listOf(MediaRole("7", "Ann", "Hero"), MediaRole("7", "Ann", "Twin"), MediaRole(" ", "Bo", "Guard"))
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(roles = roles) }, null) }
+        val store = store("m")
+        runCurrent()
+        assertEquals(listOf("Hero", "Twin", null), store.state.value.cast.map { store.personRoute(it.credit!!)?.characterName })
+    }
+
+    @Test
+    fun `directors without ids are plain text`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(directors = listOf(MediaRole(null, "Ann"))) }, null) }
+        val store = store("m")
+        runCurrent()
+        val row = store.state.value.info.single { it.label == T.discover.director }
+        assertEquals("Ann", row.value)
+        assertEquals(emptyList(), row.links)
     }
 
     @Test
@@ -1371,8 +1413,28 @@ class MediaDetailStoreTest {
         runCurrent()
         assertTrue(down.menuPlace().offline)
         assertEquals(listOf("Ann"), down.state.value.cast.map { it.name })
-        assertNull(down.castRoute(0))
-        assertEquals("a", up.castRoute(0)?.personId)
+        assertNull(down.personRoute(MediaRole("a", "Ann")))
+        assertEquals("a", up.personRoute(MediaRole("a", "Ann"))?.personId)
+    }
+
+    @Test
+    fun `offline the director leads nowhere while the server is down`() = runTest {
+        val movie = item("movie", MediaKind.MOVIE) { copy(directors = listOf(MediaRole("7", "Ann"))) }
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = movie
+            override fun seasons(show: MediaItem) = emptyList<MediaItem>()
+            override fun episodes(show: MediaItem) = emptyList<MediaItem>()
+            override suspend fun onDeck(show: MediaItem) = null
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        val down = store("movie", offline = true, extra = { deps ->
+            DetailDeps({ null }, deps.watchActions, deps.watchState, deps.watchEvents, deps.deletions, deps.play, deps.cardOptions, deps.tv, offline = deps.offline)
+        })
+        val up = store("movie", offline = true)
+        runCurrent()
+        assertNull(down.personRoute(down.state.value.info.single().links.single().credit))
+        assertEquals("7", up.personRoute(up.state.value.info.single().links.single().credit)?.personId)
     }
 
     @Test

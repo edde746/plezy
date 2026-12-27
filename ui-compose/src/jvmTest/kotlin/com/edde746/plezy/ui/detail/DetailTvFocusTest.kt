@@ -37,10 +37,13 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRole
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
+import com.edde746.plezy.ui.components.LocalOpenRoute
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.menu.MediaMenuHost
 import com.edde746.plezy.ui.menu.MenuAnchor
@@ -214,6 +217,43 @@ class DetailTvFocusTest {
         mainClock.autoAdvance = true
         press(Key.Back)
         assertEquals(Route.Home, fixture.navigator.current)
+    }
+
+    /**
+     * Each director with a page is a stop under the cast, Left and Right between them past one without; Select opens
+     * their titles, and Back comes back to them.
+     */
+    @Test
+    fun eachDirectorOpensTheirTitlesAndBackComesBackToThem() = runComposeUiTest {
+        val directors = listOf(MediaRole("d1", "Denis Villeneuve"), MediaRole(null, "Nobody"), MediaRole("d2", "Jane Doe"))
+        val fixture = DetailFixture.movie(tv = true, directors = directors)
+        setContent {
+            val stack by fixture.navigator.backStack.collectAsState()
+            CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides { fixture.navigator.navigate(it) }) {
+                TvFrame(onView = { stack.last() == fixture.route }) {
+                    val saved = rememberSaveableStateHolder()
+                    if (stack.last() == fixture.route) {
+                        saved.SaveableStateProvider("detail") {
+                            val state by fixture.store.state.collectAsState()
+                            DetailContent(state, fixture.intents)
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(listOf("detail.extra.0", "detail.cast.0", "detail.info.0"), walk(Key.DirectionDown, 3))
+        assertEquals(listOf("detail.info.2", "detail.info.2"), walk(Key.DirectionRight, 2))
+        assertEquals(listOf("detail.info.0", "detail.info.0"), walk(Key.DirectionLeft, 2))
+        press(Key.DirectionDown)
+        assertEquals("detail.info.0", probe.focused)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d2", "Jane Doe"), fixture.navigator.current)
+
+        runOnIdle { fixture.navigator.back() }
+        waitForIdle()
+        assertEquals("detail.info.2", probe.focused)
     }
 
     /** Back from a related hub's View All grid gives focus back to the hub's View All card. */

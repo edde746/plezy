@@ -20,6 +20,7 @@ import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
@@ -1235,12 +1236,14 @@ class MediaDetailStore(
 
     // Navigation.
 
-    /** The actor screen of cast member [index]; null without a person id, and for a download whose server is down. */
-    fun castRoute(index: Int): Route.Person? {
+    /**
+     * The page of a cast member's or a director's [credit] (its own role line), asked as the cast card or the name is
+     * drawn (without one it is plain); null without a person id, and for a download whose server is down.
+     */
+    fun personRoute(credit: MediaRole): Route.Person? {
         if (offline && client == null) return null
-        val role = item?.let(::castOf)?.getOrNull(index) ?: return null
-        val id = role.id?.takeIf { it.isNotBlank() } ?: return null
-        return Route.Person(route.serverId, id, role.tag, role.thumbPath, role.role)
+        val id = credit.id?.takeIf { it.isNotBlank() } ?: return null
+        return Route.Person(route.serverId, id, credit.tag, credit.thumbPath, credit.role)
     }
 
     /** [item]'s cast as it shows: actors without a name are skipped. */
@@ -1431,7 +1434,7 @@ class MediaDetailStore(
                 )
             },
             cast = castOf(shown).map { role ->
-                CastUi(role.id, role.tag, role.role, art(role.thumbPath, ImageKind.SQUARE))
+                CastUi(role.id, role.tag, role.role, art(role.thumbPath, ImageKind.SQUARE), credit = role)
             },
             extras = shownExtras().map { it.toCardUi(client, options) },
             related = related(),
@@ -1606,10 +1609,17 @@ class MediaDetailStore(
     )
 
     private fun infoRows(shown: MediaItem): List<InfoRowUi> {
-        val directors = shown.directors.orEmpty()
+        val directors = shown.directors.orEmpty().filter { it.tag.isNotBlank() }
+        val links = directors.map { InfoLinkUi(it.tag, it) }
         return listOfNotNull(
             shown.studio?.takeIf { it.isNotBlank() }?.let { InfoRowUi(T.discover.studio, it) },
-            directors.takeIf { it.isNotEmpty() }?.let { InfoRowUi(if (it.size > 1) T.discover.directors else T.discover.director, it.joinToString(T.detail.listSeparator)) },
+            directors.takeIf { it.isNotEmpty() }?.let {
+                InfoRowUi(
+                    if (it.size > 1) T.discover.directors else T.discover.director,
+                    it.joinToString(T.detail.listSeparator) { director -> director.tag },
+                    links.takeIf { links.any { link -> !link.credit.id.isNullOrBlank() } }.orEmpty(),
+                )
+            },
             formatContentRating(shown.contentRating).takeIf { it.isNotEmpty() }?.let { InfoRowUi(T.libraries.filterCategories.contentRating, it) },
         )
     }

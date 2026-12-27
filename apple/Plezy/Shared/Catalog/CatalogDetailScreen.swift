@@ -397,7 +397,7 @@ private struct CatalogSections: View {
                 ShelfRow(title: state.castTitle, items: Array(state.cast.enumerated()), id: \.offset) { index, member in
                     let person = state.personRoute(index: Int32(index))
                     DetailCastCard(
-                        member: CastUi(personId: nil, name: member.name, role: member.secondary, image: Artwork.companion.fixed(url: member.imageUrl)),
+                        member: CastUi(personId: nil, name: member.name, role: member.secondary, image: Artwork.companion.fixed(url: member.imageUrl), credit: nil),
                         width: dimens.cardWidth(.poster) * 0.8,
                         action: person.map { route -> () -> Void in { navigate(route) } }
                     )

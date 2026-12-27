@@ -4,6 +4,7 @@ import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.downloads.DownloadButtonSpec
@@ -260,6 +261,18 @@ data class CastUi(
     /** The character played. */
     val role: String?,
     val image: Artwork?,
+    /** The credit a press opens ([MediaDetailStore.personRoute]); null where no person page exists (a catalog title's). */
+    val credit: MediaRole? = null,
 )
 
-data class InfoRowUi(val label: String, val value: String)
+/**
+ * A label and its value ("Studio" → "A24"). A value of names some of which have a person's page is [links] too, in
+ * [value]'s order, joined by the list separator; else [links] is empty.
+ */
+data class InfoRowUi(val label: String, val value: String, val links: List<InfoLinkUi> = emptyList())
+
+/**
+ * A name in an [InfoRowUi]'s value: a press opens the page of its [credit] ([MediaDetailStore.personRoute], as a cast
+ * member's); plain text without one.
+ */
+data class InfoLinkUi(val text: String, val credit: MediaRole)

@@ -44,8 +44,9 @@ struct DetailTvPage: View {
     @State private var showingDetails = false
     /// The episode row's frame in the page's content while it shows (Apple TV).
     @State private var episodeRow: CGRect?
-    /// The height of the studio, directors and rating under the rail while they show (Apple TV).
-    @State private var factsHeight: CGFloat?
+    /// Where the gap over the studio, directors and rating under the rail starts in the page's content while they show
+    /// (Apple TV).
+    @State private var factsTop: CGFloat?
     /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
     /// and focus coming back are given until the user moves.
     @State private var moves = 0
@@ -98,7 +99,7 @@ struct DetailTvPage: View {
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                     #if os(tvOS)
-                    .scrollTargetBehavior(PageStops(row: episodeRow, facts: factsHeight))
+                    .scrollTargetBehavior(PageStops(row: episodeRow, facts: factsTop))
                     .onChange(of: focus) { _, key in rest(scroller, focus: key) }
                     #endif
                 }
@@ -317,10 +318,12 @@ struct DetailTvPage: View {
             DetailSupplements(state: state, store: store, menu: menu, navigate: navigate)
             if !state.info.isEmpty {
                 // Its own name: the hero's block above is `detail.info`.
-                DetailInformation(rows: state.info, focusStop: false, id: "detail.facts")
+                DetailInformation(rows: state.info, focusStop: false, id: "detail.facts", personRoute: { store.personRoute(credit: $0) })
                     .padding(.horizontal, sides)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { factsHeight = $0 }
-                    .onDisappear { factsHeight = nil }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.pageSpace)).minY } action: {
+                        factsTop = $0 - dimens.sectionSpacing
+                    }
+                    .onDisappear { factsTop = nil }
             }
         }
         .environment(\.dimens.screenPadding, sides)
@@ -476,8 +479,9 @@ private extension String {
 /// meets the screen's bottom, and the hero's logo above went off the top. A target past that place by less than the
 /// row's height (the engine's, for a card of the row) stops there; one further on (to the rows under the episodes, whose
 /// cards lie more than that below) is left as it is. While the studio, directors and rating show under the rail (`facts`,
-/// their height): a target short of the page's end by less than that (the engine's, for a card of the last rail) goes
-/// on to the end, so they show whole though nothing in them takes focus.
+/// where the gap over them starts in the content): a target whose foot reaches that gap (the engine's for a card of the
+/// last rail, or the episode row's stop when the episodes are the last rail) goes on to the page's end, so they show
+/// whole though nothing in them may take focus.
 private struct PageStops: ScrollTargetBehavior {
     let row: CGRect?
     let facts: CGFloat?
@@ -491,7 +495,8 @@ private struct PageStops: ScrollTargetBehavior {
         }
         if let facts {
             let end = context.contentSize.height - context.containerSize.height
-            if target.rect.minY < end, end - target.rect.minY < facts {
+            // The page's top (the hero's, as Play or Up brings it) stays the top.
+            if target.rect.minY > 0, target.rect.minY < end, target.rect.minY + context.containerSize.height >= facts - 1 {
                 target.rect.origin.y = end
             }
         }

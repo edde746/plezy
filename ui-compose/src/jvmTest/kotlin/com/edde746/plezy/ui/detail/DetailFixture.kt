@@ -199,8 +199,14 @@ internal class DetailFixture(
         fun item(id: String, kind: MediaKind, title: String, block: MediaItem.() -> MediaItem = { this }) =
             MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = kind, title = title, serverId = SERVER).block()
 
-        /** A movie in two versions with a trailer, one actor, a studio and [overview]; it can be downloaded. */
-        fun movie(tv: Boolean, overview: String = LONG_OVERVIEW, offline: Boolean = false, related: List<MediaHub> = emptyList()) = DetailFixture(
+        /** A movie in two versions with a trailer, one actor, a studio, [directors] and [overview]; it can be downloaded. */
+        fun movie(
+            tv: Boolean,
+            overview: String = LONG_OVERVIEW,
+            offline: Boolean = false,
+            related: List<MediaHub> = emptyList(),
+            directors: List<MediaRole>? = null,
+        ) = DetailFixture(
             item("movie", MediaKind.MOVIE, "Arrival") {
                 copy(
                     summary = overview,
@@ -208,6 +214,7 @@ internal class DetailFixture(
                     trailerKey = "/library/metadata/trailer",
                     roles = listOf(MediaRole(id = "p1", tag = "Amy Adams", role = "Louise Banks")),
                     studio = "Paramount",
+                    directors = directors,
                 )
             },
             extras = listOf(item("trailer", MediaKind.MOVIE, "Trailer")),

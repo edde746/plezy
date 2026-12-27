@@ -16,7 +16,10 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.navigation.Route
@@ -32,6 +36,7 @@ import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.backOwner
+import com.edde746.plezy.ui.components.LocalOpenRoute
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.FocusedProbe
@@ -40,6 +45,7 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A phone's detail under a keyboard's arrows: where Up and Down from the action row go, the walk back up from the
@@ -76,6 +82,48 @@ class DetailPageFocusTest {
         assertEquals("detail.extra.0", probe.focused)
         press(Key.DirectionUp)
         assertEquals("detail.cast.0", probe.focused)
+    }
+
+    /** Under a keyboard each director with a page is a stop at the page's foot, Enter opening their titles. */
+    @Test
+    fun theArrowsReachEachDirectorAndEnterOpensTheirTitles() = runComposeUiTest {
+        val fixture = DetailFixture.movie(tv = false, overview = "A linguist talks to the visitors.", directors = DIRECTORS)
+        detail(fixture)
+        repeat(MAX_STEPS) { if (probe.focused != "detail.info.0") press(Key.DirectionDown) }
+        assertEquals("detail.info.0", probe.focused)
+        press(Key.DirectionRight)
+        assertEquals("detail.info.2", probe.focused)
+        press(Key.Enter)
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d2", "Jane Doe"), fixture.navigator.current)
+    }
+
+    /** Names too long to share a line wrap, and Right still goes from one to the next on the line below. */
+    @Test
+    fun rightReachesADirectorOnTheNextLine() = runComposeUiTest {
+        val long = listOf(MediaRole("d1", "Alexandria Montgomery Featherstonehaugh"), MediaRole("d2", "Bartholomew Cunningham Worthington"))
+        val fixture = DetailFixture.movie(tv = false, overview = "A linguist talks to the visitors.", directors = long)
+        detail(fixture)
+        repeat(MAX_STEPS) { if (probe.focused != "detail.info.0") press(Key.DirectionDown) }
+        assertEquals("detail.info.0", probe.focused)
+        val first = onNodeWithText(long[0].tag).getBoundsInRoot()
+        val second = onNodeWithText(long[1].tag).getBoundsInRoot()
+        assertTrue(second.top >= first.bottom, "the names share a line: $first $second")
+        press(Key.DirectionRight)
+        assertEquals("detail.info.1", probe.focused)
+        press(Key.DirectionRight)
+        assertEquals("detail.info.1", probe.focused)
+        press(Key.DirectionLeft)
+        assertEquals("detail.info.0", probe.focused)
+    }
+
+    /** A tap on a director's name opens their titles; a name without a page is plain text. */
+    @Test
+    fun aTapOnADirectorOpensTheirTitles() = runComposeUiTest {
+        val fixture = DetailFixture.movie(tv = false, overview = "A linguist talks to the visitors.", directors = DIRECTORS)
+        detail(fixture)
+        onNodeWithText("Nobody").performScrollTo().assertHasNoClickAction()
+        onNodeWithText("Denis Villeneuve").performScrollTo().performClick()
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d1", "Denis Villeneuve"), fixture.navigator.current)
     }
 
     /** A page opened for an episode waits for its action row, without which its rows don't show, then goes to the episode. */
@@ -131,6 +179,7 @@ class DetailPageFocusTest {
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),
                 LocalLayoutProbe provides probe,
+                LocalOpenRoute provides { fixture.navigator.navigate(it) },
             ) {
                 PlezyTheme {
                     Box(Modifier.size(411.dp, 760.dp)) {
@@ -155,5 +204,6 @@ class DetailPageFocusTest {
     private companion object {
         /** More presses than any walk here takes. */
         const val MAX_STEPS = 20
+        val DIRECTORS = listOf(MediaRole("d1", "Denis Villeneuve"), MediaRole(null, "Nobody"), MediaRole("d2", "Jane Doe"))
     }
 }

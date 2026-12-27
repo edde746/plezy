@@ -158,7 +158,7 @@ class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAda
         "tagline" to item.tagline.orEmpty(),
         "summary" to item.summary.orEmpty(),
         "genre" to item.genres.orEmpty(),
-        "director" to item.directors.orEmpty(),
+        "director" to item.directors.orEmpty().map { it.tag },
         "writer" to item.writers.orEmpty(),
         "producer" to item.producers.orEmpty(),
         "country" to item.countries.orEmpty(),

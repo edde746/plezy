@@ -304,7 +304,7 @@ private struct DetailNarrowLayout: View {
                             .padding(.top, dimens.sectionSpacing)
                     }
                     if !parts.state.info.isEmpty {
-                        DetailInformation(rows: parts.state.info)
+                        DetailInformation(rows: parts.state.info, personRoute: { parts.store.personRoute(credit: $0) })
                             .padding(sides.insets)
                             .padding(.top, dimens.sectionSpacing)
                     }
@@ -555,7 +555,7 @@ private struct DetailWideLayout: View {
                                 .padding(.vertical, 8)
                         }
                         if !parts.state.info.isEmpty {
-                            DetailInformation(rows: parts.state.info).frame(width: textWidth, alignment: .leading)
+                            DetailInformation(rows: parts.state.info, personRoute: { parts.store.personRoute(credit: $0) }).frame(width: textWidth, alignment: .leading)
                         }
                         if !shelvesBeside && parts.hasSupplements {
                             parts.supplements()
