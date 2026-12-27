@@ -16,6 +16,7 @@ import com.edde746.plezy.PlezyActivity
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.homescreen.HomeScreen
 import com.edde746.plezy.presentation.homescreen.HomeScreenArtwork
+import com.edde746.plezy.presentation.homescreen.HomeScreenPoster
 import com.edde746.plezy.presentation.homescreen.HomeScreenShelf
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -91,17 +92,23 @@ internal class WatchNext private constructor(context: Context) : HomeScreen {
         val rows = rows() ?: return
         val owner = shelf.ownerId
         val budget = ShelfArtwork.Budget()
-        val previousPosters = rows.associate { it.program.key to it.program.posterUri }
+        val previousRows = rows.associate { it.program.key to it.program }
         val programs = if (owner == null) {
             emptyList()
         } else {
             shelf.items.map { item ->
                 if (stale(shelf)) return
-                // A poster that fails keeps the one the row had.
                 if (item.posterSource == null) Log.i(TAG) { "${item.contentId} has no poster" }
-                val poster = item.posterSource?.let { posters.fetch(owner, it, budget)?.toString() }
-                    ?: previousPosters[watchNextKey(owner, item.contentId)]?.takeIf { posters.file(Uri.parse(it))?.isFile == true }
-                item.toWatchNextProgram(owner, intentUri(item.playUrl), poster)
+                val sources = listOfNotNull(item.posterSource?.let { HomeScreenPoster(it, item.uprightPoster) }) + item.posterFallbacks
+                val poster = sources.firstNotNullOfOrNull { source ->
+                    if (stale(shelf)) return
+                    posters.fetch(owner, source.source, budget)?.let { it.toString() to source.upright }
+                }
+                val program = item.copy(uprightPoster = poster?.second == true).toWatchNextProgram(owner, intentUri(item.playUrl), poster?.first)
+                // Where every source fails, the row keeps the poster it had, in its shape.
+                val previous = previousRows[program.key]
+                val kept = previous?.posterUri?.takeIf { poster == null && posters.file(Uri.parse(it))?.isFile == true }
+                if (kept == null) program else program.copy(posterUri = kept, posterAspectRatio = previous.posterAspectRatio)
             }
         }
         val plan = planWatchNext(owner, programs, rows, removed())

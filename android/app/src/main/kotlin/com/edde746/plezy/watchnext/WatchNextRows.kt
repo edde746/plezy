@@ -36,7 +36,7 @@ internal fun watchNextKey(ownerId: String, contentId: String): String = "$ownerI
  * [this] item of [ownerId] as its Watch Next row: an episode as [WatchNextPrograms.TYPE_TV_EPISODE] with its title and
  * numbers, anything else as [WatchNextPrograms.TYPE_MOVIE]; [WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE] when it
  * resumes somewhere, else [WatchNextPrograms.WATCH_NEXT_TYPE_NEXT]; the poster ([posterUri], the app's own copy) at
- * 16:9; the duration and position only with a duration. [intentUri] is what selecting the row starts: the item's link,
+ * 16:9, or 2:3 for an upright one; the duration and position only with a duration. [intentUri] is what selecting the row starts: the item's link,
  * in this app.
  */
 internal fun HomeScreenItem.toWatchNextProgram(ownerId: String, intentUri: String, posterUri: String?): WatchNextProgram {
@@ -53,7 +53,7 @@ internal fun HomeScreenItem.toWatchNextProgram(ownerId: String, intentUri: Strin
         seasonNumber = seasonNumber?.takeIf { episode }?.toString(),
         episodeNumber = episodeNumber?.takeIf { episode }?.toString(),
         posterUri = posterUri,
-        posterAspectRatio = posterUri?.let { WatchNextPrograms.ASPECT_RATIO_16_9 },
+        posterAspectRatio = posterUri?.let { if (uprightPoster) WatchNextPrograms.ASPECT_RATIO_2_3 else WatchNextPrograms.ASPECT_RATIO_16_9 },
         durationMillis = duration,
         lastPlaybackPositionMillis = if (duration > 0) positionMillis.coerceIn(0, Int.MAX_VALUE.toLong()).toInt() else 0,
         lastEngagementMillis = lastEngagedMillis,
