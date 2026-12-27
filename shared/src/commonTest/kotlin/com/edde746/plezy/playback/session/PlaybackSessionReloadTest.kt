@@ -10,10 +10,16 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
+import com.edde746.plezy.playback.source.FakePlaybackServers
+import com.edde746.plezy.plex.TEST_SERVER_ID
+import com.edde746.plezy.plex.jsonResponse
+import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -29,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** How a play starts and how an in-place reload runs: one at a time, the newest play winning. */
 class PlaybackSessionReloadTest {
-    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, SessionBackend(backend = backend))
+    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, sessionBackend(backend))
 
     @Test
     fun aPlayOnAServerWithoutAClientFailsAsUnavailableAndLoadsNothing() = runTest {
@@ -40,6 +46,46 @@ class PlaybackSessionReloadTest {
             assertEquals(PlaybackFailureReason.SERVER_UNAVAILABLE, failure.reason)
             assertEquals(emptyList(), backend.initializations)
             assertEquals(emptyList(), engine.loads)
+        }
+    }
+
+    /** Plex's subtitle results are the item's: one found before or during a switch to another version still downloads. */
+    @Test
+    fun aSubtitleFoundWhileTheItemReloadsDownloads() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val puts = mutableListOf<String>()
+        fun media(id: Int) = """{"id":$id,"container":"mkv","Part":[{"id":$id,"key":"/library/parts/$id/file.mkv","Stream":[]}]}"""
+        val plex = testPlexClient(
+            { request ->
+                val path = request.url.encodedPath
+                when {
+                    request.method == HttpMethod.Put -> jsonResponse("").also { puts += path }
+                    path == "/library/metadata/42/subtitles" -> {
+                        answer.await()
+                        jsonResponse("""{"MediaContainer":{"Stream":[{"id":"7","key":"/sub/7","codec":"srt","languageCode":"en"}]}}""")
+                    }
+                    path == "/library/metadata/42" ->
+                        jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"movie","title":"Movie","Media":[${media(1)},${media(2)}]}]}}""")
+                    else -> jsonResponse("{}")
+                }
+            },
+            scope = backgroundScope,
+        )
+        with(SessionRig(this, servers = FakePlaybackServers(plex))) {
+            session.start(PlayRequest.Item(ServerId(TEST_SERVER_ID), "42", item = movie("42").copy(serverId = TEST_SERVER_ID)))
+            runCurrent()
+            open(600.0)
+            val search = async { session.searchSubtitles("en", null) }
+            runCurrent()
+            session.selectVersion(1)
+            idle()
+            assertEquals(2, engine.loads.size, "the other version loaded")
+            answer.complete(Unit)
+            val hit = search.await().single()
+            // It then waits for the server to list the subtitle, by the real clock.
+            backgroundScope.launch { session.downloadSubtitle(hit.key) }
+            runCurrent()
+            assertEquals(listOf("/library/metadata/42/subtitles"), puts.filter { it.endsWith("subtitles") })
         }
     }
 
@@ -87,6 +133,23 @@ class PlaybackSessionReloadTest {
             assertEquals(60.0, engine.loads.last().startSeconds)
             assertEquals(false, engine.pauses.last(), "playing before, playing after")
             assertFalse(session.info.value.resolving)
+        }
+    }
+
+    @Test
+    fun `a pick before the last picks file shows a picture opens at the same position`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(200.0)
+            session.selectVersion(1)
+            idle()
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals("https://srv/m1/transcode/P720_2MBPS", engine.loads.last().url)
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            assertEquals(200.seconds, backend.initializations.last().startPosition)
         }
     }
 
@@ -355,6 +418,98 @@ class PlaybackSessionReloadTest {
             idle()
             open(600.0)
             assertTrue(engine.state.paused, "so does a reload in a room")
+        }
+    }
+
+    @Test
+    fun `a retry in a room opens paused for the room to start`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            session.roomOwnsStart = { true }
+            engine.fail("demuxer died")
+            idle()
+            session.retry()
+            idle()
+            open(600.0)
+            assertEquals(2, engine.loads.size)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun `a stream a room started recovers playing once the viewer left the room`() = runTest {
+        with(rig()) {
+            play(movie()) { it.copy(roomStart = true, qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(600.0)
+            session.roomOwnsStart = { true }
+            session.engine.setPaused(false)
+            idle()
+            session.roomOwnsStart = { false }
+            at(300.0)
+            engine.report { it.copy(eof = true) }
+            idle()
+            assertEquals(2, engine.loads.size)
+            open(600.0)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun `a dying stream whose engine pauses before it ends plays on unless the viewer paused it`() = runTest {
+        for (viewerPauses in listOf(false, true)) {
+            with(rig()) {
+                play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+                open(600.0)
+                at(300.0)
+                if (viewerPauses) session.engine.setPaused(true)
+                engine.report { it.copy(paused = true) }
+                engine.report { it.copy(eof = true) }
+                idle()
+                assertEquals(2, engine.loads.size)
+                open(600.0)
+                assertEquals(viewerPauses, engine.state.paused)
+            }
+        }
+    }
+
+    @Test
+    fun `a file that reaches its end while a failed switch resolved has ended`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(599.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            engine.report { it.copy(positionSeconds = 600.0, eof = true, paused = true) }
+            idle()
+            assertFalse(session.info.value.ended, "the switch may still open")
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 503) }
+            engine.reportsPausesLater = true
+            gate.complete(Unit)
+            idle()
+            assertTrue(session.info.value.ended)
+        }
+    }
+
+    @Test
+    fun `a file that fails while a switch resolves shows its error once the switch fails too`() = runTest {
+        with(rig()) {
+            play(movie())
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            engine.fail("Failed to open stream", kind = EngineErrorKind.OPEN)
+            idle()
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 503) }
+            gate.complete(Unit)
+            idle()
+            assertIs<PlaybackFailure.Engine>(session.info.value.failure)
+            assertTrue(engine.pauses.last(), "nothing plays behind the error")
         }
     }
 

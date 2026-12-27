@@ -100,6 +100,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var startupFailure: String?
     /// Loads and START_FILE events so far: a stats reading that spans one is of the replaced file.
     private var fileStarts: UInt64 = 0
+    /// The next speed is a watch-together room's correction (`onSpeedCorrection`).
+    private var speedCorrection = false
     /// The playback info shows (`setStatsWanted`).
     private var statsWanted = false
     /// Bumped by each change of `statsWanted`: a reading, a reply or a timer of an earlier run finds itself stale.
@@ -149,13 +151,17 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// The audio options, the AudioPassthrough setting and the speed, applied in an order that never hands a bitstream
     /// to the filter, a fold or another speed (on `queue`). Passthrough names `passthroughCodecs` and leaves
     /// `audio-exclusive` alone: on the Mac it would open every CoreAudio output, PCM included, in hog mode, and on iOS
-    /// and tvOS it is on from the start (`options`). mpv answers the writes later (`completeIfRejected` logs a
-    /// refusal), so none is rolled back here.
+    /// and tvOS it is on from the start (`options`). The user's mpv.conf keeps the options it sets; the speed is the
+    /// player's own. mpv answers the writes later (`completeIfRejected` logs a refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        codecs: { MpvAppleOutput.passthroughCodecs.joined(separator: ",") },
+        // None where mpv.conf lists its own, which stay: the app's passthrough is then never in effect.
+        codecs: { [unowned self] in
+            userConfig.appWrites(name: "audio-spdif") ? MpvAppleOutput.passthroughCodecs.joined(separator: ",") : ""
+        },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in
+            guard name == "speed" || userConfig.appWrites(name: name) else { return }
             setProperty(name, value)
             if name == "audio-spdif" { log.notice("audio-spdif = \(value.isEmpty ? "(none)" : value)") }
         }
@@ -405,10 +411,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// the clock meanwhile, and a watch-together room's guest would drift off the room. A seek back to the position
     /// before the write (or to a seek's target still on its way) drops that audio, and playback goes on at the new
     /// speed from there; the seek stays where the picture is, so it shows no buffering (`MpvLifecycle.seekInPlace`).
-    /// The other outputs keep a short buffer and need no seek.
+    /// The other outputs keep a short buffer and need no seek, nor does a room's correction (`onSpeedCorrection`): a seek
+    /// at its start and its end would cost the guest more time than it wins. The clock is then off by the correction's few
+    /// percent of the buffer until it ends, which the room allows, and right after it.
     func setSpeed(speed: Double) {
         queue.async { [self] in
-            let flush = speed != audio.accepted.rate && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
+            let correction = speedCorrection
+            speedCorrection = false
+            let flush = speed != audio.accepted.rate && !correction && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
             reconcileAudio(audio.requestRate(rate: speed))
             guard flush else { return }
             let position = seekTarget ?? lifecycle.state.positionSeconds
@@ -416,6 +426,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             seekTarget = position
             command(["seek", String(position), "absolute+exact"])
         }
+    }
+
+    /// The next `setSpeed` is a watch-together room's correction, or the way back from one (`PlatformPlayback`).
+    func onSpeedCorrection() {
+        queue.async { [self] in speedCorrection = true }
     }
 
     func setSubtitleDelay(seconds: Double) {
@@ -614,6 +629,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #if !os(tvOS)
             if let hwdec = lifecycle.state.hwdec, hwdec != "no" {
                 let answer = UncheckedBox(onResult)
+                let directory = userConfig.get(name: "screenshot-directory") ?? Self.screenshotDirectory
                 return DispatchQueue.main.async { [surface] in
                     let image = MainActor.assumeIsolated { UncheckedBox(Self.capture(surface.renderLayer)) }
                     DispatchQueue.global(qos: .userInitiated).async {
@@ -621,8 +637,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                             log.error("screenshot: no frame on the display layer")
                             return answer.value(false)
                         }
-                        let saved = FrameCapture.write(frame, to: Self.screenshotDirectory)
-                        if !saved { log.error("screenshot: couldn't write it to \(Self.screenshotDirectory)") }
+                        let saved = FrameCapture.write(frame, to: directory)
+                        if !saved { log.error("screenshot: couldn't write it to \(directory)") }
                         answer.value(KotlinBoolean(value: saved))
                     }
                 }
@@ -643,9 +659,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     #endif
 
     #if !os(tvOS)
-    /// Where screenshots go: the user's Pictures on the Mac, as on the desktops; on iPhone and iPad the app's Documents,
-    /// which the Files app shows (`UIFileSharingEnabled`). Debug builds started with `-screenshotDirectory <path>` (the
-    /// UI tests on a Mac someone works at) write there instead.
+    /// Where screenshots go unless the user's mpv.conf says (`screenshot-directory`): the user's Pictures on the Mac, as
+    /// on the desktops; on iPhone and iPad the app's Documents, which the Files app shows (`UIFileSharingEnabled`).
+    /// Debug builds started with `-screenshotDirectory <path>` (the UI tests on a Mac someone works at) write there
+    /// instead.
     private static let screenshotDirectory: String = {
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "screenshotDirectory") { return path }
@@ -1103,7 +1120,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 lifecycle.unavailable(name: name)
             }
             if name == "video-params" {
-                ambientLighting.onVideoParams(displayAspect: MpvState.shared.displayAspect(videoParams: value.string))
+                let aspect = MpvState.shared.displayAspect(videoParams: value.string)
+                ambientLighting.onVideoParams(displayAspect: aspect)
+                #if os(macOS)
+                if let aspect = aspect?.doubleValue {
+                    DispatchQueue.main.async { [surface] in
+                        MainActor.assumeIsolated { surface.pictureInPicture.shape(aspect) }
+                    }
+                }
+                #endif
             }
             if name == "audio-out-params/format" {
                 log.notice("audio-out-params/format = \(value.string ?? "none")")

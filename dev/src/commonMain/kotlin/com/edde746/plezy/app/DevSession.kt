@@ -227,10 +227,11 @@ private suspend fun AppSession.devMusicItem(serverId: String, title: String, kin
  * Signs the active profile in to [seerr] with its local account ([activeDevProfile]).
  */
 private suspend fun AppSession.signInToSeerr(seerr: DevSeerr) {
-    awaitAccounts(activeDevProfile().id)
+    val profileId = activeDevProfile().id
+    awaitAccounts(profileId)
     val instance = this.seerr.auth.probeFirstReachable(seerr.url)
     val signedIn = this.seerr.auth.signInWithLocal(instance.baseUrl, seerr.email, seerr.password)
-    this.seerr.adoptSession(signedIn.copy(instanceLabel = instance.settings.instanceLabel, product = instance.settings.product))
+    this.seerr.adoptSession(profileId, signedIn.copy(instanceLabel = instance.settings.instanceLabel, product = instance.settings.product))
 }
 
 /**

@@ -65,7 +65,9 @@ internal class FakeNativeDownloader : NativeDownloader {
     var taskForIdHandler: suspend (String) -> DownloadTask? = { id -> tasks().firstOrNull { it.taskId == id } }
     var pauseHandler: suspend (DownloadTask) -> Boolean = { false }
     var resumeHandler: suspend (DownloadTask) -> Boolean = { false }
-    var resetHandler: suspend () -> Int = { 0 }
+
+    /** Called with the ids handed to [cancelTasksWithIds]. */
+    var cancelHandler: suspend (Collection<String>) -> Unit = {}
 
     /** Where each base directory resolves; [BaseDirectory.ROOT] is the file system root. */
     val bases = mutableMapOf(BaseDirectory.ROOT to "/")
@@ -109,6 +111,7 @@ internal class FakeNativeDownloader : NativeDownloader {
     override suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean {
         calls += "cancel:${taskIds.joinToString(",")}"
         cancelledIds += taskIds
+        cancelHandler(taskIds)
         return true
     }
 
@@ -119,8 +122,6 @@ internal class FakeNativeDownloader : NativeDownloader {
     override suspend fun retryUnreachable() {
         calls += "retryUnreachable"
     }
-
-    override suspend fun reset(): Int = resetHandler()
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = 0
 
@@ -274,6 +275,9 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
     lateinit var storage: DownloadStorageService
         private set
 
+    /** Every address the Jellyfin and Emby servers are known under. */
+    var serverAddresses = emptyList<String>()
+
     /**
      * The app's main thread for the managers and controllers: a manager keeps its state (the queue drain's guard, its
      * maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it. A test that checks a
@@ -422,7 +426,9 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
             }
             val harness = DmsHarness(StorageRoot("plezy-dms-"), data)
             if (safBaseUri != null) harness.data.deviceSettings.setCustomDownloadPath(safBaseUri, DownloadStorageService.PATH_TYPE_SAF)
-            harness.storage = DownloadStorageService(harness.root.platform(supportsSaf = safBaseUri != null), harness.data.deviceSettings)
+            harness.storage = DownloadStorageService(
+                harness.root.platform(supportsSaf = safBaseUri != null), harness.data.deviceSettings, serverAddresses = { harness.serverAddresses },
+            )
             harness.storage.initialize()
             return harness
         }

@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import dev.edde746.trackers.ExternalIds as TrackerIds
 
 /**
  * Marks the user makes by hand (and offline replays, download syncs, a player app's completion), after the media
@@ -40,7 +41,7 @@ class TrackerManualMarksTest {
     }
 
     private suspend fun TrackerFixture.mark(item: MediaItem, watched: Boolean = true) {
-        coordinator.watchMarks.mark(item, backend, watched)
+        coordinator.watchMarks.prepare(item, backend, watched)()
         drain()
     }
 
@@ -64,6 +65,109 @@ class TrackerManualMarksTest {
         f.mark(season)
         assertEquals(listOf("watched $show:1:1, $show:1:2"), f.calls(SIMKL))
         assertEquals(listOf(false, false), f.resolver.currentEpisode, "the server's rollup already counts them")
+    }
+
+    @Test
+    fun aPartlyWatchedSeasonSendsOnlyTheEpisodesNotWatchedBeforeTheMark() = runTest {
+        val f = fixture(SIMKL)
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1), bareEpisode(2)))
+        val marks = f.hub.watchMarks { f.profileId }
+        val tell = marks.prepare(season, f.backend, true)
+        // The server has them all watched now.
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 2), bareEpisode(2).copy(viewCount = 1)))
+        tell()
+        f.drain()
+        assertEquals(listOf("watched $show:1:2"), f.calls(SIMKL))
+    }
+
+    @Test
+    fun aSeasonWhoseEpisodesCouldntBeReadBeforeTheMarkReachesOnlyTheProgressTrackers() = runTest {
+        val f = fixture(SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.backend.playableDescendants = { error("server busy") }
+        val tell = f.coordinator.watchMarks.prepare(season, f.backend, true)
+        f.descendants("season-1" to listOf(bareEpisode(1), bareEpisode(2)))
+        tell()
+        f.drain()
+        assertEquals(emptyList(), f.calls(SIMKL), "the ones watched before would count twice")
+        assertEquals(listOf("watched 21@2"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun anEpisodeBeingWatchedAgainIsNotSentAsNew() = runTest {
+        val f = fixture(SIMKL)
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1, viewOffsetMs = 60_000, durationMs = 1_400_000), bareEpisode(2)))
+        f.mark(season)
+        assertEquals(listOf("watched $show:1:2"), f.calls(SIMKL))
+    }
+
+    @Test
+    fun aServiceConnectedBetweenTheReadAndTheMarkGetsNoHistory() = runTest {
+        val f = TrackerFixture(this, services = listOf(SIMKL)).also { fixtures += it }
+        f.settle()
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1), bareEpisode(2)))
+        val tell = f.coordinator.watchMarks.prepare(season, f.backend, true)
+        f.connect(SIMKL)
+        tell()
+        f.drain()
+        assertEquals(emptyList(), f.calls(SIMKL))
+    }
+
+    @Test
+    fun anUnwatchedSeasonWithoutAKnownPlaceLeavesTheEntryAlone() = runTest {
+        val f = fixture(MYANIMELIST, idResolver = unmapped)
+        f.descendants("season-1" to listOf(bareEpisode(1)), "show" to episodeItems("show", 3))
+        f.mark(season, watched = false)
+        assertEquals(emptyList(), f.calls(MYANIMELIST), "it may hold an earlier season's progress")
+        f.mark(showItem("show"), watched = false)
+        assertEquals(listOf("unwatched 21@1"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun aFileWithTwoEpisodesMarksBothInHistory() = runTest {
+        val f = fixture(SIMKL)
+        val double = episodeItem(show, 1, 1).copy(indexEnd = 2)
+        f.mark(double)
+        assertEquals(listOf("watched $show:1:1", "watched $show:1:2"), f.calls(SIMKL))
+
+        f.descendants("season-1" to listOf(double, bareEpisode(3)))
+        f.mark(season)
+        assertEquals("watched $show:1:1, $show:1:2, $show:1:3", f.calls(SIMKL).last())
+    }
+
+    @Test
+    fun anEpisodeGoesToHistoryWithItsOwnIdsOnlyForTheFirstOfItsFile() = runTest {
+        val f = fixture(SIMKL)
+        val double = episodeItem(show, 1, 1).copy(indexEnd = 2)
+        f.resolver.episodeIds[double.id] = ExternalIds(tvdb = 349232)
+        f.mark(double)
+        assertEquals(listOf(TrackerIds(tvdb = 349232), null), f.log.map { it.context?.episodeIds })
+
+        f.log.clear()
+        f.descendants("season-1" to listOf(double, bareEpisode(3)))
+        f.mark(season)
+        assertEquals(listOf(listOf(double.id, "e1-3")), f.resolver.episodeIdReads.drop(1), "one read for the season")
+        assertEquals(TrackerIds(tvdb = 349232), f.log.single().context?.episodeIds)
+    }
+
+    @Test
+    fun anEpisodeWithoutItsNumbersGoesByItsOwnIdsToHistoryTrackersOnly() = runTest {
+        val f = fixture(TRAKT, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        val unnumbered = episodeItem(show, 1, 1).copy(index = null)
+        f.resolver.episodeIds[unnumbered.id] = ExternalIds(tvdb = 349232)
+        f.mark(unnumbered)
+        assertEquals(listOf("watched $show:1:null"), f.calls(TRAKT))
+        assertEquals(TrackerIds(tvdb = 349232), f.log.single().context?.episodeIds)
+        assertEquals(emptyList(), f.calls(MYANIMELIST), "a series counter needs the number")
+    }
+
+    @Test
+    fun anEpisodeIsLookedUpByItsOwnIdsOnlyWhenAHistoryTrackerWritesIt() = runTest {
+        val f = fixture(MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.mark(episodeItem(show, 1, 4))
+        assertEquals(emptyList(), f.resolver.episodeIdReads)
     }
 
     @Test
@@ -93,18 +197,24 @@ class TrackerManualMarksTest {
         assertEquals(listOf("watched 101@2", "watched 102@2"), f.calls(ANILIST))
     }
 
+    /** Every episode is on one entry, whose progress and places can't be told. */
+    private val unmapped = object : TrackerIdResolver {
+        override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = null
+
+        override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean) =
+            ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
+
+        override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = null
+
+        override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> = emptyMap()
+
+        override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
+
+        override fun clearCache() = Unit
+    }
+
     @Test
     fun anEntryWithoutMappedProgressGetsTheNumberOfEpisodesMarked() = runTest {
-        val unmapped = object : TrackerIdResolver {
-            override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = null
-
-            override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean) =
-                ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
-
-            override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
-
-            override fun clearCache() = Unit
-        }
         val f = fixture(MYANIMELIST, idResolver = unmapped)
         f.descendants("show" to episodeItems("show", 3))
         f.mark(showItem("show"))
@@ -112,12 +222,22 @@ class TrackerManualMarksTest {
     }
 
     @Test
-    fun anUnwatchedContainerResetsEachAnimeEntryOnce() = runTest {
+    fun aContainersProgressIsReadOncePerEntryAfterTheHistoryWrites() = runTest {
+        val f = fixture(SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.descendants(show to episodeItems(show, 60))
+        f.mark(showItem(show))
+        assertEquals(1, f.resolver.progressReads)
+        assertEquals(listOf("watched 21@60"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun anUnwatchedContainerTakesEachAnimeEntryBackToBeforeItsFirstEpisode() = runTest {
         val f = fixture(MYANIMELIST, ANILIST, SIMKL)
-        f.descendants("show" to listOf(kitsuEpisode(101, 1), kitsuEpisode(101, 2), kitsuEpisode(102, 1)))
+        f.descendants("show" to listOf(kitsuEpisode(101, 14), kitsuEpisode(101, 13), kitsuEpisode(102, 1)))
         f.mark(showItem("show"), watched = false)
-        assertEquals(listOf("unwatched 101", "unwatched 102"), f.calls(MYANIMELIST))
-        assertEquals(listOf("unwatched 101", "unwatched 102"), f.calls(ANILIST))
+        assertEquals(listOf("unwatched 102@1", "unwatched 101@13"), f.calls(MYANIMELIST))
+        assertEquals(listOf("unwatched 102@1", "unwatched 101@13"), f.calls(ANILIST))
     }
 
     @Test
@@ -139,6 +259,20 @@ class TrackerManualMarksTest {
         f.mark(movieItem("tt5"), watched = false)
         assertEquals("unwatched tt5", f.calls(TRAKT).last())
         assertEquals(listOf("watched 21@4", "unwatched 5"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun aChangeSeenOnTheServerLeavesTheHistoryTrackersAlone() = runTest {
+        val f = fixture(TRAKT, SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.coordinator.serverChanges.mark(episodeItem(show, 1, 4), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, false)
+        f.drain()
+
+        assertEquals(emptyList(), f.calls(TRAKT))
+        assertEquals(emptyList(), f.calls(SIMKL))
+        assertEquals("watched 21@4", f.calls(MYANIMELIST).first())
     }
 
     @Test
@@ -179,7 +313,7 @@ class TrackerManualMarksTest {
         val f = fixture(SIMKL)
         f.descendants(show to episodeItems(show, 3))
         repeat(3) { f.resolver.latencies += 1.seconds }
-        f.coordinator.watchMarks.mark(showItem(show), f.backend, true)
+        f.coordinator.watchMarks.prepare(showItem(show), f.backend, true)()
         f.advance(1.seconds)
         f.hub.onActiveProfileChanged("p2")
         f.drain()

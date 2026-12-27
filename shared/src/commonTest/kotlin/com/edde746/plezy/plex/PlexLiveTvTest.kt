@@ -558,6 +558,28 @@ class PlexLiveTvTest {
     }
 
     @Test
+    fun theScheduleAndTheChannelsFailOnlyWhenEveryProviderDoes() = runTest {
+        val failing = mutableSetOf("a", "b")
+        val client = client(listOf(PlexEpgProvider("provider-a", "/provider-a/grid", "2"), PlexEpgProvider("provider-b", "/provider-b/grid", "3"))) { request ->
+            if (request.url.encodedPath.substringAfter("/provider-").first().toString() in failing) respond("", HttpStatusCode.ServiceUnavailable)
+            else jsonResponse("""{"MediaContainer":{"Metadata":[{"key":"1","ratingKey":"p1","title":"Pilot"}]}}""")
+        }
+        assertFailsWith<MediaServerHttpException> { client.liveTv.fetchSchedule() }
+        assertFailsWith<MediaServerHttpException> { client.liveTv.fetchChannels() }
+        failing -= "b"
+        assertEquals(listOf("Pilot"), client.liveTv.fetchSchedule().map { it.title })
+        assertEquals(listOf("1"), client.liveTv.fetchChannels().map { it.key })
+    }
+
+    @Test
+    fun aCloudLineupWithoutChannelsIsNoFailure() = runTest {
+        val client = client(listOf(PlexEpgProvider("tv.plex.providers.epg.cloud:2", "/tv.plex.providers.epg.cloud:2/grid", "2"))) { request ->
+            if (request.url.encodedPath == "/lineups/plex/channels") jsonResponse("""{"MediaContainer":{}}""") else respond("", HttpStatusCode.NotFound)
+        }
+        assertEquals(emptyList(), client.liveTv.fetchChannels())
+    }
+
+    @Test
     fun whatsOnFailsOnlyWhenEveryProviderDoes() = runTest {
         val failing = mutableSetOf("/provider-a/hubs/discover", "/provider-b/hubs/discover")
         val client = client(listOf(PlexEpgProvider("provider-a", "/provider-a/grid", "2"), PlexEpgProvider("provider-b", "/provider-b/grid", "3"))) { request ->

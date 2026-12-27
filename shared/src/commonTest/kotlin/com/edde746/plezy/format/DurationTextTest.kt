@@ -1,5 +1,8 @@
 package com.edde746.plezy.format
 
+import com.edde746.plezy.model.MediaFilterUnit
+import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.days
@@ -8,6 +11,11 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class DurationTextTest {
+    @AfterTest
+    fun resetLocale() {
+        T.locale = "en"
+    }
+
     @Test
     fun `durations read as abbreviated units from weeks down to minutes`() {
         assertEquals("2 h 15 min", formatDurationTextual(135.minutes, "en"))
@@ -17,6 +25,15 @@ class DurationTextTest {
         assertEquals("0 s", formatDurationTextual(0.seconds, "en"))
         assertEquals("-1 h 5 min", formatDurationTextual(-65.minutes, "en"))
         assertEquals("1 h 24 min", formatDurationTextual(5_025_000L, "en"))
+    }
+
+    @Test
+    fun `a duration filter shows its minutes in the interface language`() {
+        assertEquals("min", MediaFilterUnit.DURATION.suffix)
+        T.locale = "bg"
+        assertEquals("мин", MediaFilterUnit.DURATION.suffix)
+        T.locale = "tr"
+        assertEquals("dk", MediaFilterUnit.DURATION.suffix)
     }
 
     @Test

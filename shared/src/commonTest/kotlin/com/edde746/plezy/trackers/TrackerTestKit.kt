@@ -59,8 +59,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.json.JsonObject
 import dev.edde746.trackers.ExternalIds as TrackerIds
 
-/** One call a fake tracker received, at virtual time [atMillis]. */
-internal data class Call(val service: TrackerService, val op: String, val atMillis: Long, val context: TrackerContext? = null)
+/** One call a fake tracker received, at virtual time [atMillis]; a live report and its reconciliation with their [watchedPercent]. */
+internal data class Call(
+    val service: TrackerService,
+    val op: String,
+    val atMillis: Long,
+    val context: TrackerContext? = null,
+    val watchedPercent: Int? = null,
+)
 
 /**
  * A fake tracker service for one connection: it records every call on the shared [log] (so tests see the order across
@@ -74,7 +80,7 @@ internal open class FakeTracker(
     val credentials: TrackerCredentials,
 ) : Rating {
     override val needsAnimeIds: Boolean get() = false
-    override val writeSpacing: Duration get() = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
+    override var writeSpacing: Duration = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
 
     /**
      * What the next calls throw, by operation prefix (`scrobble`, `watched`, `unwatched`, `reconcile`, `rating`, `rate`,
@@ -92,17 +98,18 @@ internal open class FakeTracker(
         failures.getOrPut(op) { ArrayDeque() }.addAll(errors)
     }
 
-    protected suspend fun call(op: String, detail: String, context: TrackerContext?) {
+    protected suspend fun call(op: String, detail: String, context: TrackerContext?, watchedPercent: Int? = null) {
         credentials.accessToken()
         if (latency > Duration.ZERO) delay(latency)
-        log += Call(service, if (detail.isEmpty()) op else "$op $detail", scope.testScheduler.currentTime, context)
+        log += Call(service, if (detail.isEmpty()) op else "$op $detail", scope.testScheduler.currentTime, context, watchedPercent)
         failures[op]?.removeFirstOrNull()?.let { throw it }
     }
 
     override suspend fun markWatched(context: TrackerContext, watchedAt: Instant?) =
         call("watched", "${name(context)}${watchedAt?.let { " at=${it.toEpochMilliseconds()}" }.orEmpty()}", context)
 
-    override suspend fun markUnwatched(context: TrackerContext) = call("unwatched", name(context), context)
+    override suspend fun markUnwatched(context: TrackerContext, unwatchedAt: Instant?) =
+        call("unwatched", "${name(context)}${unwatchedAt?.let { " at=${it.toEpochMilliseconds()}" }.orEmpty()}", context)
 
     /** The title as the service names it: its kind and external ids, as [rowIdentity] picks one. */
     protected open fun ratingId(target: RatingTarget): String =
@@ -130,16 +137,16 @@ internal open class FakeTracker(
 /** Trakt, Simkl or MDBList: live reports and per-item history. */
 internal class FakeRealtimeTracker(service: TrackerService, scope: TestScope, log: MutableList<Call>, credentials: TrackerCredentials) :
     FakeTracker(service, scope, log, credentials), RealtimeScrobble, EpisodeHistory {
-    override val scrobblePolicy: ScrobblePolicy = when (service) {
+    override var scrobblePolicy: ScrobblePolicy = when (service) {
         TrackerService.SIMKL -> ScrobblePolicy(resendThrottle = 20.seconds, seekThrottle = null)
         else -> ScrobblePolicy(resendThrottle = 30.seconds, seekThrottle = 5.seconds)
     }
 
-    override suspend fun scrobble(context: TrackerContext, state: ScrobbleState, progressPercent: Double) =
-        call("scrobble", "${state.name} ${progressPercent.toInt()}", context)
+    override suspend fun scrobble(context: TrackerContext, state: ScrobbleState, progressPercent: Double, watchedPercent: Int?) =
+        call("scrobble", "${state.name} ${progressPercent.toInt()}", context, watchedPercent)
 
-    override suspend fun reconcileWatchedAfterStop(context: TrackerContext, progressPercent: Double) =
-        call("reconcile", progressPercent.toInt().toString(), context)
+    override suspend fun reconcileWatchedAfterStop(context: TrackerContext, progressPercent: Double, watchedPercent: Int?) =
+        call("reconcile", progressPercent.toInt().toString(), context, watchedPercent)
 
     override fun historyRowIdentity(context: TrackerContext): String? = context.ids.rowIdentity()
 
@@ -170,8 +177,12 @@ internal class FakeAnimeTracker(service: TrackerService, scope: TestScope, log: 
     override suspend fun markWatched(context: TrackerContext, watchedAt: Instant?) =
         call("watched", "${seriesEntryId(context)}@${context.animeProgress}", context)
 
-    /** An entry reset (the whole entry unmarked), named by the entry. */
-    override suspend fun markUnwatched(context: TrackerContext) = call("unwatched", "${seriesEntryId(context)}", context)
+    /** An entry taken back to before an episode, named by both; a movie's by the entry. */
+    override suspend fun markUnwatched(context: TrackerContext, unwatchedAt: Instant?) = call(
+        "unwatched",
+        "${seriesEntryId(context)}${if (context.isMovie) "" else "@${context.animeEpisode}"}${unwatchedAt?.let { " at=${it.toEpochMilliseconds()}" }.orEmpty()}",
+        context,
+    )
 
     /** An anime list names a title by its entry; one without an entry here can't be rated. */
     override fun ratingId(target: RatingTarget): String {
@@ -293,11 +304,20 @@ internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretSt
     var failReads = false
     var failWrites = false
     var failDeletes = false
+
+    /** The store can't tell for now: [getCertain] throws while [get] reads as empty, as Linux with its keyring locked. */
+    var uncertain = false
     var writeGate: CompletableDeferred<Unit>? = null
 
     override suspend fun get(key: String): ByteArray? {
         check(!failReads) { "Keystore operation failed" }
+        if (uncertain) return null
         return memory.get(key)
+    }
+
+    override suspend fun getCertain(key: String): ByteArray? {
+        check(!uncertain) { "the Secret Service can't be asked" }
+        return get(key)
     }
 
     override suspend fun put(key: String, value: ByteArray) {
@@ -331,6 +351,7 @@ internal class FakeResolver : TrackerIdResolver {
     /** Per episode asked for, whether its progress was to count it on top of the server's ([resolveForEpisode]). */
     val currentEpisode = mutableListOf<Boolean>()
     var animeIds: () -> Boolean = { false }
+    var progressReads = 0
 
     /** Items that fail, by their IMDb id or `kitsu:N`. */
     val failing = mutableSetOf<String>()
@@ -344,9 +365,27 @@ internal class FakeResolver : TrackerIdResolver {
 
     override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = resolve(movie, movie.id, null, null)
 
-    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean): ResolvedIds? {
+    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean): ResolvedIds? {
         currentEpisode += includeCurrentEpisode
-        return resolve(episode, episode.grandparentId!!, episode.parentIndex, episode.index)
+        val resolved = resolve(episode, episode.grandparentId!!, episode.parentIndex, episode.index)
+        return if (readProgress) resolved else resolved?.copy(animeProgress = null)
+    }
+
+    /** The entry's highest episode of [episodes], or the first of them; [progressReads] counts the asks. */
+    override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? {
+        progressReads++
+        return if (watched) episodes.maxOf { it.index!! } else episodes.minOf { it.index!! }
+    }
+
+    /** The episodes' own ids, by item id. */
+    val episodeIds = mutableMapOf<String, ExternalIds>()
+
+    /** The item ids of each [episodeIds] read, in order. */
+    val episodeIdReads = mutableListOf<List<String>>()
+
+    override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> {
+        episodeIdReads += episodes.map { it.id }
+        return episodes.mapNotNull { episode -> episodeIds[episode.id]?.let { episode.id to it } }.toMap()
     }
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null

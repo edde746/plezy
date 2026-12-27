@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.components.TextSheet
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.overlayOpener
 import dev.edde746.focus.rememberFocus
@@ -50,8 +52,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edde746.plezy.image.Artwork
@@ -237,7 +241,18 @@ fun MusicActions(
         onInstantMix?.let { RowAction(PlezyIcons.AutoFixHigh, T.music.instantMix, "music.instantMix", Modifier.rememberFocus(memory, "instantMix"), onClick = it) },
     ) + actions
     FoldingActionRow("music.actions", fold, "music.more", more = more) {
-        PlezyButton(T.common.play, onPlay, Modifier.rememberFocus(memory, MUSIC_PLAY_KEY).layoutProbe("music.play"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
+        // Nothing lies before Play: a move that way leaves the page (the TV column), never for a card further down. The
+        // side by the app's direction, which its language sets; a search's start and end follow the window's.
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        PlezyButton(
+            T.common.play,
+            onPlay,
+            Modifier.rememberFocus(memory, MUSIC_PLAY_KEY)
+                .focusProperties { if (rtl) right = FocusRequester.Cancel else left = FocusRequester.Cancel }
+                .layoutProbe("music.play"),
+            style = ButtonStyle.PRIMARY,
+            icon = PlezyIcons.PlayArrow,
+        )
         if (!castInTopBar) CastButton()
         leading()
     }

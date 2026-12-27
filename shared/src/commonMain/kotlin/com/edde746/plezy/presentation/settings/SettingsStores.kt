@@ -10,6 +10,7 @@ import com.edde746.plezy.model.AccountPreferencesSource
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AccountPreferencesController
 import com.edde746.plezy.settings.AppSettings
@@ -199,9 +200,19 @@ class SettingsStores internal constructor(
 
     fun themePicker(): ThemePickerPage = ThemePickerPage(graph.data.deviceSettings, session.perks, factsFlow, session::notifyError, scope)
 
+    /** The Custom theme's unsaved draft, by the id of the profile that made it: leaving the editor any way keeps it. */
+    private var themeDraft: Pair<String?, Palette>? = null
+
     /** The editor of the Custom theme; [systemDark] picks System's palette when it is what the editor starts from. */
-    fun customThemeEditor(systemDark: Boolean = true): CustomThemeEditorPage =
-        CustomThemeEditorPage(graph.data.deviceSettings, session.perks, factsFlow, systemDark, scope)
+    fun customThemeEditor(systemDark: Boolean = true): CustomThemeEditorPage {
+        val profile = session.activeProfile.value?.id
+        return CustomThemeEditorPage(
+            graph.data.deviceSettings, session.perks, factsFlow, systemDark,
+            kept = themeDraft?.takeIf { it.first == profile }?.second,
+            keep = { draft -> themeDraft = draft?.let { profile to it } },
+            scope,
+        )
+    }
 
     fun mpvConfig(): MpvConfigStore = MpvConfigPage(graph.data.deviceSettings, factsFlow.value, graph.clock, session::notifyError, scope)
 

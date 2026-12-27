@@ -108,16 +108,13 @@ internal fun mouseBack(overlayOpen: Boolean, stackSize: Int): MouseBack? = when 
 }
 
 /**
- * The desktop's shortcuts ([desktopShortcut]) and the mouse's back button ([mouseBack]) over [app]'s screens, on a
- * desktop window (Windows, Linux); nothing elsewhere. A key reaches the shortcuts after the focused element left it, and
- * none is one while the player is up, which takes its keys itself. The back button is heard over the dialogs and
- * sheets too ([com.edde746.plezy.ui.components.OverlayHost.mouseBack]).
+ * The mouse's back button ([mouseBack]) over [app]'s screens, the sign-in's too, on a desktop window (Windows, Linux);
+ * nothing elsewhere. It is heard over the dialogs and sheets
+ * ([com.edde746.plezy.ui.components.OverlayHost.mouseBack]).
  */
 @Composable
-internal fun Modifier.desktopShortcuts(app: AppSession): Modifier {
-    val platform = LocalPlezyPlatform.current
-    if (platform.formFactor != FormFactor.DESKTOP) return this
-    val tv by rememberUpdatedState(LocalWindowLayout.current.formFactor == FormFactor.TV)
+internal fun MouseBackButton(app: AppSession) {
+    if (LocalPlezyPlatform.current.formFactor != FormFactor.DESKTOP) return
     val overlays = LocalOverlayHost.current
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
     DisposableEffect(app, overlays, dispatcher) {
@@ -135,6 +132,18 @@ internal fun Modifier.desktopShortcuts(app: AppSession): Modifier {
             dispatcher?.removeInput(systemBack)
         }
     }
+}
+
+/**
+ * The desktop's shortcuts ([desktopShortcut]) over [app]'s screens, on a desktop window (Windows, Linux); nothing
+ * elsewhere. A key reaches the shortcuts after the focused element left it, and none is one while the player is up,
+ * which takes its keys itself.
+ */
+@Composable
+internal fun Modifier.desktopShortcuts(app: AppSession): Modifier {
+    val platform = LocalPlezyPlatform.current
+    if (platform.formFactor != FormFactor.DESKTOP) return this
+    val tv by rememberUpdatedState(LocalWindowLayout.current.formFactor == FormFactor.TV)
     // The key that went down last and hasn't come up: its next press is the key repeating.
     val held = remember { arrayOfNulls<Key>(1) }
     return onKeyEvent { event ->

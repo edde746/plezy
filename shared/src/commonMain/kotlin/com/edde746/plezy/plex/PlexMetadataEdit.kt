@@ -3,11 +3,14 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.livetv.SubscriptionSetting
+import com.edde746.plezy.livetv.SubscriptionSettingOption
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.firstObject
 import com.edde746.plezy.model.flexBool
 import com.edde746.plezy.model.objectList
+import com.edde746.plezy.net.UriComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,16 +50,22 @@ object PlexMetadataPreferences {
      * `1`/`0`; other values and blank ids are dropped.
      */
     fun fromMediaContainer(container: JsonObject?): Map<String, String> {
-        val metadata = container?.get("Metadata").firstObject() ?: return emptyMap()
-        val settings = metadata["Preferences"].firstObject()?.get("Setting")?.objectList()?.takeIf { it.isNotEmpty() }
-            ?: metadata["Setting"].objectList()
         val values = linkedMapOf<String, String>()
-        for (setting in settings) {
+        for (setting in settings(container)) {
             val id = setting["id"].stringOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val value = preferenceValue(setting["value"]) ?: continue
             values[id] = value
         }
         return values
+    }
+
+    /** The values the setting [id] can take on this server, with its names for them; empty where it sends none. */
+    fun options(container: JsonObject?, id: String): List<SubscriptionSettingOption> =
+        settings(container).firstOrNull { it["id"].stringOrNull()?.trim() == id }?.let(SubscriptionSetting::fromJson)?.options.orEmpty()
+
+    private fun settings(container: JsonObject?): List<JsonObject> {
+        val metadata = container?.get("Metadata").firstObject() ?: return emptyList()
+        return metadata["Preferences"].firstObject()?.get("Setting")?.objectList()?.takeIf { it.isNotEmpty() } ?: metadata["Setting"].objectList()
     }
 
     private fun preferenceValue(value: Any?): String? {
@@ -66,6 +75,9 @@ object PlexMetadataPreferences {
         return p.content.takeIf { it.toDoubleOrNull() != null }
     }
 }
+
+/** An item's preferences: each setting's value, and the episode orders its server offers a show ([PlexMetadataPreferences]). */
+class PlexItemPreferences(val values: Map<String, String>, val showOrderings: List<SubscriptionSettingOption>)
 
 /** A tag field's edit: the tags it should hold and the ones it held. */
 data class PlexTagChange(val current: List<String>, val original: List<String>)
@@ -94,9 +106,8 @@ suspend fun PlexClient.fetchEditableItem(id: String): MediaItem? = onRequests {
 
 /**
  * `PUT /library/sections/{sectionId}/all?type=&id=`: each given scalar sends `{f}.value` and `{f}.locked=1`; each tag
- * field sends every current tag as `{f}[i].tag.tag`, the removed ones as `{f}[].tag.tag-` (comma-joined) and
- * `{f}.locked=1`. Plex splits removals on commas without escape, so a field removing a tag that contains one removes
- * each tag in its own follow-up request restating the kept tags. Success invalidates the item's cache.
+ * field sends every current tag as `{f}[i].tag.tag`, the removed ones as `{f}[].tag.tag-` (each percent-encoded, then
+ * comma-joined: Plex splits at the commas, then decodes) and `{f}.locked=1`. Success invalidates the item's cache.
  */
 suspend fun PlexClient.updateMetadata(
     sectionId: Int,
@@ -112,9 +123,7 @@ suspend fun PlexClient.updateMetadata(
     summary: String? = null,
     tagChanges: Map<String, PlexTagChange>? = null,
 ): Boolean = onRequests {
-    val path = "/library/sections/$sectionId/all"
     val query = linkedMapOf<String, Any?>("type" to typeNumber, "id" to ratingKey)
-    val deferred = mutableListOf<Triple<String, List<String>, List<String>>>()
     fun field(name: String, value: String?) {
         if (value == null) return
         query["$name.value"] = value
@@ -131,28 +140,11 @@ suspend fun PlexClient.updateMetadata(
     tagChanges?.forEach { (name, change) ->
         change.current.forEachIndexed { index, tag -> query["$name[$index].tag.tag"] = tag }
         val removed = change.original.filter { it !in change.current }
-        when {
-            removed.any { ',' in it } -> deferred += Triple(name, change.current, removed)
-            removed.isNotEmpty() -> query["$name[].tag.tag-"] = removed.joinToString(",")
-        }
+        if (removed.isNotEmpty()) query["$name[].tag.tag-"] = removed.joinToString(",", transform = UriComponent::encode)
         query["$name.locked"] = "1"
     }
 
-    if (!mutationSucceeded(http.put(path, query))) return@onRequests false
-    for ((name, current, removed) in deferred) {
-        for (tag in removed) {
-            val removal = buildMap<String, Any?> {
-                put("type", typeNumber)
-                put("id", ratingKey)
-                current.forEachIndexed { index, kept -> put("$name[$index].tag.tag", kept) }
-                put("$name[].tag.tag-", tag)
-                put("$name.locked", "1")
-            }
-            if (!mutationSucceeded(http.put(path, removal))) return@onRequests false
-        }
-    }
-    invalidateEditedItem(ratingKey)
-    true
+    mutationSucceeded(http.put("/library/sections/$sectionId/all", query)).also { if (it) invalidateEditedItem(ratingKey) }
 }
 
 /** `GET /library/metadata/{id}/matches?manual=1`, sending only non-empty filters; a failed request throws. */
@@ -208,10 +200,9 @@ suspend fun PlexClient.uploadArtwork(ratingKey: String, element: String, bytes: 
     ).also { if (it) invalidateEditedItem(ratingKey) }
 }
 
-suspend fun PlexClient.getMetadataPrefs(ratingKey: String): Map<String, String> = onRequests {
-    PlexMetadataPreferences.fromMediaContainer(
-        getWithFailover("/library/metadata/$ratingKey", mapOf("includePreferences" to 1)).data.mediaContainer(),
-    )
+suspend fun PlexClient.getMetadataPrefs(ratingKey: String): PlexItemPreferences = onRequests {
+    val container = getWithFailover("/library/metadata/$ratingKey", mapOf("includePreferences" to 1)).data.mediaContainer()
+    PlexItemPreferences(PlexMetadataPreferences.fromMediaContainer(container), PlexMetadataPreferences.options(container, "showOrdering"))
 }
 
 suspend fun PlexClient.updateMetadataPrefs(ratingKey: String, prefs: Map<String, String>): Boolean = onRequests {

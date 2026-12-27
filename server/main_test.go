@@ -1763,6 +1763,42 @@ func TestClientQueueOverflowBroadcastKeepsHealthyRecipient(t *testing.T) {
 	}
 }
 
+// A peer that stops reading must not hold a full queue of the largest messages in the relay's memory.
+func TestClientQueueClosesPastItsBytes(t *testing.T) {
+	serverConn, peerConn := newWebSocketPair(t)
+	client := &Client{
+		conn: serverConn,
+		send: make(chan outboundFrame, 64),
+		done: make(chan struct{}),
+	}
+	frame := make([]byte, maxMessageSize)
+	for i := range maxQueuedClientBytes / maxMessageSize {
+		if !client.enqueue(frame) {
+			t.Fatalf("message %d of the largest size closed the client", i+1)
+		}
+	}
+	if client.enqueue([]byte("x")) {
+		t.Fatal("a byte past the limit was queued")
+	}
+	requireClientClosed(t, client)
+	requirePeerClosed(t, peerConn)
+}
+
+func TestClientWrittenFramesNoLongerCount(t *testing.T) {
+	serverConn, peerConn := newWebSocketPair(t)
+	client := newClient(serverConn)
+	t.Cleanup(client.close)
+	payload := `"` + strings.Repeat("x", maxMessageSize/2) + `"`
+	for i := range 3 * maxQueuedClientBytes / len(payload) {
+		if !client.enqueue([]byte(payload)) {
+			t.Fatalf("message %d closed a client that reads", i+1)
+		}
+		if _, _, err := peerConn.ReadMessage(); err != nil {
+			t.Fatalf("read %d: %v", i+1, err)
+		}
+	}
+}
+
 func TestClientQueueOverflowDirectedTargetStillExists(t *testing.T) {
 	serverConn, peerConn := newWebSocketPair(t)
 	target := &Client{
@@ -7507,6 +7543,28 @@ func TestLogStorePersistsAcrossRestartAndAvoidsIDCollisions(t *testing.T) {
 	}
 }
 
+func TestLogStoreReportsADiskErrorInsteadOfHanging(t *testing.T) {
+	store := newLogStore(t.TempDir())
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store.artifactStore.dir = notADir
+	stored := make(chan error, 1)
+	go func() {
+		_, _, err := store.store("", []byte("log"), time.Now())
+		stored <- err
+	}()
+	select {
+	case err := <-stored:
+		if err == nil {
+			t.Fatal("stored a log in a file")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the store still looks for a free name")
+	}
+}
+
 func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	h := newRelayHarness(t)
 	r1 := postLog(t, h.baseURL, "7.0.0.2", []byte("first"))
@@ -7518,6 +7576,23 @@ func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	r2.Body.Close()
 	if r2.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("second post status=%d want 429", r2.StatusCode)
+	}
+}
+
+func TestLogsUploadThatFailedDoesNotUseUpTheMinute(t *testing.T) {
+	h := newRelayHarness(t)
+	dir := h.srv.logs.artifactStore.dir
+	h.srv.logs.artifactStore.dir = filepath.Join(dir, "missing")
+	failed := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	failed.Body.Close()
+	if failed.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d want 500", failed.StatusCode)
+	}
+	h.srv.logs.artifactStore.dir = dir
+	again := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	again.Body.Close()
+	if again.StatusCode != http.StatusOK {
+		t.Fatalf("upload after a failed one: status=%d want 200", again.StatusCode)
 	}
 }
 

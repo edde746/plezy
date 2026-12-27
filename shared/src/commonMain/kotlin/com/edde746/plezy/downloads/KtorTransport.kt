@@ -212,7 +212,8 @@ class KtorTransport internal constructor(
 
     private suspend fun receive(response: HttpResponse, request: TransferRequest, part: String, listener: TransferListener): TransferResult {
         val status = response.status.value
-        val validator = response.headers[HttpHeaders.ETag] ?: response.headers[HttpHeaders.LastModified]
+        if ((status == OK || status == PARTIAL) && TransferFiles.isPage(response.headers[HttpHeaders.ContentType])) return TransferFiles.NOT_MEDIA
+        val validator = TransferFiles.validator(response.headers[HttpHeaders.ETag], response.headers[HttpHeaders.LastModified])
         val encoding = response.headers[HttpHeaders.ContentEncoding]
         val length = response.contentLength()?.takeIf { encoding == null || encoding.equals("identity", true) }
         val total: Long? = when (status) {
@@ -297,11 +298,21 @@ class KtorTransport internal constructor(
  * the shared rules for what a response means for the `.part` file.
  */
 object TransferFiles {
+    /** A web page came in place of the file (a Wi-Fi's sign-in page): the server wasn't reached, and what is kept stays. */
+    internal val NOT_MEDIA = TransferResult.Network("NotMedia")
+
+    /** Whether a body of [contentType] is a web page, never a download's file. */
+    fun isPage(contentType: String?): Boolean = contentType?.substringBefore(';')?.trim().equals("text/html", ignoreCase = true)
+
+    /** What a later resume sends as `If-Range`, which takes a strong validator only: the ETag unless it is weak, else Last-Modified. */
+    fun validator(etag: String?, lastModified: String?): String? = etag?.takeUnless { it.startsWith("W/") } ?: lastModified
+
     /**
      * Puts the body at [incomingPath], answered to [request] with [status] and these headers, into
      * [TransferRequest.partPath] and deletes [incomingPath]: appended after a 206 whose `Content-Range` starts at the
      * request's offset (with the expected total), in place of it after a 200 to a request from offset 0 whose
-     * [contentLength] is the expected size (or either is unknown). A 200 to a resumed request or of another length, or
+     * [contentLength] is the expected size (or either is unknown). A web page ([contentType]) in place of the file is
+     * [TransferResult.Network] and leaves the part as it is. A 200 to a resumed request or of another length, or
      * a 206 that doesn't continue the file, is [TransferResult.Changed] (the part emptied after a 200, as
      * [KtorTransport] does); another status is [TransferResult.Http]. A 206 to an open-ended request ([last] null)
      * that leaves the part short of the known total is [TransferResult.Network] `Truncated`, as [KtorTransport]
@@ -315,9 +326,10 @@ object TransferFiles {
         status: Int,
         contentRange: String?,
         contentLength: Long?,
+        contentType: String?,
         etag: String?,
         lastModified: String?,
-    ): TransferResult = adopt(SystemFileSystem, request, last, incomingPath, status, contentRange, contentLength, etag, lastModified)
+    ): TransferResult = adopt(SystemFileSystem, request, last, incomingPath, status, contentRange, contentLength, contentType, etag, lastModified)
 
     internal fun adopt(
         fileSystem: FileSystem,
@@ -327,14 +339,15 @@ object TransferFiles {
         status: Int,
         contentRange: String?,
         contentLength: Long?,
+        contentType: String?,
         etag: String?,
         lastModified: String?,
     ): TransferResult {
         val incoming = Path(incomingPath)
         val part = Path(request.partPath)
-        val validator = etag ?: lastModified
+        val validator = validator(etag, lastModified)
         return try {
-            val result = when (status) {
+            val result = if (status < 300 && isPage(contentType)) NOT_MEDIA else when (status) {
                 200 -> if (request.offset > 0 || request.expectedSize.let { it != null && contentLength != null && it != contentLength }) {
                     if (fileSystem.exists(part)) fileSystem.sink(part).close()
                     TransferResult.Changed

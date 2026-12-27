@@ -2,6 +2,7 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.CreditsMarker
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.WatchedRule
@@ -18,7 +19,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 
@@ -174,6 +177,74 @@ class TrackerPlaybackTest {
         f.stop(76)
         assertEquals(listOf("scrobble START 0", "scrobble STOP 76", "reconcile 76"), f.calls(TRAKT))
         assertEquals(listOf("watched 21@3"), f.calls(MYANIMELIST), "fired once")
+    }
+
+    @Test
+    fun everyReportOfAPlaybackCarriesTheServersThreshold() = runTest {
+        val f = fixture(SIMKL)
+        // Jellyfin counts a watch strictly past 90 %.
+        f.backend.rule = WatchedRule.MediaBrowser.JELLYFIN
+        f.startAtZero()
+        f.moveTo(95)
+        f.stop(95)
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 95", "reconcile 95"), f.calls(SIMKL))
+        assertEquals(listOf(91, 91, 91), f.log.filter { it.service == SIMKL }.map { it.watchedPercent })
+    }
+
+    @Test
+    fun anEpisodeNamedOnlyByItsOwnIdsIsWrittenToHistoryNotReported() = runTest {
+        for (failing in listOf(false, true)) {
+            val f = fixture(TRAKT)
+            // The show is unknown to the mapping (or its lookup fails): only the episode's own ids name it.
+            val own = episodeItem("plex-only", 1, 3)
+            if (failing) f.resolver.failing += "plex-only"
+            f.resolver.episodeIds[own.id] = com.edde746.plezy.model.ExternalIds(tvdb = 349232)
+            f.startAtZero(own)
+            f.moveTo(80)
+            f.stop(80)
+            assertTrue(f.calls(TRAKT).none { it.startsWith("scrobble") }, "failing=$failing: ${f.calls(TRAKT)}")
+            assertEquals(1, f.calls(TRAKT).count { it.startsWith("watched") }, "failing=$failing: ${f.calls(TRAKT)}")
+        }
+    }
+
+    @Test
+    fun aCreditsRuleLaterThanTheThresholdIsWhatTheServicesHear() = runTest {
+        val f = fixture(SIMKL)
+        // Plex counts a watch at the final credits, here at 98 %, whatever the 90 % threshold says.
+        f.backend.rule = WatchedRule.Plex(90, WatchedRule.Plex.PlayedAt.FINAL_CREDITS, listOf(CreditsMarker(98_000, isFinal = true)))
+        f.startAtZero()
+        f.moveTo(93)
+        f.stop(93)
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 93"), f.calls(SIMKL), "not watched: nothing reconciled")
+        assertEquals(listOf(98, 98), f.log.filter { it.service == SIMKL }.map { it.watchedPercent })
+        assertEquals(100, WatchedRule.Plex(90, WatchedRule.Plex.PlayedAt.FINAL_CREDITS, listOf(CreditsMarker(98_000, isFinal = true))).watchedPercent(0), "duration unknown")
+    }
+
+    @Test
+    fun aServiceThatIgnoresTheFirstPercentHearsTheStartOncePlaybackPassesIt() = runTest {
+        val f = fixture(TRAKT)
+        val trakt = f.tracker(TRAKT) as FakeRealtimeTracker
+        trakt.scrobblePolicy = trakt.scrobblePolicy.copy(startPercent = 1.0)
+        f.startAtZero()
+        assertEquals(emptyList(), f.calls(TRAKT))
+        // A seek past it while playing starts the session.
+        f.observer.onPosition(pct(40))
+        f.moveTo(60, from = 40)
+        f.stop(60)
+        assertEquals(listOf("scrobble START 40", "scrobble STOP 60"), f.calls(TRAKT))
+    }
+
+    @Test
+    fun aPreviewLeftBeforeTheStartPercentReportsNothing() = runTest {
+        val f = fixture(TRAKT)
+        val trakt = f.tracker(TRAKT) as FakeRealtimeTracker
+        trakt.scrobblePolicy = trakt.scrobblePolicy.copy(startPercent = 1.0)
+        f.observer.start(episode, f.backend, at(0, 1000))
+        f.observer.onPosition(at(5, 1000))
+        f.observer.onPlayingChanged(false, at(5, 1000))
+        f.observer.onVideoStopped(at(5, 1000))
+        f.drain()
+        assertEquals(emptyList(), f.calls(TRAKT))
     }
 
     @Test
@@ -443,6 +514,87 @@ class TrackerPlaybackTest {
         assertEquals(3.seconds.inWholeMilliseconds, testScheduler.currentTime - start)
         f.advance(2.hours)
         assertEquals(listOf("scrobble START 0"), f.calls(TRAKT), "the stop was cancelled, never answered")
+    }
+
+    @Test
+    fun aFileWithTwoEpisodesRecordsTheSecondBesideTheReportedOne() = runTest {
+        val f = fixture(TRAKT)
+        f.observer.onVideoStarted(episodeItem("tt5", 1, 1).copy(indexEnd = 2), f.backend, pct(0), playing = true, live = false)
+        f.drain()
+        f.stop(95)
+        f.drain()
+        assertTrue("watched tt5:1:2" in f.calls(TRAKT), "${f.calls(TRAKT)}")
+        assertTrue("watched tt5:1:1" !in f.calls(TRAKT), "the stop reports the first")
+    }
+
+    @Test
+    fun aWatchStillOnItsWayAtShutdownIsKeptForTheNextLaunch() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.tracker(TRAKT).latency = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals(1, f.queued().size)
+        assertTrue(f.queued().single().endsWith("watched=true attempts=0"))
+    }
+
+    @Test
+    fun aWatchTheStopRecordedIsNotKeptToBeWrittenAgain() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.advance(1.minutes)
+        // The stop lands, and what follows it still waits as the app gives up.
+        f.tracker(TRAKT).writeSpacing = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals("scrobble STOP 90", f.calls(TRAKT).last())
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWatchSimklRecordedFromTheServersThresholdIsNotKeptToBeWrittenAgain() = runTest {
+        val f = fixture(SIMKL)
+        f.startAtZero()
+        // Past the server's 70 %, from where Simkl records the stop itself; below Trakt's fixed 80 %.
+        f.moveTo(75)
+        f.advance(1.minutes)
+        f.tracker(SIMKL).writeSpacing = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals("scrobble STOP 75", f.calls(SIMKL).last())
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWatchOfALibraryTurnedOffMeanwhileIsNotKept() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.tracker(TRAKT).latency = 1.hours
+        val quitting = async { f.hub.shutdown() }
+        f.advance(1.seconds)
+        f.set(AppSettings.enableTraktWatchedSync, false)
+        quitting.await()
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun shutdownDoesNotWaitOutTheSpacingAfterTheLastWrite() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.advance(1.minutes)
+        f.moveTo(40)
+        val start = testScheduler.currentTime
+
+        f.hub.shutdown()
+
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 40"), f.calls(TRAKT))
+        assertEquals(0, testScheduler.currentTime - start)
     }
 
     @Test

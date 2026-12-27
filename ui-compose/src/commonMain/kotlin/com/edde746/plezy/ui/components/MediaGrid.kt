@@ -256,8 +256,9 @@ private fun LazyGridItemInfo.cell(): Int? = (key as? String)?.let { key ->
 
 /**
  * Once each move of [grid] ends, the posters of the two rows past its last shown cell, fetched at a card's artwork size
- * in pixels; the shown cards load their own. A fetch still going when its poster leaves those rows (it shows, or the
- * grid moved past it) or the grid leaves is cancelled, so it never queues ahead of the posters on screen.
+ * in pixels; the shown cards load their own. A fetch still going when the grid has moved past its poster, or leaves, is
+ * cancelled, so it never queues ahead of the posters on screen; one whose poster shows by then goes on, as its card
+ * waits for it.
  */
 @Composable
 private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, shape: CardShape) {
@@ -275,13 +276,15 @@ private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, sh
                 val info = grid.layoutInfo
                 val cells = info.visibleItemsInfo.filter { it.contentType == CARD || it.contentType == BLANK }
                 val sized = cells.firstOrNull { it.contentType == CARD } ?: return@snapshotFlow null
+                val first = cells.first().cell() ?: return@snapshotFlow null
                 val last = cells.last().cell() ?: return@snapshotFlow null
                 // The cards too: a page that loads brings posters to fetch without a move.
-                Shown(last + 1..last + 2 * info.maxSpan, sized.size.width, (sized.size.width / shape.aspectRatio).toInt(), cards)
+                Shown(first..last, last + 1..last + 2 * info.maxSpan, sized.size.width, (sized.size.width / shape.aspectRatio).toInt(), cards)
             }.collect { shown ->
                 if (shown == null || shown.width <= 0 || shown.height <= 0) return@collect
-                val ahead = shown.range.mapNotNull { shown.cards(it)?.primaryArtwork }.associateBy { it.key }
-                asked.entries.removeAll { (key, fetch) -> (key !in ahead).also { gone -> if (gone) fetch.dispose() } }
+                val ahead = shown.ahead.mapNotNull { shown.cards(it)?.primaryArtwork }.associateBy { it.key }
+                val onScreen = shown.cells.mapNotNullTo(HashSet()) { shown.cards(it)?.primaryArtwork?.key }
+                asked.entries.removeAll { (key, fetch) -> (key !in ahead && key !in onScreen).also { gone -> if (gone) fetch.dispose() } }
                 for ((key, artwork) in ahead) {
                     if (key !in asked) asked[key] = prefetchImage(context, artwork, display, density, shown.width, shown.height)
                 }
@@ -292,10 +295,12 @@ private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, sh
     }
 }
 
-private class Shown(val range: IntRange, val width: Int, val height: Int, val cards: (Int) -> MediaCardUi?) {
-    override fun equals(other: Any?) = other is Shown && range == other.range && width == other.width && height == other.height && cards === other.cards
+/** The [cells] a grid at rest shows and those [ahead] of them. */
+private class Shown(val cells: IntRange, val ahead: IntRange, val width: Int, val height: Int, val cards: (Int) -> MediaCardUi?) {
+    override fun equals(other: Any?) =
+        other is Shown && cells == other.cells && ahead == other.ahead && width == other.width && height == other.height && cards === other.cards
 
-    override fun hashCode() = range.hashCode()
+    override fun hashCode() = ahead.hashCode()
 }
 
 /** How many items from a grid's end [MediaGrid]'s `onNearEnd` comes. */

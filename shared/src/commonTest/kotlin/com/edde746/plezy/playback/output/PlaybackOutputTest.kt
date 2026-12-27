@@ -321,6 +321,23 @@ class PlaybackOutputTest {
     }
 
     @Test
+    fun `a first frame during the switch to its own mode is held until the display settled`() = outputTest { scope ->
+        host.switchesFirst = true
+        val settle = CompletableDeferred<Unit>()
+        host.settle = settle
+        scope.backgroundScope.launch { output.preOpen(ServerStream(transcode = false, frameRate = 23.976, width = 3840, height = 2160)) }
+        scope.runCurrent()
+        load(1)
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        assertTrue(output.negotiating.value)
+        settle.complete(Unit)
+        scope.runCurrent()
+        assertFalse(output.negotiating.value)
+        assertEquals(23.976, host.plans.last().mode?.refreshRate)
+    }
+
+    @Test
     fun aNewerItemAbandonsThePendingNegotiationWithoutReleasingItsOwn() = outputTest { scope ->
         val first = CompletableDeferred<Unit>()
         host.settle = first

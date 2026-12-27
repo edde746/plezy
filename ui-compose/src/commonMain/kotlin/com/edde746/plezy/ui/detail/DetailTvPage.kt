@@ -102,9 +102,9 @@ import com.edde746.plezy.ui.theme.contentDirection
  * name ([SmallTitle]), the title block fading out and the backdrop dimming. The title block shows as soon as the item
  * does (the card's while the server's loads); the action row and the sections below are composed as their data lands,
  * the row shown whole once its buttons are known ([MediaDetailUiState.actionsReady]), the sections once the page is
- * [MediaDetailUiState.ready] ([Held]), in the room they were laid out in under it; focus starts on [tvFocusStart]. The
- * page opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never
- * shows only to scroll away), its sections coming in there.
+ * [MediaDetailUiState.ready] ([Held]; from the related hubs on once those have landed too), in the room they were laid
+ * out in under it; focus starts on [tvFocusStart]. The page opens at the stop that focus starts in: a show's on its
+ * episodes from its first frame (its title block never shows only to scroll away), its sections coming in there.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -138,8 +138,10 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
     val platformScroll = LocalBringIntoViewSpec.current
     val section: @Composable (@Composable () -> Unit) -> Unit = { content -> CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll, content = content) }
     // The sections show whole once they have all landed (no section moves in after it), laid out meanwhile from the
-    // page's second frame on: the first, the title block's, waits for none of it.
+    // page's second frame on: the first, the title block's, waits for none of it. A show's don't wait for its related
+    // hubs: those and what lies under them come in below.
     val held: @Composable (@Composable () -> Unit) -> Unit = { content -> section { Held(state.ready, content) } }
+    val heldBelow: @Composable (@Composable () -> Unit) -> Unit = { content -> section { Held(state.ready && !state.relatedPending, content) } }
     var laidOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -243,11 +245,11 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                 }
                 val below = Modifier.padding(top = dimens.sectionSpacing).heroBack(intents)
                 if (state.extras.isNotEmpty()) item(key = "extras") { held { ExtrasShelf(state.extras, focus, intents, below.stopAt("extras")) } }
-                items(state.related, key = { "hub:${it.id}" }) { hub -> held { RelatedHub(hub, state.actions.more, focus, intents, below.stopAt("hub:${hub.id}")) } }
+                items(state.related, key = { "hub:${it.id}" }) { hub -> heldBelow { RelatedHub(hub, state.actions.more, focus, intents, below.stopAt("hub:${hub.id}")) } }
                 // The viewing choices first; the cast after them, as names.
-                if (state.cast.isNotEmpty()) item(key = "cast") { held { TvCastRow(state.cast, focus, intents, below.stopAt("cast")) } }
+                if (state.cast.isNotEmpty()) item(key = "cast") { heldBelow { TvCastRow(state.cast, focus, intents, below.stopAt("cast")) } }
                 if (state.info.isNotEmpty()) {
-                    item(key = "info") { held { Information(state.info, Modifier.padding(horizontal = side).then(below).stopAt("info")) } }
+                    item(key = "info") { heldBelow { Information(state.info, Modifier.padding(horizontal = side).then(below).stopAt("info")) } }
                 }
             }
         }

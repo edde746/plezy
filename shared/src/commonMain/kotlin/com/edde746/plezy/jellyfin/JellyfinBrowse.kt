@@ -56,7 +56,7 @@ internal class JellyfinBrowse(
     private val specialsOrdering: () -> SpecialsOrdering,
 ) {
     private val libraryFlight = KeyedLoads<Unit, List<MediaLibrary>>(memoize = false)
-    private val itemFlight = KeyedLoads<String, MediaItem?>(memoize = false)
+    private val itemFlight = KeyedLoads<Pair<String, Boolean>, MediaItem?>(memoize = false)
     /** Item rows are written one at a time, in the order their items landed ([fetchItem]). */
     private val itemWrites = Mutex()
 
@@ -260,7 +260,7 @@ internal class JellyfinBrowse(
             sort("viewCount", labels.playCount, "desc"),
             sort("productionYear", labels.productionYear, "desc"),
             sort("runtime", labels.runtime, "desc"),
-            sort("officialRating", labels.officialRating, "asc"),
+            sort("officialRating", T.libraries.filterCategories.contentRating, "asc"),
             sort("originallyAvailableAt", labels.premiereDate, "desc"),
             sort("studio", labels.studio, "asc"),
             MediaSort(key = "random", title = labels.random, defaultDirection = "asc"),
@@ -414,15 +414,22 @@ internal class JellyfinBrowse(
      *
      * 200 object → item, its row cached; any other 200 body → null; 404 → null; other statuses and cancellation
      * throw without touching the cache (a cached row would hide "signed out"/"server down"). A transport or mapping
-     * failure answers the cached row when there is one.
+     * failure answers the cached row when there is one, unless [cached] is false.
      */
-    suspend fun fetchItem(id: String): MediaItem? = coroutineScope { fetchItem(id, cacheWrites = this) }
+    suspend fun fetchItem(id: String, cached: Boolean = true): MediaItem? = coroutineScope { fetchItem(id, cacheWrites = this, cached) }
+
+    /** Items from one `/Items?Ids=` read. */
+    suspend fun fetchItems(ids: List<String>): List<MediaItem> {
+        val query = listOf("userId" to core.userId, "Ids" to ids.joinToString(","), "Fields" to JellyfinCore.DETAIL_FIELDS, "EnableTotalRecordCount" to "false")
+        return core.itemsArray(core.get("/Items", query).throwIfError().data).mapNotNull(core::mapItem)
+    }
 
     /**
      * [fetchItem], its row written in [cacheWrites] while the caller goes on with the item. The rows are written in the
      * order their items landed, so an earlier answer never overwrites a later one.
      */
-    private suspend fun fetchItem(id: String, cacheWrites: CoroutineScope): MediaItem? = itemFlight.run(id) { fetchItemOnce(id, cacheWrites) }
+    private suspend fun fetchItem(id: String, cacheWrites: CoroutineScope, cached: Boolean = true): MediaItem? =
+        itemFlight.run(id to cached) { fetchItemOnce(id, cacheWrites, cached) }
 
     /**
      * The `ProviderIds` of [id]'s detail row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail screen's
@@ -444,7 +451,7 @@ internal class JellyfinBrowse(
         return fetchItem(id)
     }
 
-    private suspend fun fetchItemOnce(id: String, cacheWrites: CoroutineScope): MediaItem? {
+    private suspend fun fetchItemOnce(id: String, cacheWrites: CoroutineScope, cached: Boolean): MediaItem? {
         val endpoint = itemCacheKey(id)
         try {
             val data = core.get(core.paths.item(id), listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
@@ -453,12 +460,13 @@ internal class JellyfinBrowse(
             return core.mapItem(data)?.let { withStackedProgress(data, it) }
         } catch (e: MediaServerHttpException) {
             if (e.statusCode == 404) return null
-            if (e.statusCode != null || e.isCancellation) throw e
+            if (e.statusCode != null || e.isCancellation || !cached) throw e
             Log.w(TAG, e) { "fetchItem network call failed" }
             return cachedItem(endpoint) ?: throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!cached) throw e
             Log.w(TAG, e) { "fetchItem failed" }
             return cachedItem(endpoint) ?: throw e
         }
@@ -700,6 +708,8 @@ internal class JellyfinBrowse(
                 "Fields" to core.episodeRowFields,
                 // Placeholder episodes have no file; recursive /Items returns them unless told not to.
                 "ExcludeLocationTypes" to "Virtual",
+                // A server set to group films into collections answers with the collection in place of its films.
+                "CollapseBoxSetItems" to "false",
             ) + JellyfinCore.IMAGE_PARAMS,
         ).throwIfError()
         return core.pagedItems(response.data, offset, pageSize, map = core::mapItems)

@@ -197,8 +197,8 @@ final class AppLaunch {
     #endif
 
     /// Follows a link the system handed the app (`plezy://`): the product's root session takes it
-    /// (`RootSession.openUrl`); while the core starts, it waits. In DEBUG builds a dev session's app follows it at once
-    /// (`AppModel.followDevLink`).
+    /// (`RootSession.openUrl`); while the core starts, or can't until the user acts on the failure screen, it waits. In
+    /// DEBUG builds a dev session's app follows it at once (`AppModel.followDevLink`).
     func openLink(_ url: String) {
         switch phase {
         case .product(let root):
@@ -206,9 +206,9 @@ final class AppLaunch {
         #if DEBUG
         case .dev(let app): app.followDevLink(url)
         #endif
-        case .starting:
+        case .starting, .startFailed:
             pendingLink = url
-        case .failed, .startFailed:
+        case .failed:
             break
         }
     }
@@ -229,6 +229,9 @@ final class AppLaunch {
         }
         #if DEBUG
         if let dev = options.dev, dev.dev { return await startDev(dev) }
+        #endif
+        #if os(tvOS)
+        Task.detached(priority: .utility) { TopShelfPublisher.removeLegacyCredentials() }
         #endif
         let version = ApplePlatform.appVersion
         let buildLabel = ApplePlatform.buildLabel
@@ -300,7 +303,8 @@ final class AppLaunch {
         let downloadTempDirectory: String? = AppleDownloadPlatform.tempDirectoryPath
         #endif
         try await AppBootstrap.companion.resetData(
-            database: DatabaseFactory(), secrets: KeychainSecretStore(), downloads: downloads, downloadTempDirectory: downloadTempDirectory
+            database: DatabaseFactory(), secrets: KeychainSecretStore(), downloads: downloads, downloadTempDirectory: downloadTempDirectory,
+            earlierRelease: EarlierReleaseLocations.companion.apple()
         )
         retryStart()
     }
@@ -327,13 +331,15 @@ final class AppLaunch {
         Task { await CrashReporting.follow(crashReports) }
     }
 
-    /// Tells the shared core how the network is (online, and whether the path is expensive or constrained) as it changes.
+    /// Tells the shared core how the network is (online, whether the path is expensive or constrained, and which one it
+    /// is: the interface it goes out on and its router) as it changes.
     private func watchNetwork() {
         network.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
             let metered = path.isExpensive || path.isConstrained
+            let route = "\(path.availableInterfaces.first?.name ?? "") \(path.gateways)"
             Task { @MainActor in
-                self?.boot?.onNetworkChanged(online: satisfied, metered: metered)
+                self?.boot?.onNetworkChanged(online: satisfied, metered: metered, network: route)
             }
         }
         network.start(queue: .main)

@@ -100,7 +100,7 @@ internal fun ServicesPage(app: AppSession, route: Route, store: TrackerServicesS
     val list = rememberLazyListState()
     LaunchedEffect(state.openUrl) {
         val url = state.openUrl ?: return@LaunchedEffect
-        app.openUrl(url)
+        app.tryOpenUrl(url)
         store.urlOpened()
     }
     Box(Modifier.fillMaxSize()) {

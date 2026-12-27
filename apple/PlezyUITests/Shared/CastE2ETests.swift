@@ -173,6 +173,7 @@ final class CastE2ESenderTests: CastE2ETestCase {
                 return fail("the receiver's code never came to receiver-code.txt within 60 s")
             }
             XCTAssertEqual(shown, receiver, "both devices show the same code")
+            activate("cast.pairing.confirm", from: "cast.pairing.cancel", moving: .right, "Continue")
         }
         if !waitUntil(120, { !self.element("cast.picker.thisDevice").exists && !code.exists }) {
             fail("the picker stays up: \(target) didn't allow this device")

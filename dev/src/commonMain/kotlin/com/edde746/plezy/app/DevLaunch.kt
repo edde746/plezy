@@ -76,7 +76,7 @@ class DevLaunch private constructor(
     val play: DevPlay?,
     /**
      * `--dev-trackers <url>`: the tracker services' calls (Trakt, Simkl, MDBList, MyAnimeList, AniList and the OAuth
-     * relay) go to the fake tracker server at this http(s) URL (`tools/media/test_trackers.py`) instead of their hosts.
+     * relay) go to the fake tracker server at this http(s) URL (`tools/media/fake_trackers.py`) instead of their hosts.
      */
     val trackers: String?,
     /**
@@ -317,6 +317,7 @@ class DevLaunch private constructor(
             require(!revokeToken || servers.isNotEmpty()) { "$REVOKE_TOKEN needs $SERVER: it signs out of the first server" }
             require(unsyncedWatch == 0 || servers.isNotEmpty()) { "$UNSYNCED_WATCH needs $SERVER: it queues marks for the first server" }
             require(!failingSyncRule || servers.isNotEmpty()) { "$FAILING_SYNC_RULE needs $SERVER: it makes a rule on the first server" }
+            require(failLiveTv == null || liveHistory == null) { "$FAIL_LIVE_TV and $LIVE_HISTORY each replace the live TV source: pass one" }
             return DevLaunch(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,

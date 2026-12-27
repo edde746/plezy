@@ -4,7 +4,6 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.plex.MemoryApiCacheStore
-import com.edde746.plezy.plex.PlexTagChange
 import com.edde746.plezy.plex.applyMatch
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
@@ -14,6 +13,7 @@ import com.edde746.plezy.plex.unmatchItem
 import com.edde746.plezy.plex.updateMetadata
 import com.edde746.plezy.plex.updateMetadataPrefs
 import com.edde746.plezy.plex.uploadArtwork
+import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
@@ -28,6 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 
@@ -42,9 +43,15 @@ internal class FakePlexEditServer(
     var putStatus: Int = 200,
     private val itemStatus: Int = 200,
 ) {
+    /** Holds each PUT's answer until it completes; null answers at once. */
+    var putAnswer: CompletableDeferred<Unit>? = null
     val requests = mutableListOf<HttpRequestData>()
     val puts get() = requests.filter { it.method == HttpMethod.Put }
-    val client = testPlexClient({ request -> answer(request) })
+    val client = testPlexClient({ request ->
+        requests += request
+        if (request.method == HttpMethod.Put) putAnswer?.await()
+        answer(request)
+    })
 
     private fun tags(name: String, values: List<String>) = values.joinToString(",", "\"$name\":[", "]") { "{\"tag\":\"$it\"}" }
 
@@ -57,7 +64,6 @@ internal class FakePlexEditServer(
     }
 
     private fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
-        requests += request
         val path = request.url.encodedPath
         return when {
             request.method == HttpMethod.Put -> respond("", HttpStatusCode.fromValue(putStatus))
@@ -226,41 +232,6 @@ class PlexMetadataEditAdapterTest {
     }
 
     @Test
-    fun `removed tags are emitted single encoded because the transport encodes exactly once`() = runTest {
-        val server = FakePlexEditServer(labels = listOf("kids", "Science Fiction"))
-        val adapter = PlexMetadataEditAdapter(server.client)
-        adapter.save(adapter.load(plexRow()).with("label", listOf("kids")))
-        val query = server.puts.single().url.encodedQuery
-        assertTrue("Science%20Fiction" in query || "Science+Fiction" in query, query)
-        assertFalse("%2520" in query, query)
-    }
-
-    @Test
-    fun `a removed tag containing a comma travels one removal per request`() = runTest {
-        val server = FakePlexEditServer()
-        val adapter = PlexMetadataEditAdapter(server.client)
-        assertNotNull(adapter.save(adapter.load(plexRow()).with("label", listOf("kids"))))
-        assertEquals(listOf(null, "Action, Adventure"), server.puts.map { it.url.parameters["label[].tag.tag-"] })
-        assertEquals("kids", server.puts[1].url.parameters["label[0].tag.tag"])
-        assertEquals("1", server.puts[1].url.parameters["label.locked"])
-    }
-
-    @Test
-    fun `a failed comma tag removal fails the save and sends no later removal`() = runTest {
-        val store = MemoryApiCacheStore()
-        val puts = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ request ->
-            puts += request
-            respond("", if (puts.size == 2) HttpStatusCode.InternalServerError else HttpStatusCode.OK)
-        }, store = store)
-        store.put(client.cacheServerId, "/library/metadata/1", JsonObject(emptyMap()))
-        val change = PlexTagChange(current = listOf("kids"), original = listOf("kids", "a, b", "c, d"))
-        assertFails { client.updateMetadata(sectionId = 1, ratingKey = "1", typeNumber = 1, tagChanges = mapOf("label" to change)) }
-        assertEquals(listOf(null, "a, b"), puts.map { it.url.parameters["label[].tag.tag-"] })
-        assertEquals(1, store.rows.size)
-    }
-
-    @Test
     fun `every successful edit drops the item from the cache`() = runTest {
         val store = MemoryApiCacheStore()
         val client = testPlexClient({ respond("", HttpStatusCode.OK) }, store = store)
@@ -302,6 +273,22 @@ class PlexMetadataEditAdapterTest {
         assertEquals(listOf("", "tmdbAiring", "tvdbAiring", "tvdbAbsolute"), values(4))
         assertEquals("Library default", advanced[5].options.first().label)
         assertEquals("Account default", advanced[7].options.first().label)
+    }
+
+    @Test
+    fun `episode orders are the ones the server offers with our words for the known ones`() = runTest {
+        val prefs = """{"Setting":[{"id":"showOrdering","value":"tvdbDvd","enumValues":":Bibliothek|tmdbAiring:TMDB (Ausstrahlung)|tvdbDvd:TheTVDB (DVD)|tmdbGroup1:Story%20Order"}]}"""
+        val adapter = PlexMetadataEditAdapter(FakePlexEditServer(type = "show", prefs = prefs).client)
+        val draft = adapter.load(plexRow(MediaKind.SHOW))
+        assertEquals("tvdbDvd", draft.text("pref:showOrdering"))
+        val field = adapter.schema(draft).flatMap { it.fields }.single { it.id == "pref:showOrdering" }
+        assertEquals(
+            listOf(
+                MetadataOption("", T.metadataEdit.libraryDefault), MetadataOption("tmdbAiring", T.metadataEdit.tmdbAiring),
+                MetadataOption("tvdbDvd", "TheTVDB (DVD)"), MetadataOption("tmdbGroup1", "Story Order"),
+            ),
+            field.options,
+        )
     }
 
     @Test

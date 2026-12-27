@@ -259,7 +259,9 @@ class EndOfVideoTest {
         assertEquals(progress, state.prompt?.progress)
         assertEquals(0, session.nextEpisodes)
         store.resumeAfterBackground(play = true)
-        advance(3.seconds)
+        advance(2.seconds)
+        assertEquals(1, state.prompt?.secondsLeft, "it runs on from where it held")
+        ends()
         assertEquals(1, session.nextEpisodes)
     }
 

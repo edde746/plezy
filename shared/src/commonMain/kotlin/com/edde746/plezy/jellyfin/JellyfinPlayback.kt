@@ -73,8 +73,6 @@ internal class JellyfinPlayback(
     private val fetchItemFreshCacheFirst: suspend (String) -> MediaItem?,
     /** The cached detail row only, never the network (offline). */
     private val cachedItem: suspend (String) -> MediaItem?,
-    /** Downloads a trickplay sheet into the image cache ahead of the scrub; null leaves prefetching off. */
-    private val warmImage: ((String) -> Unit)? = null,
 ) {
     private val connection get() = core.connection
     private val capabilities get() = ServerCapabilities.forBackend(core.dialect.backend)
@@ -184,7 +182,7 @@ internal class JellyfinPlayback(
             }
         }
         val manifest = mediaSource.trickplayByWidth?.takeIf { it.isNotEmpty() } ?: return null
-        return JellyfinTrickplay.create(manifest, warm = warmImage) { width, sheet -> trickplaySheetUrl(itemId, width, sheet, mediaSource.mediaSourceId) }
+        return JellyfinTrickplay.create(manifest) { width, sheet -> trickplaySheetUrl(itemId, width, sheet, mediaSource.mediaSourceId) }
     }
 
     /**
@@ -700,18 +698,22 @@ internal class JellyfinPlayback(
     }
 
     /**
-     * Kills the encode feeding [downloadUrl] by its play session (`DELETE /Videos/ActiveEncodings`), so a cancelled or
-     * paused download stops costing the server at once. Best effort: a failure is logged.
+     * Kills the encode feeding [downloadUrl] by its play session, so a cancelled or paused download stops costing the
+     * server at once.
      */
     suspend fun stopDownloadTranscode(downloadUrl: String) {
-        val playSessionId = JellyfinImageAbsolutizer.queryParams(downloadUrl)["PlaySessionId"]?.ifEmpty { null } ?: return
+        stopTranscode(JellyfinImageAbsolutizer.queryParams(downloadUrl)["PlaySessionId"]?.ifEmpty { null } ?: return)
+    }
+
+    /** Kills the encode of [playSessionId] (`DELETE /Videos/ActiveEncodings`). Best effort: a failure is logged. */
+    suspend fun stopTranscode(playSessionId: String) {
         try {
             val route = JellyfinLiveTvRoutes.activeEncodings(core.connection.deviceId, playSessionId)
             core.delete(route.path, route.query).throwIfError()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "Failed to stop a download's transcode" }
+            Log.w(TAG, e) { "Failed to stop a transcode" }
         }
     }
 

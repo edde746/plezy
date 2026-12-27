@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
  * @param serverEntries [servers]' entries as they change: a server that connects later is loaded too.
  * @param play opens the player on a channel.
  * @param loadFavoriteOrder the favourites' order kept on this device ([LiveTvStore]), stored by [saveFavoriteOrder].
+ * @param isCurrent whether the screen's profile has been the active one all along ([LiveTvStore]).
  * @param openShowSchedule opens a show's upcoming airings on one server.
  * @param isTv a TV: SELECT on an airing program tunes it, and holds act.
  */
@@ -51,6 +52,7 @@ class LiveTvScreen(
     favoritesOnly: Boolean,
     loadFavoriteOrder: suspend () -> List<String>,
     saveFavoriteOrder: suspend (List<String>) -> Unit,
+    isCurrent: () -> Boolean,
     isTv: Boolean,
     private var use24HourClock: Boolean,
     parentScope: CoroutineScope,
@@ -59,8 +61,8 @@ class LiveTvScreen(
 
     val guide = GuideStore(servers, scope, appForeground, isTv, use24HourClock)
     val whatsOn = WhatsOnStore(servers, serverSettings, play, openShowSchedule, use24HourClock, appForeground, scope)
-    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope)
-    val screen = LiveTvStore(servers, guide, whatsOn, recordings, favoritesOnly, loadFavoriteOrder, saveFavoriteOrder, scope, use24HourClock)
+    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope, onChanged = { guide.reload() })
+    val screen = LiveTvStore(servers, guide, whatsOn, recordings, favoritesOnly, loadFavoriteOrder, saveFavoriteOrder, isCurrent, scope, use24HourClock)
 
     private val mutableDetails = MutableStateFlow<ProgramDetailsStore?>(null)
 
@@ -94,7 +96,7 @@ class LiveTvScreen(
 
     private fun serversChanged() {
         screen.serversChanged()
-        guide.serversChanged()
+        guide.reload()
         whatsOn.reload()
         recordings.reload()
     }
@@ -112,8 +114,9 @@ class LiveTvScreen(
         screen.setUse24HourClock(value)
     }
 
+    /** Plays [channel] picked in the guide: up and down go through the channels it shows, favourites alone with the filter on. */
     override fun tune(channel: LiveTvChannel) {
-        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.state.value.channels)) {
+        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.displayedChannels())) {
             is LiveTvLaunchResult.Ready -> play(launch.launch)
             is LiveTvLaunchResult.Failed -> screen.showMessage(LiveTvMessage(launch.message, isError = true))
         }

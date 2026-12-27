@@ -1,16 +1,32 @@
 import SwiftUI
 import PlezyKit
 
+/// A drag along a music seek bar. It is for the track it began on (`MusicProgress.track`): once another plays it shows
+/// nothing, and letting go seeks nothing.
+struct SeekDrag {
+    private let track: String?
+    private let fraction: Double
+
+    /// `drag` moved on to `fraction` of the bar, or a new one on the track of `progress`.
+    init(_ drag: SeekDrag?, at fraction: Double, on progress: MusicProgress) {
+        track = drag.map { $0.track } ?? progress.track
+        self.fraction = min(max(fraction, 0), 1)
+    }
+
+    /// Where the drag stands, nil once `progress` is another track's.
+    func fraction(on progress: MusicProgress) -> Double? { track == progress.track ? fraction : nil }
+}
+
 /// Now Playing's seek bar (`MusicProgress`): a thin track in the text colour on the outline, the times under its ends,
-/// a thumb only while it is dragged. A drag seeks where it is let go. With a remote or a keyboard it takes focus (a
-/// fill behind it) and left and right step 10 s, faster while held (`NowPlayingStore.stepSeek`), seeking once the key
-/// is let go or focus leaves. It observes the playhead itself, so the screen around it never redraws for it.
+/// a thumb only while it is dragged. A drag seeks where it is let go (`SeekDrag`). With a remote or a keyboard it takes
+/// focus (a fill behind it) and left and right step 10 s, faster while held (`NowPlayingStore.stepSeek`), seeking once
+/// the key is let go or focus leaves. It observes the playhead itself, so the screen around it never redraws for it.
 struct MusicSeekBar: View {
     let progress: StoreObserver<MusicProgress>
     let store: NowPlayingStore
 
     @Environment(\.dimens) private var dimens
-    @State private var dragFraction: Double?
+    @State private var drag: SeekDrag?
     @FocusState private var focused: Bool
     #if os(tvOS)
     @State private var lastMove: (forward: Bool, at: Date)?
@@ -19,6 +35,7 @@ struct MusicSeekBar: View {
     var body: some View {
         let unit = dimens.unit
         let progress = progress.state
+        let dragFraction = drag?.fraction(on: progress)
         let fraction = dragFraction ?? Double(progress.fraction)
         let hasDuration = progress.durationMillis > 0
         VStack(spacing: 2 * unit) {
@@ -41,11 +58,11 @@ struct MusicSeekBar: View {
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             guard hasDuration, width > 0 else { return }
-                            dragFraction = min(max(value.location.x / width, 0), 1)
+                            drag = SeekDrag(drag, at: value.location.x / width, on: progress)
                         }
                         .onEnded { _ in
-                            if let dragFraction { store.seekToFraction(fraction: Float(dragFraction)) }
-                            dragFraction = nil
+                            if let fraction = drag?.fraction(on: self.progress.state) { store.seekToFraction(fraction: Float(fraction)) }
+                            drag = nil
                         }
                 )
                 #endif

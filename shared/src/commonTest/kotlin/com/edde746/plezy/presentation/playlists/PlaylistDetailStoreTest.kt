@@ -12,8 +12,12 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.LibraryRefreshNotifier
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -30,7 +34,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 class PlaylistDetailStoreTest {
     private val server = PlaylistBackend()
@@ -248,6 +254,47 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aMarkStaysOnItsRowOnceAnotherScreenReadTheTitleAgainAndThroughARefusedMove() = runTest {
+        server.entries = entries(3)
+        val answer = CompletableDeferred<Boolean>()
+        server.moveAnswer = { answer.await() }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        advanceUntilIdle()
+        store.move(0, 2)
+
+        val title = server.entries[0]
+        marks.notifyWatched(title, serverAcknowledged = true)
+        advanceUntilIdle()
+        known.recordObservations(listOf(ObservedRow(title.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        advanceUntilIdle()
+        assertEquals(listOf(false, false, true), store.state.value.rows.map { it.card.watched })
+
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(true, false, false), store.state.value.rows.map { it.card.watched })
+    }
+
+    @Test
+    fun aPageOnItsWayWhileATitleIsWatchedLandsWithTheMark() = runTest {
+        server.entries = entries(3)
+        server.pageGate = CompletableDeferred()
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        runCurrent()
+        val title = server.entries[0]
+        marks.notifyWatched(title, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(title.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        server.pageGate!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(true, false, false), store.state.value.rows.map { it.card.watched })
+    }
+
+    @Test
     fun aSuccessfulRemovalKeepsThePlaylistEditable() = runTest {
         server.entries = entries(3)
         val store = store()
@@ -437,6 +484,23 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun anItemAddedToThePlaylistElsewhereShowsUp() = runTest {
+        server.entries = entries(3)
+        val refreshes = LibraryRefreshNotifier()
+        val store = store(playlistsChanged = refreshes.playlistsChanged)
+        advanceUntilIdle()
+
+        server.entries = entries(4)
+        refreshes.notifyCollectionsChanged()
+        advanceUntilIdle()
+        assertEquals(3, store.state.value.rows.size)
+
+        refreshes.notifyPlaylistsChanged()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3", "e-4"), ids(store))
+    }
+
+    @Test
     fun anItemAnotherAppDeletedLeavesTheRowsOnceAChangeOnItsWayIsDone() = runTest {
         server.entries = entries(3)
         val store = store()
@@ -468,11 +532,12 @@ class PlaylistDetailStoreTest {
         assertEquals(listOf("e-1", "e-2"), ids(store))
     }
 
-    private fun TestScope.store() = PlaylistDetailStore(
+    private fun TestScope.store(watchState: WatchStateStore? = null, playlistsChanged: Flow<Any?> = emptyFlow()) = PlaylistDetailStore(
         client = { server },
         serverId = ServerId("plex"),
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
+        watchState = watchState,
         play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
         delete = { _, onDeleted -> onDeleted() },
         openMenu = { },
@@ -483,6 +548,7 @@ class PlaylistDetailStoreTest {
         removals = removals.events,
         edited = edits,
         deletions = deletions.events,
+        playlistsChanged = playlistsChanged,
     )
 
     private fun ids(store: PlaylistDetailStore) = store.state.value.rows.map { it.card.id.removePrefix("p:").let { key -> "e-$key" } }

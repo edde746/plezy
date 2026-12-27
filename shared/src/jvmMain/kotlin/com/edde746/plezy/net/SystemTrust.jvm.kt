@@ -1,6 +1,7 @@
 package com.edde746.plezy.net
 
 import com.edde746.plezy.log.Log
+import java.security.cert.CertificateException
 import okhttp3.OkHttpClient
 import java.nio.file.Files
 import java.nio.file.Path
@@ -76,9 +77,19 @@ internal fun caBundleCertificates(bundles: List<Path>): List<X509Certificate> {
     }
     val factory = CertificateFactory.getInstance("X.509")
     return PEM_CERTIFICATE.findAll(String(Files.readAllBytes(bundle), Charsets.ISO_8859_1)).mapNotNull { block ->
-        val der = Base64.getMimeDecoder().decode(block.groupValues[2])
-        // DER: the factory reads the one certificate it starts with and leaves what follows.
-        val certificate = factory.generateCertificate(der.inputStream()) as X509Certificate
+        val der: ByteArray
+        val certificate: X509Certificate
+        try {
+            der = Base64.getMimeDecoder().decode(block.groupValues[2])
+            // DER: the factory reads the one certificate it starts with and leaves what follows.
+            certificate = factory.generateCertificate(der.inputStream()) as X509Certificate
+        } catch (e: CertificateException) {
+            Log.w(TAG, e) { "a certificate of $bundle doesn't read; left out" }
+            return@mapNotNull null
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, e) { "a certificate of $bundle doesn't read; left out" }
+            return@mapNotNull null
+        }
         if (block.groupValues[1].isNotEmpty() && !trustsTlsServers(der)) {
             Log.i(TAG) { "${certificate.subjectX500Principal.name}: its trust settings don't trust it for TLS servers; left out" }
             return@mapNotNull null

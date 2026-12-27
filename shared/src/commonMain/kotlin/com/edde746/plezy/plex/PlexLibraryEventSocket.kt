@@ -59,10 +59,11 @@ class PlexLibraryEventSocket(
         val entries = container["TimelineEntry"] as? JsonArray ?: return
         for (entry in entries.filterIsInstance<JsonObject>()) {
             if (entry["identifier"].stringOrNull() != PLEX_LIBRARY_IDENTIFIER) continue
-            if (entry["state"].flexInt() != STATE_SETTLED) continue
+            val state = entry["state"].flexInt()
+            if (state != STATE_SETTLED && state != STATE_DELETED) continue
             val sectionId = entry["sectionID"].scalarString()?.takeIf { it.isNotEmpty() }
             val itemId = entry["itemID"].scalarString()?.takeIf { it.isNotEmpty() }
-            val removed = entry["type"].flexInt() == TYPE_DELETED
+            val removed = state == STATE_DELETED || entry["type"].flexInt() == TYPE_DELETED
             scheduleLibraryChange(
                 libraryIds = listOfNotNull(sectionId),
                 removedItemIds = if (removed) listOfNotNull(itemId) else emptyList(),
@@ -75,6 +76,7 @@ class PlexLibraryEventSocket(
 
     private companion object {
         const val STATE_SETTLED = 5
+        const val STATE_DELETED = 9
         const val TYPE_DELETED = -1
     }
 }

@@ -8,7 +8,7 @@
       "database": "Otevírání databáze…",
       "migration": "Aktualizace databáze…"
     },
-    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům v místní síti."
+    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům a zařízením pro odesílání v místní síti."
   },
   "appIcon": {
     "title": "Ikona aplikace",
@@ -55,7 +55,7 @@
     "useBrowser": "Použít prohlížeč",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Použít Quick Connect",
-    "quickConnectInstructions": "Otevřete Quick Connect v Jellyfinu a zadejte tento kód.",
+    "quickConnectInstructions": "Otevřete „Rychlé připojení“ (Quick Connect) v Jellyfinu a zadejte tento kód.",
     "quickConnectWaiting": "Čekání na schválení…",
     "quickConnectCancel": "Zrušit",
     "quickConnectExpired": "Platnost Quick Connect vypršela. Zkuste to znovu.",
@@ -342,7 +342,7 @@
     "skipIntroModeOffDescription": "Úvody se přehrají normálně bez tlačítka pro přeskočení",
     "skipIntroModeButtonDescription": "Při začátku úvodu zobrazí tlačítko pro přeskočení",
     "skipIntroModeAutoDescription": "Úvody automaticky přeskočí po prodlevě uvedené níže",
-    "skipCreditsMode": "Přeskočit titulky",
+    "skipCreditsMode": "Přeskočit závěrečné titulky",
     "skipCreditsModeOffDescription": "Závěrečné titulky se přehrají normálně bez tlačítka pro přeskočení",
     "skipCreditsModeButtonDescription": "Při začátku závěrečných titulků zobrazí tlačítko pro přeskočení",
     "skipCreditsModeAutoDescription": "Závěrečné titulky automaticky přeskočí a přehraje se další epizoda",
@@ -476,8 +476,8 @@
     "gestureBrightnessSwipeDescription": "Přejetím nahoru nebo dolů po levém okraji upravíte jas",
     "gestureVolumeSwipe": "Hlasitost přejetím",
     "gestureVolumeSwipeDescription": "Přejetím nahoru nebo dolů po pravém okraji upravíte hlasitost",
-    "gesturePinchToZoom": "Přiblížení štípnutím",
-    "gesturePinchToZoomDescription": "Štípnutím na videu je přiblížíte nebo oddálíte",
+    "gesturePinchToZoom": "Přiblížení dvěma prsty",
+    "gesturePinchToZoomDescription": "Roztažením nebo sevřením dvou prstů na videu je přiblížíte nebo oddálíte",
     "rememberBrightnessLevel": "Pamatovat si úroveň jasu",
     "rememberBrightnessLevelDescription": "Spustí přehrávání s jasem nastaveným posledním přejetím",
     "controls": "Ovládání",
@@ -514,7 +514,7 @@
       "textMuted": "Sekundární text",
       "accent": "Zvýraznění"
     },
-    "opacity": "Průhlednost",
+    "opacity": "Neprůhlednost",
     "hexHint": "#RRGGBB nebo #AARRGGBB",
     "fromOtherThemes": "Z jiných motivů",
     "contrast": {
@@ -706,7 +706,6 @@
     "showMenu": "Zobrazit nabídku",
     "goToSeries": "Přejít na seriál",
     "shufflePlay": "Přehrát náhodně",
-    "shuffleNotAvailableOffline": "Náhodné pořadí není offline dostupné",
     "fileInfo": "Informace o souboru",
     "deleteEpisodeFromServer": "Smazat epizodu ze serveru",
     "deleteSeasonFromServer": "Smazat sezónu ze serveru",
@@ -725,7 +724,7 @@
     "confirmDeleteTarget": "Trvale smazat ${title} z vašeho serveru?",
     "deleteMultipleWarning": "Zahrnuje všechny epizody a jejich soubory.",
     "deleteEpisodeCountWarning": {
-      "one": "Tím se smaže ${n} epizoda a její soubor.",
+      "one": "Tím se smaže jediná epizoda a její soubor.",
       "few": "Tím se smažou všechny ${n} epizody a jejich soubory.",
       "many": "Tím se smaže všech ${n} epizod a jejich soubory.",
       "other": "Tím se smaže všech ${n} epizod a jejich soubory."
@@ -912,7 +911,7 @@
     "sleepTimerSet": "Časovač vypnutí nastaven na ${label}",
     "noItemsAvailable": "Žádné položky nejsou k dispozici",
     "failedToCreatePlayQueueNoItems": "Frontu přehrávání se nepodařilo vytvořit — žádné položky",
-    "failedPlayback": "Akce „${action}“ se nezdařila: ${error}",
+    "failedPlayback": "Přehrávání se nepodařilo spustit: ${error}",
     "serverLimitTitle": "Přehrávání se nezdařilo",
     "serverLimitBody": "Chyba serveru (HTTP 500). Toto sezení pravděpodobně odmítl limit přenosové kapacity nebo překódování. Požádejte vlastníka o jeho úpravu.",
     "serverLimitTranscode": "Zkusit překódování",
@@ -936,7 +935,7 @@
     "textColor": "Barva textu",
     "borderSize": "Velikost okraje",
     "borderColor": "Barva okraje",
-    "backgroundOpacity": "Průhlednost pozadí",
+    "backgroundOpacity": "Neprůhlednost pozadí",
     "backgroundColor": "Barva pozadí",
     "position": "Pozice",
     "assOverride": "Přepsání ASS",
@@ -982,7 +981,7 @@
     "presetLoaded": "Předvolba byla načtena",
     "presetDeleted": "Předvolba byla smazána",
     "confirmDeletePreset": "Opravdu chcete tuto předvolbu smazat?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# komentář",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# komentář",
     "lineHint": "volba=hodnota",
     "addLine": "Přidat řádek",
     "removeLine": "Odebrat řádek",
@@ -1151,7 +1150,6 @@
     }
   },
   "discover": {
-    "title": "Objevovat",
     "noContentAvailable": "Žádný obsah není k dispozici",
     "addMediaToLibraries": "Přidejte do svých knihoven nějaká média",
     "continueWatching": "Pokračovat ve sledování",
@@ -1171,7 +1169,6 @@
     "cast": "Herci",
     "extras": "Upoutávky a bonusy",
     "studio": "Studio",
-    "rating": "Hodnocení",
     "director": "Režisér",
     "directors": "Režiséři",
     "movie": "Film",
@@ -1264,7 +1261,7 @@
     "dragToReorderNamed": "Změnit pořadí: ${name}",
     "moreActionsNamed": "Další akce pro ${name}",
     "shuffleLibrary": "Náhodně přehrát knihovnu",
-    "content": "obsah knihovny",
+    "content": "Obsah knihovny",
     "selectLibrary": "Vybrat knihovnu",
     "filtersWithCount": "Filtry (${count})",
     "noRecommendations": "Žádná doporučení nejsou k dispozici",
@@ -1312,7 +1309,6 @@
       "playCount": "Počet přehrání",
       "productionYear": "Rok produkce",
       "runtime": "Délka",
-      "officialRating": "Oficiální hodnocení",
       "premiereDate": "Datum premiéry",
       "airTime": "Čas vysílání",
       "studio": "Studio",
@@ -1397,6 +1393,7 @@
   },
   "startup": {
     "failedTitle": "Plezy se nepodařilo spustit",
+    "windowFailed": "Plezy se nepodařilo otevřít okno. V systému Linux vyžaduje relaci Wayland, v systému Windows grafickou kartu s Direct3D 12.",
     "failedBody": "Při spouštění se něco pokazilo. Podrobnosti níže ukazují, co selhalo.",
     "phaseLabel": "Krok",
     "copyDetails": "Kopírovat podrobnosti",
@@ -1408,7 +1405,10 @@
     "resetData": "Resetovat data aplikace",
     "resetConfirmTitle": "Resetovat data aplikace?",
     "resetExplanation": "Reset odstraní vaše přihlášené servery a profily, nastavení a stažený obsah včetně souborů. Soubory ve složce stahování, kterou jste zvolili sami, zůstanou zachovány. Poté se budete muset znovu přihlásit.",
-    "resetFailed": "Data aplikace se nepodařilo resetovat."
+    "resetFailed": "Data aplikace se nepodařilo resetovat.",
+    "skipImport": "Začít bez starých dat",
+    "skipImportConfirmTitle": "Začít bez starých dat?",
+    "skipImportExplanation": "Servery, profily, nastavení a stahování z dřívější verze Plezy se nepodařilo převzít. Můžete začít načisto a znovu se přihlásit; později už aplikace převzetí nezkusí. Stará data zůstanou v tomto zařízení."
   },
   "navigation": {
     "libraries": "Knihovny",
@@ -1457,6 +1457,7 @@
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
     "alreadyOnList": "Už je na vašem seznamu",
+    "entryInUse": "Neodstraněno: záznam obsahuje průběh nebo hodnocení, které by se s ním smazaly.",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
     "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
@@ -1476,7 +1477,7 @@
     "searchFailed": "Hledání se nezdařilo. Zkontrolujte připojení a zkuste to znovu.",
     "badge": {
       "rankPopular": "${n}. nejpopulárnější",
-      "rankAiring": "${n}. nejvysílanější",
+      "rankAiring": "${n}. z právě vysílaných",
       "rankRated": "${n}. nejlépe hodnocené",
       "rankTrending": "${n}. v trendech",
       "rankSeasonal": "${n}. v období ${season}",
@@ -1495,6 +1496,7 @@
       "seasonsAvailable": "${available}/${total} sezón",
       "nextEpisodeIn": "Ep. ${episode} za ${duration}",
       "nextAiringIn": "Další za ${duration}",
+      "nextAiringOn": "Další ${date}",
       "episodesShort": {
         "other": "${n} ep."
       },
@@ -1652,7 +1654,6 @@
     "serverUnavailable": "Server živé TV není dostupný.",
     "serverNotConnected": "Server živé TV není připojen.",
     "noPrograms": "Data o programu nejsou k dispozici",
-    "liveStreamFailed": "Živý přenos selhal",
     "unknownProgram": "Neznámý pořad",
     "unknownHub": "Neznámé",
     "channelNumber": "Kanál ${number}",
@@ -2142,8 +2143,8 @@
       "sheetTitleDegraded": "Stahování na pozadí může být omezeno",
       "sheetIntro": "Android brání Plezy ve spolehlivém stahování na pozadí.",
       "sheetIntroDegraded": "Vaše zařízení omezuje, kdy může Plezy stahovat na pozadí.",
-      "reasonBackgroundRestricted": "Využití Plezy na pozadí je omezeno. Nastavte jeho využití baterie nebo pozadí na „Bez omezení“.",
-      "reasonStandbyRestricted": "Android přepnul Plezy do omezeného pohotovostního stavu. Nastavte jeho využití baterie na „Bez omezení“.",
+      "reasonBackgroundRestricted": "Využití Plezy na pozadí je omezeno. Nastavte jeho využití baterie nebo pozadí na „Neomezeno“.",
+      "reasonStandbyRestricted": "Android přepnul Plezy do omezeného pohotovostního stavu. Nastavte jeho využití baterie na „Neomezeno“.",
       "reasonDownloadChannelBlocked": "Oznámení o stahování jsou vypnutá, takže průběh a ovládací prvky nemusí být dostupné.",
       "reasonNotificationsDisabled": "Oznámení jsou vypnutá. V Androidu 13 nebo novějším jsou pro dlouhá stahování na pozadí nutná.",
       "reasonDataSaver": "Spořič dat je zapnutý, což blokuje stahování na pozadí přes mobilní data. Přes Wi-Fi by stahování mělo stále fungovat.",
@@ -2179,6 +2180,7 @@
       "other": "${completed}/${n} epizod"
     },
     "errorFileNotFound": "Soubor nenalezen (404)",
+    "errorFileGone": "Soubor už v tomto zařízení není. Zkuste to znovu, soubor se stáhne znovu.",
     "errorDownloadNotAllowed": "Server stažení nepovolil (403)",
     "errorDownloadFailed": "Stahování se nezdařilo",
     "errorDownloadFailedWithReason": "Stahování se nezdařilo: ${reason}",
@@ -2438,6 +2440,7 @@
     "requestFailed": "Žádost se nezdařila: ${error}",
     "requestsLoadFailed": "Možnosti žádosti se nepodařilo načíst",
     "nothingToRequest": "Vše je již dostupné nebo vyžádané.",
+    "seriesUnknown": "Seerr nedokáže určit, o který seriál jde. Požádejte o něj na svém webu Seerr.",
     "statusAvailable": "Dostupné",
     "statusPartiallyAvailable": "Částečně dostupné",
     "statusRequested": "Vyžádáno",
@@ -2552,6 +2555,7 @@
     "quickConnectPollRejected": "Server odmítl dotazování Quick Connect",
     "serverTimedOut": "Server neodpověděl včas",
     "untrustedCertificate": "${url} má certifikát, kterému toto zařízení nedůvěřuje. Opravte certifikát, nebo na začátek adresy napište http://, abyste se připojili bez šifrování.",
+    "onlyUnencrypted": "Tento server odpovídá jen bez šifrování, na adrese ${url}. Zkuste to znovu a použijte tuto adresu.",
     "responseNotJson": "Odpověď serveru nebyla platný JSON",
     "responseMissingIdentity": "V odpovědi chybí ID nebo název serveru — je to server ${product}?",
     "probeFailed": "Server se nepodařilo kontaktovat: ${error}",

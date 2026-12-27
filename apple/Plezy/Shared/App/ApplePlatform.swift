@@ -175,8 +175,8 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
         #endif
     }
 
-    func openUrl(url: String) -> Bool {
-        ApplePlatform.openURL(url)
+    nonisolated func __openUrl(url: String) async throws -> KotlinBoolean {
+        KotlinBoolean(bool: await ApplePlatform.openURL(url))
     }
 
     #if os(iOS)
@@ -188,8 +188,12 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
     /// (`SFSafariViewController`) over the top screen, the external one opens it outside the app (`openURL`). The
     /// Mac and Apple TV have no in-app view: false there for an in-app mode, and false where no screen shows to present
     /// over.
-    func openUrl(url: String, mode: BrowserMode) -> Bool {
-        guard mode == .inAppBrowser || mode == .inAppWebView else { return ApplePlatform.openURL(url) }
+    nonisolated func __openUrl(url: String, mode: BrowserMode) async throws -> KotlinBoolean {
+        let inApp = mode == .inAppBrowser || mode == .inAppWebView
+        return KotlinBoolean(bool: inApp ? await openInSafariView(url) : await ApplePlatform.openURL(url))
+    }
+
+    private func openInSafariView(_ url: String) -> Bool {
         #if os(iOS)
         guard WebUrl.shared.isWeb(url: url), let target = URL(string: url) else { return false }
         let scene = UIApplication.shared.connectedScenes.lazy

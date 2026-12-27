@@ -109,6 +109,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -118,6 +119,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import com.edde746.plezy.ui.image.cacheImage
 import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
@@ -985,6 +988,9 @@ private fun TimelineRow(
             },
     )
 
+    // The end time goes once nothing remains: the times keep the width they had with it, so the bar keeps its own.
+    var clockWidth by remember { mutableIntStateOf(0) }
+
     @Composable
     fun Remaining() {
         if (now.remaining.isEmpty()) return
@@ -994,7 +1000,10 @@ private fun TimelineRow(
             style = style,
             color = PlezyColors.OnVideo,
             maxLines = 1,
+            textAlign = TextAlign.End,
             modifier = Modifier
+                .then(if (endsAt && !clock) Modifier.widthIn(min = with(LocalDensity.current) { clockWidth.toDp() }) else Modifier)
+                .onSizeChanged { if (clock) clockWidth = it.width }
                 .layoutProbe("player.remaining", reportsFocus = false)
                 .then(if (clock) Modifier.semantics { contentDescription = "${now.remaining}, ${now.endsAt}" } else Modifier),
         )
@@ -1333,7 +1342,8 @@ private fun ScrubBar(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null) break
+                            // Lifted and taken already: the system took the drag for a gesture of its own.
+                            if (change == null || !change.pressed && change.isConsumed) break
                             if (!change.pressed) {
                                 change.consume()
                                 ended = true
@@ -1347,8 +1357,8 @@ private fun ScrubBar(
                         }
                     } finally {
                         // Not released on the bar: the timeline stopped seeking mid-drag, which commits the preview
-                        // (the store refuses it where seeking went), or the pointer went or the bar did (picture in
-                        // picture), which drops it.
+                        // (the store refuses it where seeking went), or the pointer went, the system took it or the bar
+                        // went (picture in picture), which drops it.
                         if (!ended) onCommand(if (seekableNow) PlayerCommand.CancelScrub else PlayerCommand.CommitScrub)
                     }
                 }
@@ -1477,6 +1487,8 @@ private fun ScrubFrameImage(frame: ScrubFrame) {
     when (frame) {
         is ScrubFrame.Bytes -> AsyncImage(frame.bytes, contentDescription = null, box, contentScale = ContentScale.Crop)
         is ScrubFrame.SheetTile -> Box(box.clipToBounds()) {
+            val context = LocalPlatformContext.current
+            LaunchedEffect(frame.nextSheetUrl) { frame.nextSheetUrl?.let { cacheImage(context, it) } }
             AsyncImage(
                 frame.sheetUrl,
                 contentDescription = null,

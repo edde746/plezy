@@ -185,8 +185,7 @@ final class ShellMenusTests: PlezyUITestCase {
         credits.click()
         #endif
         // The refusal takes 2 s: busy shows well before it.
-        let busy = expectation(for: NSPredicate(format: "value == %@", "Loading…"), evaluatedWith: credits)
-        XCTAssertEqual(XCTWaiter().wait(for: [busy], timeout: 1.5), .completed, "the pressed ✕ shows busy at once")
+        XCTAssertTrue(waitUntil(1.5, every: 0.1) { credits.value as? String == "Loading…" }, "the pressed ✕ shows busy at once")
         shot("cancelling")
         XCTAssertTrue(element("home.serverTasks.message").exists(within: 10), "the refused cancel says so")
         shot("cancel failed")

@@ -1,0 +1,7 @@
+-- Version 2 to 3: a music session's queue gets a row per track, moved there from queue_json at the next start.
+CREATE TABLE music_session_tracks (
+    profile_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    item_json TEXT NOT NULL,
+    PRIMARY KEY (profile_id, position)
+);

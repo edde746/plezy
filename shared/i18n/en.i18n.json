@@ -8,7 +8,7 @@
       "database": "Opening the database…",
       "migration": "Updating the database…"
     },
-    "localNetworkUsage": "Plezy connects to your media servers on your local network."
+    "localNetworkUsage": "Plezy connects to your media servers and cast devices on your local network."
   },
   "appIcon": {
     "title": "App icon",
@@ -708,7 +708,6 @@
     "showMenu": "Show menu",
     "goToSeries": "Go to Series",
     "shufflePlay": "Shuffle Play",
-    "shuffleNotAvailableOffline": "Shuffle not available offline",
     "fileInfo": "File Info",
     "deleteEpisodeFromServer": "Delete Episode from Server",
     "deleteSeasonFromServer": "Delete Season from Server",
@@ -727,7 +726,7 @@
     "confirmDeleteTarget": "Permanently delete ${title} from your server?",
     "deleteMultipleWarning": "This includes all episodes and their files.",
     "deleteEpisodeCountWarning": {
-      "one": "This deletes all ${n} episode in it, and its file.",
+      "one": "This deletes the only episode in it, and its file.",
       "other": "This deletes all ${n} episodes in it, and their files."
     },
     "deleteMultiPartWarning": {
@@ -906,7 +905,7 @@
     "sleepTimerSet": "Sleep timer set for ${label}",
     "noItemsAvailable": "No items available",
     "failedToCreatePlayQueueNoItems": "Failed to create a play queue — no items",
-    "failedPlayback": "Failed to ${action}: ${error}",
+    "failedPlayback": "Couldn't start playback: ${error}",
     "serverLimitTitle": "Playback failed",
     "serverLimitBody": "Server error (HTTP 500). A bandwidth/transcoding limit likely rejected this session. Ask the owner to adjust it.",
     "serverLimitTranscode": "Try transcoding",
@@ -976,7 +975,7 @@
     "presetLoaded": "Preset loaded",
     "presetDeleted": "Preset deleted",
     "confirmDeletePreset": "Are you sure you want to delete this preset?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Add line",
     "removeLine": "Remove line",
@@ -1150,7 +1149,6 @@
     }
   },
   "discover": {
-    "title": "Discover",
     "noContentAvailable": "No content available",
     "addMediaToLibraries": "Add some media to your libraries",
     "continueWatching": "Continue Watching",
@@ -1170,7 +1168,6 @@
     "cast": "Cast",
     "extras": "Trailers & Extras",
     "studio": "Studio",
-    "rating": "Rating",
     "director": "Director",
     "directors": "Directors",
     "movie": "Movie",
@@ -1210,7 +1207,7 @@
     "reasonSignInExpired": "your sign-in to the server has expired",
     "reasonNotFound": "the item is no longer on the server",
     "reasonServerError": "the server reported an error",
-    "reasonCancelled": "the request was cancelled",
+    "reasonCancelled": "the request was canceled",
     "reasonUnexpected": "an unexpected error occurred",
     "reasonNotSaved": "the server did not save the change",
     "reasonNotConnected": "the item's server isn't connected",
@@ -1309,7 +1306,6 @@
       "playCount": "Play Count",
       "productionYear": "Production Year",
       "runtime": "Runtime",
-      "officialRating": "Official Rating",
       "premiereDate": "Premiere Date",
       "airTime": "Air Time",
       "studio": "Studio",
@@ -1390,6 +1386,7 @@
   },
   "startup": {
     "failedTitle": "Plezy could not start",
+    "windowFailed": "Plezy couldn't open its window. It needs a Wayland session on Linux, or a graphics card with Direct3D 12 on Windows.",
     "failedBody": "Something went wrong during startup. The details below identify what failed.",
     "phaseLabel": "Step",
     "copyDetails": "Copy details",
@@ -1401,7 +1398,10 @@
     "resetData": "Reset app data",
     "resetConfirmTitle": "Reset app data?",
     "resetExplanation": "Resetting removes your signed-in servers and profiles, your settings, and your downloads with their files. Files in a download folder you chose yourself are kept. You'll sign in again afterwards.",
-    "resetFailed": "The app data couldn't be reset."
+    "resetFailed": "The app data couldn't be reset.",
+    "skipImport": "Start without the old data",
+    "skipImportConfirmTitle": "Start without the old data?",
+    "skipImportExplanation": "Plezy couldn't bring over the servers, profiles, settings and downloads of its earlier version. You can start as new and sign in again; it won't try to bring them over later. The old files stay on this device."
   },
   "navigation": {
     "libraries": "Libraries",
@@ -1448,6 +1448,7 @@
     "removedFromWatchlist": "Removed from watchlist",
     "watchlistUpdateFailed": "Couldn't update watchlist",
     "alreadyOnList": "Already on your list",
+    "entryInUse": "Not removed: the entry holds progress or a rating that would be deleted with it.",
     "watchlistNoMatch": "Couldn't match this item to a watchlist",
     "watchlistLookupFailed": "Couldn't check your watchlists. Check your connection and try again.",
     "notInLibrary": "Not in your library",
@@ -1484,6 +1485,7 @@
       "seasonsAvailable": "${available}/${total} seasons",
       "nextEpisodeIn": "Ep ${episode} in ${duration}",
       "nextAiringIn": "Next in ${duration}",
+      "nextAiringOn": "Next on ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "other": "${n} eps"
@@ -1639,7 +1641,6 @@
     "serverUnavailable": "Live TV server is not available.",
     "serverNotConnected": "Live TV server is not connected.",
     "noPrograms": "No program data available",
-    "liveStreamFailed": "Live stream failed",
     "unknownProgram": "Unknown Program",
     "unknownHub": "Unknown",
     "channelNumber": "Channel ${number}",
@@ -1864,7 +1865,7 @@
     "nothingPlaying": "Nothing playing",
     "nothingPlayingHost": "Play something from any library to share it with the room.",
     "nothingPlayingGuest": "When the host plays something, it opens here.",
-    "notShareable": "This video has no catalogue match, so only people with access to the same server can play it.",
+    "notShareable": "This video has no catalog match, so only people with access to the same server can play it.",
     "searching": "Looking for this video in your libraries…",
     "yourCopy": "Your copy",
     "sharingYourCopy": "You're sharing your copy",
@@ -2157,6 +2158,7 @@
       "other": "${completed}/${n} episodes"
     },
     "errorFileNotFound": "File not found (404)",
+    "errorFileGone": "The file is no longer on this device. Retry to download it again.",
     "errorDownloadNotAllowed": "Download not allowed by the server (403)",
     "errorDownloadFailed": "Download failed",
     "errorDownloadFailedWithReason": "Download failed: ${reason}",
@@ -2415,6 +2417,7 @@
     "requestFailed": "Request failed: ${error}",
     "requestsLoadFailed": "Couldn't load request options",
     "nothingToRequest": "Everything is already available or requested.",
+    "seriesUnknown": "Seerr can't tell which series this is. Request it on your Seerr website.",
     "statusAvailable": "Available",
     "statusPartiallyAvailable": "Partially available",
     "statusRequested": "Requested",
@@ -2529,6 +2532,7 @@
     "quickConnectPollRejected": "Quick Connect polling was rejected by the server",
     "serverTimedOut": "The server did not respond in time",
     "untrustedCertificate": "${url} has a certificate this device doesn't trust. Fix the certificate, or type http:// at the start of the address to connect without encryption.",
+    "onlyUnencrypted": "This server answers only without encryption, at ${url}. Try again to use that address.",
     "responseNotJson": "The server response was not valid JSON",
     "responseMissingIdentity": "The response is missing an ID or server name — is this a ${product} server?",
     "probeFailed": "Could not reach the server: ${error}",

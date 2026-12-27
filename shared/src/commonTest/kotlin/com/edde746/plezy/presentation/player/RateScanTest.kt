@@ -109,6 +109,24 @@ class RateScanTest {
         assertEquals(false, engine.paused.last())
     }
 
+    /** Home, or a call: the scan ends where it reached and the video stays paused there, nothing seeking on unseen. */
+    @Test
+    fun leavingAndTheSystemsPauseEndTheScanPaused() {
+        val stops = listOf<PlayerHarness.() -> Unit>({ assertTrue(store.pauseForBackground(), "it plays again on the return") }, { dispatch(PlayerCommand.SystemPause) })
+        for (stop in stops) playerTest(InputProfile.TV) {
+            playing(position = 100.0, duration = 600.0)
+            dispatch(PlayerCommand.Scan(forward = true))
+            advance(200.milliseconds)
+            stop()
+            assertNull(state.scan)
+            assertEquals(true, engine.paused.last())
+            assertEquals(101.6 to true, engine.seeks.last().let { (seconds, exact) -> round(seconds) to exact })
+            val seeks = engine.seeks.size
+            advance(1000.milliseconds)
+            assertEquals(seeks, engine.seeks.size)
+        }
+    }
+
     private fun PlayerHarness.remote(key: InputKey) {
         input(InputEvent.KeyDown(key, source = KeySource.REMOTE))
         input(InputEvent.KeyUp(key))

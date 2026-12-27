@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.seerr
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.seerr.SeerrException
@@ -86,13 +87,14 @@ data class SeerrCredentialForm(
 
 /**
  * The Seerr connect flow: probe the address (schemeless input tries HTTPS first, plain HTTP only when HTTPS can't
- * connect at all), then sign in by a method the instance offers (Plex with the profile's token, Jellyfin or Emby
+ * connect at all; an address that answered on plain HTTP all the same goes into the field for the user to confirm by
+ * probing again), then sign in by a method the instance offers (Plex with the profile's token, Jellyfin or Emby
  * credentials, Jellyfin Quick Connect, a local account). The finished session takes the probed instance's label and
- * product and is kept as the active profile's ([SeerrAccounts.adoptSession]).
+ * product and is kept as [profileId]'s, whose screen this is ([SeerrAccounts.adoptSession]).
  *
  * One action runs at a time; Quick Connect's wait is cancellable. Call everything on the main thread; [release] ends it.
  */
-class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts, parentScope: CoroutineScope) {
+class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts, private val profileId: String, parentScope: CoroutineScope) {
     private val scope = parentScope.childScope()
 
     private var url = ""
@@ -138,8 +140,13 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
             return
         }
         perform {
-            val reached = accounts.auth.probeFirstReachable(input)
-            val token = accounts.resolvePlexToken()
+            val reached = try {
+                accounts.auth.probeFirstReachable(input)
+            } catch (e: SeerrException.Url) {
+                plaintextAddressIn(e)?.let { url = it }
+                throw e
+            }
+            val token = accounts.resolvePlexToken(profileId)
             instance = reached.settings
             baseUrl = reached.baseUrl
             plexTokenAvailable = !token.isNullOrEmpty()
@@ -173,18 +180,21 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     fun signInWithPlex() {
         if (!offersPlex) return
         perform {
-            val token = accounts.resolvePlexToken()
+            val token = accounts.resolvePlexToken(profileId)
             if (token.isNullOrEmpty()) throw SeerrException.Auth("No Plex token available", T.seerr.noPlexTokenForReauth)
             finish(accounts.auth.signInWithPlex(baseUrl, token))
         }
     }
 
-    /** Signs in with the open form: the identifier trimmed (required), the password as typed (required). */
+    /**
+     * Signs in with the open form: the identifier trimmed (required), the password as typed (required for a Seerr
+     * account; a Jellyfin or Emby one may have none).
+     */
     fun signIn() {
         val kind = form ?: return
         if (busy) return
         validated = true
-        if (identifier.trim().isEmpty() || password.isEmpty()) {
+        if (identifier.trim().isEmpty() || passwordMissing(kind)) {
             publish()
             return
         }
@@ -268,6 +278,8 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
             }
         }
 
+    private fun passwordMissing(kind: SeerrCredentialKind): Boolean = kind == SeerrCredentialKind.LOCAL && password.isEmpty()
+
     private fun clearCredentials() {
         identifier = ""
         password = ""
@@ -297,6 +309,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     private suspend fun finish(session: SeerrSession) {
         val settings = instance
         accounts.adoptSession(
+            profileId,
             if (settings == null) session else session.copy(instanceLabel = settings.instanceLabel, product = settings.product),
         )
         done = true
@@ -306,6 +319,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     private fun describe(e: Exception): String {
         (e as? SeerrException)?.display?.let { return it }
         Log.w(TAG, e) { "Seerr connect failed" }
+        if (e is SeerrException.Api && e.message in MEDIA_SERVER_UNREACHABLE) return T.cast.errors.serverUnreachable(instance?.instanceLabel ?: T.seerr.title)
         if (e is SeerrException.Api) {
             return T.addServer.signInFailed(if (e.statusCode >= 500) T.errors.reasonServerError else T.errors.reasonRefused)
         }
@@ -358,13 +372,16 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
             identifierIsEmail = local,
             passwordLabel = T.addServer.password,
             identifierError = if (validated && identifier.trim().isEmpty()) T.addServer.required else null,
-            passwordError = if (validated && password.isEmpty()) T.addServer.required else null,
+            passwordError = if (validated && passwordMissing(kind)) T.addServer.required else null,
             signInLabel = T.addServer.signIn,
             quickConnectLabel = if (kind == SeerrCredentialKind.JELLYFIN) T.auth.useQuickConnect else null,
         )
     }
 
     private companion object {
+        /** What Seerr's sign-in answers when the media server behind it doesn't. */
+        val MEDIA_SERVER_UNREACHABLE = setOf("INVALID_URL", "CONNECTION_ERROR")
+
         const val TAG = "seerr"
 
         /** An address example, the same in every language. */

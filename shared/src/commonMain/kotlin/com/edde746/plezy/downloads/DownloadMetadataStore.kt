@@ -36,8 +36,11 @@ class DownloadMetadataStore internal constructor(
     private val scope: CoroutineScope,
     activeProfileId: String?,
     private val onChanged: () -> Unit,
+    /** The scopes the downloads' watch state is kept under changed, by server: known without the server answering. */
+    private val onScopes: (Map<ServerId, String?>) -> Unit,
 ) {
-    private val watchStateStore = WatchStateStore(notifier, scope)
+    /** What it resolves is held by screens: a mark its server may still refuse stays out of it (the app's overlay shows it). */
+    private val watchStateStore = WatchStateStore(notifier, scope, followsPending = false)
     private var watchStateWriteTail: Job? = null
 
     /** Raw metadata by public global key. */
@@ -64,7 +67,11 @@ class DownloadMetadataStore internal constructor(
         activeProfileId = profileId
         watchScopesByServer.clear()
         watchStateStore.setActiveProfileId(profileId)
-        watchStateStore.setActiveClientScopesByServer(emptyMap())
+    }
+
+    private fun applyScopes() {
+        watchStateStore.setActiveClientScopesByServer(watchScopesByServer)
+        onScopes(watchScopesByServer)
     }
 
     fun applyWatchState(item: MediaItem): MediaItem = watchStateStore.apply(item)
@@ -89,11 +96,11 @@ class DownloadMetadataStore internal constructor(
         }
     }
 
-    /** Rebuilds the active profile's queued offline watch actions into the overlay; [isStale] aborts a superseded run. */
+    /** Rebuilds the active profile's queued offline watch actions into the overlay; a profile switch or [isStale] aborts the run. */
     suspend fun hydrateOfflineWatchOverlay(isStale: (() -> Boolean)? = null) {
-        fun stale() = isStale?.invoke() ?: false
+        val profileId = activeProfileId
+        fun stale() = activeProfileId != profileId || isStale?.invoke() == true
         try {
-            val profileId = activeProfileId
             if (profileId.isNullOrEmpty()) {
                 watchStateStore.setHydratedPatches(emptyList())
                 return
@@ -118,7 +125,7 @@ class DownloadMetadataStore internal constructor(
             }
             watchScopesByServer.clear()
             watchScopesByServer.putAll(scopesByServer)
-            watchStateStore.setActiveClientScopesByServer(watchScopesByServer)
+            applyScopes()
 
             val actions = watchQueue.actionsForKeys(keys, profileId, scopes)
             if (stale()) return
@@ -151,7 +158,7 @@ class DownloadMetadataStore internal constructor(
         val activeScope = manager.activeClientScopeIdForServer(event.serverId)
         if (!activeScope.isNullOrEmpty()) {
             watchScopesByServer[event.serverId] = activeScope
-            watchStateStore.setActiveClientScopesByServer(watchScopesByServer)
+            applyScopes()
         }
         if (base == null || activeScope.isNullOrEmpty()) return
         val eventScope = event.cacheServerId

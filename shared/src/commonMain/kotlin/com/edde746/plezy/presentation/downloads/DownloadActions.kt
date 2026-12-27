@@ -34,9 +34,35 @@ import com.edde746.plezy.presentation.player.QualityRow
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
+
+/** What a show's or season's rule keeps: that many unwatched episodes, or for 0 all of them. */
+internal val SyncRule.keepLabel: String get() = if (episodeCount > 0) T.downloads.keepNUnwatched(episodeCount) else T.downloads.syncUnwatchedItems
+
+/** A deletion the user confirmed, with the rule to remove first ([ruleKey]), if any. */
+internal class ConfirmedDeletion(val ruleKey: String?)
+
+/**
+ * Asks whether to delete [title]'s downloads; null when cancelled. With a rule of its own ([ruleKey]), which would
+ * download them again, the question offers to remove it too, on unless turned off.
+ */
+internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: DownloadDialogs, title: String, ruleKey: String?): ConfirmedDeletion? {
+    val rule = ruleKey?.let(controller::getSyncRule)
+    val answer = dialogs.confirm(
+        DownloadDialog.Confirm(
+            T.downloads.deleteDownload,
+            T.downloads.deleteConfirm(title = title),
+            T.common.delete,
+            destructive = true,
+            switch = rule?.let { DownloadDialogSwitch(T.downloads.removeSyncRule, true) },
+        ),
+    ) ?: return null
+    return ConfirmedDeletion(rule?.globalKey?.takeIf { answer.switch })
+}
 
 /** The answer to a download of an item or list while it is still being queued. */
 internal fun alreadyQueueing() = DownloadFeedback(T.downloads.alreadyQueueing, isError = false)
@@ -64,7 +90,7 @@ class DownloadActions(
 ) {
     /** The show/season/item flow; null when the user cancelled or picked Delete (which runs [onDelete]). */
     suspend fun showDownloadOptionsAndQueue(item: MediaItem, client: MediaBackend, onDelete: (suspend () -> Unit)? = null): DownloadResult? {
-        if (!warning.confirmBeforeDownload()) return null
+        if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
         val kind = item.kind
         var filter = DownloadFilter.ALL
         var maxCount: Int? = null
@@ -143,7 +169,7 @@ class DownloadActions(
      * versions don't match the pick asks again. Null when cancelled.
      */
     suspend fun resolveDownloadVersion(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>? = null): DownloadVersionConfig? {
-        val versions = downloadVersions(item, client, fallbackVersions)
+        val versions = dialogs.lookup { downloadVersions(item, client, fallbackVersions) }
         val config = if (versions != null && versions.size > 1) {
             val selected = pickVersion(versions, T.downloads.selectVersion) ?: return null
             downloadVersionConfigFor(item, versions, selected) { episode, episodeVersions ->
@@ -167,7 +193,7 @@ class DownloadActions(
      */
     private suspend fun resolveListDownloadVersion(items: List<MediaItem>, client: MediaBackend): DownloadVersionConfig? {
         val sample = items.firstOrNull { it.kind in LIST_VIDEO_KINDS } ?: return DownloadVersionConfig()
-        val versions = downloadVersions(sample, client)
+        val versions = dialogs.lookup { downloadVersions(sample, client) }
         val config = if (versions != null && versions.size > 1) {
             val index = pickVersion(versions, T.downloads.selectVersion) ?: return null
             DownloadVersionConfig(index, setOf(versions[index].signature))
@@ -245,11 +271,11 @@ class DownloadActions(
         fetchItems: suspend () -> List<MediaItem>,
     ): DownloadResult? {
         require(target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST) { "$target is not a list" }
-        if (!warning.confirmBeforeDownload()) return null
+        if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
         val filter = pickFilter(T.downloads.downloadNow) ?: return null
         val keepSynced = askSyncChoice() ?: return null
         return controller.whileQueueing(root.globalKey) {
-            val items = fetchItems()
+            val items = dialogs.lookup(fetchItems)
             val versionConfig = resolveListDownloadVersion(items, client) ?: return@whileQueueing null
             val serverId = ServerId(root.serverId ?: client.serverId.value)
             val ruleFilter = if (filter == DownloadFilter.UNWATCHED) SyncRuleFilter.UNWATCHED else SyncRuleFilter.ALL
@@ -336,9 +362,20 @@ class DownloadActions(
         }
     }
 
+    /** Turns the rule [globalKey] on or off; the feedback when it could not, else null. */
+    suspend fun setSyncRuleEnabled(globalKey: String, enabled: Boolean): DownloadFeedback? = guarded {
+        controller.updateSyncRuleOptions(globalKey, enabled = enabled)
+        null
+    }
+
+    /** [DownloadsController.queueMissingEpisodes], a show's Specials as the last download options left them. */
+    internal suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig): Int =
+        controller.queueMissingEpisodes(item, client, versionConfig, includeSpecials = settings.value(AppSettings.downloadIncludeSpecials))
+
     /**
      * Asks, then removes the rule [globalKey]: a show or season rule alone (its downloads stay); a list rule with the
-     * choice to delete the downloads only it holds. The feedback to show, or null when cancelled.
+     * choice to delete the downloads only it holds. The feedback to show, or null when cancelled. Once confirmed it
+     * goes through, whether its page stays or not.
      */
     suspend fun confirmAndRemoveSyncRule(globalKey: String, displayTitle: String): DownloadFeedback? {
         val rule = controller.getSyncRule(globalKey) ?: return null
@@ -354,15 +391,17 @@ class DownloadActions(
                 },
             ),
         ) ?: return null
-        return guarded {
-            val result = if (answer.switch) {
-                controller.deleteSyncRuleAndDownloads(globalKey)
-                SyncRuleRemovalResult.RULE_AND_DOWNLOADS
-            } else {
-                controller.deleteSyncRule(globalKey)
-                SyncRuleRemovalResult.RULE_ONLY
+        return withContext(NonCancellable) {
+            guarded {
+                val result = if (answer.switch) {
+                    controller.deleteSyncRuleAndDownloads(globalKey)
+                    SyncRuleRemovalResult.RULE_AND_DOWNLOADS
+                } else {
+                    controller.deleteSyncRule(globalKey)
+                    SyncRuleRemovalResult.RULE_ONLY
+                }
+                DownloadFeedback(syncRuleRemovalMessage(result), isError = false)
             }
-            DownloadFeedback(syncRuleRemovalMessage(result), isError = false)
         }
     }
 

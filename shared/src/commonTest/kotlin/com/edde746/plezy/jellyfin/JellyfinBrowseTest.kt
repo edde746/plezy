@@ -571,6 +571,18 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun severalItemsComeFromOneRequest() = runTest {
+        val (browse, _) = browse()
+        server.handler = { FakeResponse(200, """{"Items":[{"Id":"b","Name":"B","Type":"Audio"},{"Id":"a","Name":"A","Type":"Audio"}]}""") }
+
+        assertEquals(listOf("b", "a"), browse.fetchItems(listOf("a", "b")).map { it.id })
+        val request = server.requests.single()
+        assertEquals("/Items", request.path)
+        assertEquals("a,b", request.query["Ids"])
+        assertEquals(JellyfinCore.DETAIL_FIELDS, request.query["Fields"])
+    }
+
+    @Test
     fun twoPartMovieStoppedInTheSecondPartResumesThereOnTheWholeMovie() = runTest {
         val (browse, _) = browse()
         server.handler = { req ->
@@ -621,6 +633,7 @@ class JellyfinBrowseTest {
 
         server.handler = { throw IOException("connection reset") }
         assertEquals("Cached", browse.fetchItem("item-1")?.title)
+        assertFailsWith<MediaServerHttpException> { browse.fetchItem("item-1", cached = false) }
 
         server.handler = { FakeResponse(500, "boom") }
         assertEquals(500, assertFailsWith<MediaServerHttpException> { browse.fetchItem("item-1") }.statusCode)
@@ -1060,6 +1073,7 @@ class JellyfinBrowseTest {
                 "Limit" to "10",
                 "Fields" to JellyfinCore.EPISODE_ROW_FIELDS,
                 "ExcludeLocationTypes" to "Virtual",
+                "CollapseBoxSetItems" to "false",
                 "EnableImageTypes" to "Primary,Backdrop,Logo",
                 "ImageTypeLimit" to "3",
             ),

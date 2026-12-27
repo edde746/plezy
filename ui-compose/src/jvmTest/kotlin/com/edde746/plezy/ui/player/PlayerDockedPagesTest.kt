@@ -70,6 +70,18 @@ class PlayerDockedPagesTest {
         }
     }
 
+    /** With the chapters docked Space pauses, as it does without them, rather than picking the chapter focused; Enter picks. */
+    @Test
+    fun onTheDesktopSpaceInADockedPagePauses() = runComposeUiTest {
+        val chapters = pages.copy(menu = PlayerMenu.CHAPTERS, chapters = listOf(ChapterItem("Opening", "0:00", null, current = true, command = PlayerCommand.SeekToChapter(0))))
+        player(FormFactor.DESKTOP, size = desktop, platform = platform, onCommand = { commands += it }) { chapters }
+        onNode(row("Opening")).assertIsFocused()
+        press(Key.Spacebar)
+        runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.TogglePause), commands) }
+        press(Key.Enter)
+        runOnIdle { assertEquals(listOf(PlayerCommand.TogglePause, PlayerCommand.SeekToChapter(0)), commands) }
+    }
+
     /** On a docked page the close button closes the menu, Escape and the back button go back to the menu it came from. */
     @Test
     fun onTheDesktopADockedPageClosesByItsButtonAndEscapeGoesBack() = runComposeUiTest {

@@ -33,7 +33,7 @@ struct SeerrConnectScreen: View {
                 case .url(let step):
                     Section {
                         TextField(step.label, text: $url.sending { store.setUrl(text: $0) }, prompt: Text(step.hint))
-                            #if os(iOS)
+                            #if !os(macOS)
                             .textContentType(.URL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
@@ -42,6 +42,7 @@ struct SeerrConnectScreen: View {
                             .focused($field, equals: "url")
                             .onSubmit(store.probe)
                             .accessibilityIdentifier("seerrConnect.url")
+                            .keepsTypedQuotes()
                             .formFieldRow()
                     } footer: {
                         Text(step.helper)
@@ -49,6 +50,7 @@ struct SeerrConnectScreen: View {
                     errorSection(state.error)
                     Section {
                         busyButton(step.continueLabel, id: "seerrConnect.continue", busy: state.busy, action: store.probe)
+                            .focused($field, equals: "continue")
                     }
                 case .signIn(let signIn):
                     Section {
@@ -109,6 +111,15 @@ struct SeerrConnectScreen: View {
             .onChange(of: credentials(state)?.password, initial: true) { _, stored in
                 if let stored, stored != password, field != "password" { password = stored }
             }
+            .onChange(of: state.busy) {
+                guard !state.busy, let stored = stepUrl(state) else { return }
+                // The address the probe filled in: nothing was typed while it ran.
+                url = stored
+                #if os(tvOS)
+                // The form was disabled meanwhile, which took the remote's focus from Continue.
+                field = "continue"
+                #endif
+            }
             .task { field = "url" }
             .onChange(of: state.done) {
                 if state.done { _ = app.navigator.pop(route: route) }
@@ -128,7 +139,7 @@ struct SeerrConnectScreen: View {
     private func credentialForm(_ form: SeerrCredentialForm, store: SeerrConnectStore, busy: Bool) -> some View {
         Section {
             TextField(form.identifierLabel, text: $identifier.sending { store.setIdentifier(text: $0) })
-                #if os(iOS)
+                #if !os(macOS)
                 .textContentType(form.identifierIsEmail ? .emailAddress : .username)
                 .keyboardType(form.identifierIsEmail ? .emailAddress : .default)
                 .textInputAutocapitalization(.never)
@@ -137,6 +148,7 @@ struct SeerrConnectScreen: View {
                 .focused($field, equals: "identifier")
                 .onSubmit { field = "password" }
                 .accessibilityIdentifier("seerrConnect.identifier")
+                .keepsTypedQuotes()
                 .formFieldRow()
             if let error = form.identifierError { Text(error).foregroundStyle(Palette.error) }
             SecureField(form.passwordLabel, text: $password.sending { store.setPassword(text: $0) })

@@ -87,7 +87,7 @@ class MusicPlaylistStore internal constructor(
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(MusicPlaylistUiState())
-    private val backend = screens.backend(route.serverId)
+    private val backend get() = screens.backend(route.serverId)
     private var playlist: MediaPlaylist? = null
     private var tracks: List<MediaItem> = emptyList()
     private var loading: Job? = null
@@ -107,6 +107,7 @@ class MusicPlaylistStore internal constructor(
         }
         scope.launch { screens.offline.collect { publishEditing() } }
         load()
+        screens.onceConnected(route.serverId, scope) { if (mutableState.value.load != LoadState.CONTENT) retry() }
     }
 
     fun retry() {
@@ -262,6 +263,7 @@ class MusicPlaylistStore internal constructor(
     /** [items] as the rows and the header's count and length. */
     private fun showTracks(items: List<MediaItem>) {
         tracks = items
+        val backend = backend
         val total = items.sumOf { it.durationMs ?: 0 }
         val keys = rowKeys(items)
         mutableState.update { state ->

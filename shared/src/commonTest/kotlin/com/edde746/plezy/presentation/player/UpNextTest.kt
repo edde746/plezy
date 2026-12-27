@@ -1,14 +1,18 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -43,13 +47,51 @@ class UpNextTest {
         advance(60.seconds)
         assertEquals(0.5f, state.prompt?.progress)
         engineState { it.copy(paused = false) }
-        advance(4900.milliseconds)
-        assertEquals(0, session.nextEpisodes)
-        advance(100.milliseconds)
+        advance(5.seconds)
+        assertEquals(0, session.nextEpisodes, "the video hasn't ended")
+        engineState { it.copy(positionSeconds = 600.0, eof = true) }
         assertEquals(1, session.nextEpisodes)
         assertNull(state.prompt)
         advance(60.seconds)
         assertEquals(1, session.nextEpisodes)
+    }
+
+    /** At half speed ten seconds of video take twenty: it counts those of the video, and none of them is cut. */
+    @Test
+    fun itCountsTheVideosSecondsAtAnotherSpeed() = playerTest {
+        sessionInfo { it.copy(nextEpisode = next) }
+        engineState { it.copy(speed = 0.5) }
+        playing(position = 590.0, duration = 600.0)
+        advance(10.seconds)
+        assertEquals(upNext(progress = 0.5f, secondsLeft = 5), state.prompt)
+        engineState { it.copy(speed = 1.0) }
+        advance(4.seconds)
+        assertEquals(upNext(progress = 0.9f, secondsLeft = 1), state.prompt)
+        assertEquals(0, session.nextEpisodes)
+        engineState { it.copy(positionSeconds = 600.0, eof = true) }
+        assertEquals(1, session.nextEpisodes)
+    }
+
+    /** Played on from a pause in the credits, the controls hide on their timer: the countdown stays in sight. */
+    @Test
+    fun theCountdownStaysAsTheControlsHide() = playerTest(InputProfile.TV) {
+        sessionInfo { it.copy(nextEpisode = next, segments = listOf(SkipSegment(SkipKind.CREDITS, 75.0, 90.0, toEnd = true))) }
+        playing(position = 20.0, duration = 90.0)
+        dispatch(PlayerCommand.Pause)
+        engineState { it.copy(paused = true) }
+        dispatch(PlayerCommand.SeekTo(75.0))
+        position(75.0)
+        advance(4.seconds)
+        assertNotNull(state.prompt, "in the credits, paused")
+        dispatch(PlayerCommand.Play)
+        engineState { it.copy(paused = false) }
+        for (quarter in 1..58) {
+            advance(250.milliseconds)
+            position(75.0 + quarter / 4.0)
+            val prompt = assertNotNull(state.prompt, "at ${75.0 + quarter / 4.0}, controls ${state.controlsVisible}")
+            assertEquals(quarter >= 20, prompt.progress != null, "counting at ${75.0 + quarter / 4.0}")
+        }
+        assertEquals(false, state.controlsVisible)
     }
 
     @Test
@@ -153,6 +195,31 @@ class UpNextTest {
         assertEquals(1, session.nextEpisodes, "pressed, the plain button plays the next episode")
     }
 
+    /**
+     * Another quality, version or audio track of the server's, or the next part, loads the same item anew: stopped, up
+     * next stays stopped, whether the item comes before or after the file goes. Another item counts down.
+     */
+    @Test
+    fun aReloadOfTheItemKeepsTheCountdownStopped() = playerTest {
+        sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv"), nextEpisode = next) }
+        playing(position = 590.0, duration = 600.0)
+        input(InputEvent.PointerMove)
+        assertNull(state.prompt?.progress)
+        engineState { it.copy(loaded = false) }
+        playing(position = 590.0, duration = 600.0)
+        assertEquals(upNext(progress = null), state.prompt)
+
+        engineState { it.copy(loaded = false) }
+        sessionInfo { it.copy(item = testMediaItem("e2", MediaKind.EPISODE, "srv")) }
+        playing(position = 590.0, duration = 600.0)
+        assertNotNull(state.prompt?.progress, "another item, named after the old file went")
+        input(InputEvent.PointerMove)
+        sessionInfo { it.copy(item = testMediaItem("e3", MediaKind.EPISODE, "srv")) }
+        engineState { it.copy(loaded = false) }
+        playing(position = 590.0, duration = 600.0)
+        assertNotNull(state.prompt?.progress, "another item, named before the old file went")
+    }
+
     @Test
     fun theNextFileCountsDownAgain() = playerTest {
         sessionInfo { it.copy(nextEpisode = next) }
@@ -213,18 +280,15 @@ class UpNextTest {
         assertEquals(0f, state.prompt?.progress)
         advance(15.seconds)
         assertEquals(0.5f, state.prompt?.progress)
-        advance(15.seconds)
-        assertEquals(1, session.nextEpisodes)
     }
 
     @Test
     fun startedLateItCountsDownNoLongerThanWhatIsLeft() = playerTest {
         sessionInfo { it.copy(nextEpisode = next) }
         playing(position = 597.0, duration = 600.0)
-        advance(2900.milliseconds)
-        assertEquals(0, session.nextEpisodes)
-        advance(100.milliseconds)
-        assertEquals(1, session.nextEpisodes)
+        assertEquals(3, state.prompt?.secondsLeft)
+        advance(1500.milliseconds)
+        assertEquals(0.5f, state.prompt?.progress)
     }
 
     @Test

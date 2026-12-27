@@ -1,5 +1,9 @@
 package com.edde746.plezy.presentation.navigation
 
+import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.CatalogItemIds
+import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -13,17 +17,73 @@ import kotlin.test.assertTrue
 
 class PlezyNavigatorTest {
     @Test
-    fun theRequiredProfilePickerOverThePlayerCoversItAndKeepsItUp() {
-        val picker = Route.ProfilePicker(required = true)
-        val over = BackStackLayout.of(listOf(Route.Home, Route.Player, picker))
-        assertEquals(listOf<Route>(Route.Home, Route.Player), over.screens)
-        assertEquals(picker, over.overPlayer)
-        assertNull(over.sheet)
+    fun thePickerAReturnAskedForCoversEveryScreenAndKeepsItUp() {
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        for (under in listOf(listOf(Route.Home), listOf(Route.Home, Route.Player), listOf(Route.Home, Route.NowPlaying))) {
+            assertEquals(BackStackLayout(under, null, listOf(picker)), BackStackLayout.of(under + picker))
+            assertEquals(BackStackLayout(under, null, listOf(picker, Route.AddProfile)), BackStackLayout.of(under + picker + Route.AddProfile))
+        }
 
-        val alone = BackStackLayout.of(listOf(Route.Home, picker))
-        assertEquals(listOf(Route.Home, picker), alone.screens, "over any other screen it is a screen of its own")
-        assertNull(alone.overPlayer)
-        assertNull(BackStackLayout.of(listOf(Route.Home, Route.Player, Route.ProfilePicker(required = false))).overPlayer)
+        val asked = listOf(Route.Home, Route.ProfilePicker(required = true))
+        assertEquals(BackStackLayout(asked, null), BackStackLayout.of(asked), "a pick a screen asks for is a screen of its own")
+    }
+
+    @Test
+    fun thePickerAReturnAskedForStaysOnTopUntilItIsPoppedItself() {
+        val navigator = PlezyNavigator(Route.Home)
+        val gone = mutableListOf<Route>()
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        navigator.navigate(Route.Player)
+        navigator.navigate(picker)
+        navigator.addRemovalListener { gone += it }
+        fun cover() = navigator.layout.cover
+
+        navigator.back()
+        assertEquals(listOf(Route.Home, Route.Player, picker), navigator.backStack.value)
+        navigator.navigateOverPicker(Route.AddProfile)
+        assertEquals(listOf(picker, Route.AddProfile), cover())
+        navigator.back()
+        assertEquals(listOf<Route>(picker), cover())
+
+        navigator.pick(TopLevelDestination.SEARCH)
+        assertEquals(listOf(Route.Search, picker), navigator.backStack.value)
+        assertEquals(listOf<Route>(Route.Home), navigator.stacks.value.stack(TopLevelDestination.HOME))
+        navigator.select(TopLevelDestination.HOME, Route.WatchTogether)
+        navigator.pop(Route.WatchTogether)
+        assertEquals(listOf(Route.Home, picker), navigator.backStack.value)
+        assertFalse(picker in gone)
+
+        navigator.pop(picker)
+        assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+        assertTrue(picker in gone)
+    }
+
+    @Test
+    fun aScreenOpenedUnderThePickerAReturnAskedForWaitsForThePick() {
+        val navigator = PlezyNavigator(Route.Home)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        navigator.navigate(picker)
+
+        navigator.navigate(Route.NowPlaying)
+        navigator.navigate(Route.WatchTogether)
+        navigator.navigate(Route.NowPlaying)
+        assertEquals(listOf<Route>(picker), navigator.layout.cover)
+
+        navigator.pop(picker)
+        assertEquals(listOf(Route.Home, Route.NowPlaying), navigator.backStack.value)
+    }
+
+    @Test
+    fun aCastsPlayerGoesOverThePickerWithAnotherPlayerUnderIt() {
+        val navigator = PlezyNavigator(Route.Home)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        navigator.navigate(Route.Player)
+        navigator.navigate(picker)
+
+        navigator.navigateOverPicker(Route.Player)
+        assertEquals(listOf(Route.Home, picker, Route.Player), navigator.backStack.value)
+        navigator.back()
+        assertEquals(listOf<Route>(picker), navigator.layout.cover)
     }
 
     @Test
@@ -40,6 +100,18 @@ class PlezyNavigatorTest {
         assertTrue(navigator.back())
         assertEquals(listOf("player store"), released)
         assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+    }
+
+    /** A related row carries less of a title than its own page does. */
+    @Test
+    fun aCatalogTitleOpenedAgainFromLessOfItIsTheSameScreen() {
+        val full = CatalogItem(CatalogSourceId.TRAKT, MediaKind.MOVIE, "Heat", CatalogItemIds(tmdb = 949), overview = "A heist.")
+        val navigator = PlezyNavigator(Route.Home)
+        navigator.navigate(Route.CatalogDetail(full))
+        navigator.navigate(Route.CatalogDetail(full.copy(title = "Heat (1995)", overview = null)))
+        assertEquals(2, navigator.backStack.value.size)
+        navigator.navigate(Route.CatalogDetail(full.copy(ids = CatalogItemIds(tmdb = 1))))
+        assertEquals(3, navigator.backStack.value.size)
     }
 
     @Test

@@ -206,6 +206,16 @@ class DownloadedVideoSourceTest {
         assertNull(source().artworkUrl(ServerId("srv-2"), "/Items/e2/Images/Primary?tag=7"), "another server's")
     }
 
+    @Test
+    fun artworkSavedAtAnotherAddressOfTheServerIsFound() = runTest {
+        val storage = DownloadStorageService(root.platform(), data.deviceSettings, serverAddresses = { listOf("http://lan:8096", "https://away.example") })
+        val saved = storage.getArtworkPathFromThumb(server, "http://lan:8096/Items/e2/Images/Primary?tag=7").also { writeFile(it) }
+
+        val source = LibraryDownloadedVideoSource(library, storage, UnsupportedSafStorage)
+
+        assertEquals("file://$saved", source.artworkUrl(server, "https://away.example/Items/e2/Images/Primary?tag=7&api_key=secret"))
+    }
+
     // Version matching
 
     private fun row(mediaIndex: Long = 0, mediaSourceId: String? = null) = Downloaded_media(

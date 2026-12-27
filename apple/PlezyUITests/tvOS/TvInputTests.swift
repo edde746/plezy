@@ -7,6 +7,8 @@ import XCTest
 ///
 /// - A held Select opens the focused card's menu (the system's), which the remote's Menu closes, focus back on the card.
 /// - One press of Menu on a detail goes back once: to Home, focus on the card that opened it.
+/// - A controller's X opens the focused card's menu, on Home and in a library's grid, which the remote's Menu closes,
+///   focus back on the card; the Play/Pause the system makes of that press leaves the music playing.
 /// - The shoulder buttons step through Libraries' tabs, stopping at the ends.
 final class TvInputTests: PlezyUITestCase {
 
@@ -49,6 +51,43 @@ final class TvInputTests: PlezyUITestCase {
         shot("home after one menu")
     }
 
+    func testControllerXOpensTheFocusedCardsMenu() throws {
+        for (screen, id) in [("home", "home.screen"), ("libraries", "libraries.grid")] {
+            launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", screen])
+            require(id, timeout: 60, screen)
+            // Lets the screen's first focus land: a press while it still appears goes nowhere.
+            sleep(3)
+            xOpensTheMenu(of: focusCard(), screen)
+        }
+    }
+
+    /// The remote's Play/Pause stands in for the one the system makes of X.
+    func testAMenuOpenedByXLeavesTheMusicPlaying() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
+        let track = require("music.track.1", timeout: 90, "the album's track")
+        walkFocus(to: track, "the track's row")
+        press(.select)
+        require("music.np.screen", timeout: 30, "Now Playing")
+        // A press while the screen still opens goes nowhere.
+        _ = waitUntil(10) { LibrarySteps(test: self).hasFocus(element("music.playPause")) }
+        press(.menu)
+        if !element("music.np.screen").waitForNonExistence(timeout: 10) { return fail("Menu didn't close Now Playing") }
+        let probe = require("music.nowPlaying", "the music probe")
+        func waitForMusic(_ state: String) -> Bool { waitUntil(10) { probe.label.contains("state=\(state)") } }
+        if !waitForMusic("playing") { return fail("the music doesn't play under Now Playing: \(probe.label)") }
+        walkFocus(to: track, "the track's row again")
+
+        gamepad("down=x")
+        if !menu.exists(within: 10) { return fail("X opens no menu") }
+        press(.playPause)
+        // A pause would show by then.
+        sleep(2)
+        if !probe.label.contains("state=playing") { fail("X's Play/Pause paused the music: \(probe.label)") }
+        gamepad("up=x")
+        press(.playPause)
+        if !waitForMusic("paused") { fail("Play/Pause after X no longer pauses the music: \(probe.label)") }
+    }
+
     func testShoulderButtonsStepThroughLibrariesTabs() throws {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
@@ -72,6 +111,16 @@ final class TvInputTests: PlezyUITestCase {
     }
 
     // MARK: - Steps
+
+    private func xOpensTheMenu(of card: String, _ name: String) {
+        gamepad("press=x")
+        if !menu.exists(within: 10) { return fail("X on \(name)'s \(card) opens no menu") }
+        shot("\(name) card menu by x", settled: true)
+        press(.menu)
+        if !menu.waitForNonExistence(timeout: 10) { return fail("Menu leaves \(name)'s card menu up") }
+        _ = waitUntil(5) { focusedId == card }
+        if focusedId != card { fail("\(name)'s menu closed: focus is on \(focusedId), not \(card)") }
+    }
 
     private func press(_ button: XCUIRemote.Button) {
         XCUIRemote.shared.press(button)

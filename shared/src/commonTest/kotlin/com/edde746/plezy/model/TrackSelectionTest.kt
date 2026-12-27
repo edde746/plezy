@@ -56,6 +56,13 @@ class TrackSelectionTest {
     }
 
     @Test
+    fun ofTwoRegionsOfALanguageTheIntentsOwnIsPicked() {
+        val rows = listOf(sub(1, "por", codec = "srt"), sub(2, "pob", codec = "srt"))
+        assertEquals(2, findSourceTrackForIntent(intent(language = "pt-BR", codec = "srt"), rows)?.id)
+        assertEquals(1, findSourceTrackForIntent(intent(language = "por", codec = "srt"), rows)?.id)
+    }
+
+    @Test
     fun forcedIntentPicksAFlagForcedRow() {
         val rows = listOf(sub(1, "fre", "French", codec = "srt"), sub(2, "fre", codec = "ass", forced = true))
         assertEquals(2, findSourceTrackForIntent(forcedIntent, rows)?.id)
@@ -123,6 +130,14 @@ class TrackSelectionTest {
     fun codecSeparatesSameTitledUntaggedRows() {
         val rows = listOf(sub(1, title = "Swedish", codec = "subrip"), sub(2, title = "Swedish", codec = "ass"))
         assertEquals(2, findSourceTrackForIntent(intent(title = "Swedish", codec = "ass"), rows)?.id)
+    }
+
+    @Test
+    fun `a picture subtitle is the servers row of the same codec under the servers name`() {
+        for ((engine, server) in mapOf("hdmv_pgs_subtitle" to "PGSSUB", "dvd_subtitle" to "DVDSUB", "dvb_subtitle" to "DVBSUB")) {
+            val rows = listOf(sub(1, "eng", "English", codec = "subrip"), sub(2, "eng", "English", codec = server))
+            assertEquals(2, findSourceTrackForIntent(intent(language = "eng", title = "English", codec = engine), rows)?.id, server)
+        }
     }
 
     @Test

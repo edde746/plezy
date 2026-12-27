@@ -18,6 +18,9 @@ import kotlin.time.TimeSource
 fun sleepTimerMinutes(default: Int?): List<Int> =
     if (default == null || default in SleepTimer.MINUTES) SleepTimer.MINUTES else (SleepTimer.MINUTES + default).sorted()
 
+/** What the sleep timer is set for: a number of [minutes], or the end of the video (null). */
+internal data class SleepSetting(val minutes: Int?)
+
 /**
  * The player's sleep timer: off, set for a number of [minutes], or set for the end of the
  * video ([atEndOfVideo]).
@@ -42,6 +45,9 @@ internal class SleepTimer(
         private set
     var atEndOfVideo = false
         private set
+
+    /** What the timer is set for, null while it is off. */
+    val setting: SleepSetting? get() = if (minutes != null || atEndOfVideo) SleepSetting(minutes) else null
 
     /** When the timer asks, while [minutes] are set and it isn't asking yet. */
     private var asksAt: TimeMark? = null
@@ -102,21 +108,19 @@ internal class SleepTimer(
     /** The timer counts down to its question (not set for the end of the video, not asking). */
     val counting: Boolean get() = asksAt != null
 
+    /** The minutes ran out, and the question is next. */
+    val due: Boolean get() = asksAt?.hasPassedNow() == true
+
     /**
      * A second ran out. True when the question went unanswered: the playback pauses now, and the timer is off. Past
-     * its minutes the timer asks when it [mayAsk]; while up next shows instead (the video is at its end) it asks
-     * nothing and goes off, and up next goes on as it would.
+     * its minutes ([due]) the timer asks.
      */
-    fun tick(mayAsk: Boolean): Boolean {
+    fun tick(): Boolean {
         if (pausesAt?.hasPassedNow() == true) {
             cancel()
             return true
         }
-        if (asksAt?.hasPassedNow() == true) {
-            if (!mayAsk) {
-                cancel()
-                return false
-            }
+        if (due) {
             asksAt = null
             pausesAt = timeSource.markNow() + STILL_WATCHING_SECONDS.seconds
         }

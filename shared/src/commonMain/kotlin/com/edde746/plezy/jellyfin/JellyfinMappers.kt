@@ -245,6 +245,7 @@ object JellyfinMappers {
             parentThumbPath = item.str("SeasonId")?.let { itemImagePath(it, "Primary", item.str("SeasonPrimaryImageTag")) } ?: albumPrimary,
             parentIndex = item.int("ParentIndexNumber"),
             index = item.int("IndexNumber"),
+            indexEnd = item.int("IndexNumberEnd"),
             grandparentId = item.str("SeriesId") ?: (if (kind == MediaKind.TRACK) firstAlbumArtistId(item) else null),
             grandparentTitle = item.str("SeriesName") ?: (if (kind == MediaKind.TRACK) item.str("AlbumArtist") else null),
             grandparentThumbPath = item.str("SeriesId")?.let { itemImagePath(it, "Primary", item.str("SeriesPrimaryImageTag")) },

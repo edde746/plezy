@@ -17,6 +17,8 @@ import platform.Foundation.NSUserDefaults
 internal class UserDefaultsRecoveryStore(private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : RecoveryStore {
     override fun contains(key: String): Boolean = defaults.objectForKey(key) != null
 
+    override fun keys(): Set<String> = defaults.dictionaryRepresentation().keys.filterIsInstance<String>().toSet()
+
     override fun string(key: String): String? = defaults.objectForKey(key) as? String
 
     // A number stored as one isn't a boolean, though `boolForKey` would read it as one.

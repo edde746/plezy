@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.model.CollectionMembership
 import com.edde746.plezy.model.LibraryPage
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.drainPages
@@ -13,8 +14,8 @@ import kotlinx.coroutines.withTimeout
 /** Collections (BoxSets) and item deletion. */
 internal class JellyfinCollections(private val core: JellyfinCore) {
     /**
-     * BoxSets live in one server-wide folder, and both dialects drop `ParentId` on a BoxSet-only query, so the list
-     * is global: scoping by the collections view lists nothing when that view is missing or renamed.
+     * BoxSets live in one server-wide folder. Jellyfin 12 lists those holding something of [libraryId] (blank: every
+     * one); earlier Jellyfins and Emby drop `ParentId` on a BoxSet-only query and list all of them.
      */
     suspend fun fetchCollectionsPage(libraryId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem> {
         val offset = start ?: 0
@@ -25,6 +26,7 @@ internal class JellyfinCollections(private val core: JellyfinCore) {
                 "userId" to core.userId,
                 "IncludeItemTypes" to "BoxSet",
                 "Recursive" to "true",
+                "ParentId" to libraryId.takeIf { it.isNotEmpty() && core.dialect == MediaBrowserDialect.JELLYFIN },
                 "StartIndex" to offset.toString(),
                 "Limit" to pageSize.toString(),
                 "SortBy" to "SortName",

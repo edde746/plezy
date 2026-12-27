@@ -120,7 +120,7 @@ class CatalogItemMenu(
         }
     }
 
-    private fun open(url: String): Boolean {
+    private suspend fun open(url: String): Boolean {
         if (host.openUrl(url)) return true
         Log.w(TAG) { "Catalog menu could not open $url" }
         return false

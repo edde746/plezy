@@ -1,7 +1,10 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.data.ClientIdentifierCopy
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.settings.AppSettings
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
 
 /**
@@ -53,6 +56,33 @@ class ProfileIdentity(localData: LocalData) {
         return checkNotNull(settings.value(AppSettings.clientIdentifier))
     }
 
+    /**
+     * [getOrCreateClientIdentifier] as the app starts, made again on a device whose database came from another one's (a
+     * restored backup, a transfer to a new phone): the two would be one device to a server, and Jellyfin ends a user's
+     * session on a device as they sign in there again. The [copy] stays behind in a backup, as the sign-ins do: where
+     * it isn't the identifier (none here, or one from before the restore) and the connections all lost their sign-in
+     * ([signInsLost]), the identifier is another device's. A device whose copy matches keeps its identifier whatever
+     * became of its sign-ins; where there is nowhere for a copy (null), nothing is made again.
+     */
+    internal suspend fun settleClientIdentifier(copy: ClientIdentifierCopy?, signInsLost: suspend () -> Boolean): String {
+        if (copy == null) return getOrCreateClientIdentifier()
+        try {
+            val known = copy.read()
+            val stored = settings.value(AppSettings.clientIdentifier)
+            if (!stored.isNullOrEmpty() && known != stored && signInsLost()) {
+                Log.i(TAG) { "The client identifier came with another device's data: making a new one" }
+                clearClientIdentifier()
+            }
+            val identifier = getOrCreateClientIdentifier()
+            if (known != identifier) copy.write(identifier)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "The client identifier wasn't compared with this device's copy" }
+        }
+        return getOrCreateClientIdentifier()
+    }
+
     /** Forgets the client identifier, so the next sign-in makes a new one. */
     suspend fun clearClientIdentifier() {
         settings.reset(AppSettings.clientIdentifier)
@@ -73,5 +103,9 @@ class ProfileIdentity(localData: LocalData) {
 
     suspend fun clearAllPlexHomeUsers() {
         settings.removeWithPrefix(AppSettings.PLEX_HOME_USERS_PREFIX)
+    }
+
+    private companion object {
+        const val TAG = "ProfileIdentity"
     }
 }

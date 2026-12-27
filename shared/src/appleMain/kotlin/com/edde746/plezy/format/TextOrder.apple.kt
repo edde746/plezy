@@ -12,6 +12,7 @@ import platform.Foundation.NSString
 import platform.Foundation.NSWidthInsensitiveSearch
 import platform.Foundation.compare
 import platform.Foundation.rangeOfString
+import platform.Foundation.stringByFoldingWithOptions
 
 // The Finder's order (localizedStandardCompare's options), in the given locale rather than the system's.
 @OptIn(ExperimentalForeignApi::class)
@@ -22,6 +23,11 @@ internal actual fun localeOrder(locale: String): Comparator<String> {
         val whole = NSMakeRange(0u, a.length.toULong())
         (a as NSString).compare(b, options, whole, language).toInt()
     }
+}
+
+internal actual fun localeFolded(text: String, locale: String): String {
+    val options = NSCaseInsensitiveSearch or NSDiacriticInsensitiveSearch or NSWidthInsensitiveSearch
+    return (text as NSString).stringByFoldingWithOptions(options, NSLocale(localeIdentifier = locale))
 }
 
 @OptIn(ExperimentalForeignApi::class)

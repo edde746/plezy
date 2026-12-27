@@ -28,12 +28,17 @@ import kotlin.math.floor
  * saturation, brightness and opacity (kept apart from the colour so a hue survives grey, each move 8-bit quantised) or
  * by another theme's colour; Start from replaces the whole draft. Contrast below WCAG's bar warns, never blocks Save.
  * Save stores the palette, then makes Custom the theme ([CustomThemeEditorUiState.saved] once both are stored).
+ *
+ * The editor starts from [kept], the draft an earlier one was left with, and hands each change to [keep]: null once
+ * nothing is unsaved. Discarding the draft is [reset].
  */
 class CustomThemeEditorPage internal constructor(
     private val settings: DeviceSettingsRepository,
     perks: StateFlow<ThemePerks>,
     facts: StateFlow<SettingsFacts>,
     systemDark: Boolean,
+    private val kept: Palette?,
+    private val keep: (Palette?) -> Unit,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -58,7 +63,7 @@ class CustomThemeEditorPage internal constructor(
             val custom = settings.value(AppSettings.customThemePalette)?.let(Palette::of)
             val stored = settings.value(AppSettings.themeMode)
             initial = custom ?: AppTheme.resolve(stored, null, perks.value.unlocked, facts.value.tv).paletteFor(systemDark)
-            draft = initial
+            draft = kept ?: initial
             opened = true
             sync()
         }
@@ -147,6 +152,7 @@ class CustomThemeEditorPage internal constructor(
     }
 
     private fun publish() {
+        if (opened) keep(draft.takeIf { it != initial && !saved })
         mutableState.value = buildState()
     }
 

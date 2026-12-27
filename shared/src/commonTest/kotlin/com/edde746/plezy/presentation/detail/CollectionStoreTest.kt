@@ -34,6 +34,9 @@ class CollectionStoreTest {
 
     private var failing = false
     private var connected = true
+
+    /** The collection itself can't be read, though its items can. */
+    private var recordFails = false
     private val marks = WatchStateNotifier()
 
     private inner class Backend : FakeMediaBackend("srv") {
@@ -47,7 +50,12 @@ class CollectionStoreTest {
     }
 
     private fun TestScope.store(): CollectionStore {
-        val backend = Backend().apply { items = { MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, title = "Box", childCount = 3) } }
+        val backend = Backend().apply {
+            items = {
+                check(!recordFails) { "down" }
+                MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, title = "Box", childCount = 3)
+            }
+        }
         return CollectionStore(
             Route.CollectionDetail(ServerId("srv"), "c"),
             { backend.takeIf { connected } },
@@ -73,6 +81,36 @@ class CollectionStoreTest {
         gates.getValue(2).complete(Unit)
         runCurrent()
         assertEquals("3 items  ·  2001–2003", store.state.value.metaLine)
+    }
+
+    @Test
+    fun `a collection whose items fail to load gives no count until Retry reads them`() = runTest {
+        failing = true
+        val store = store()
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+        assertNull(store.state.value.metaLine)
+
+        failing = false
+        store.retry()
+        runCurrent()
+        assertEquals("3 items", store.state.value.metaLine)
+    }
+
+    @Test
+    fun `a blank card asked for while a page loads is loaded after it`() = runTest {
+        members = (1..9).map { movie("m$it", 2000 + it) }
+        val page = CompletableDeferred<Unit>()
+        gates[2] = page
+        val store = store()
+        runCurrent()
+        store.ensureLoaded(2)
+        runCurrent()
+        store.ensureLoaded(6)
+        runCurrent()
+        page.complete(Unit)
+        runCurrent()
+        assertEquals(8, store.state.value.grid.items.size)
     }
 
     @Test
@@ -173,6 +211,21 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `a collection that could not be read says so until Retry brings it`() = runTest {
+        recordFails = true
+        val store = store()
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+        assertTrue(!store.state.value.grid.error.isNullOrEmpty())
+        recordFails = false
+        store.retry()
+        runCurrent()
+        assertEquals("Box", store.state.value.title)
+        assertEquals(listOf("m1", "m2"), store.state.value.grid.items.map { it.title })
+        assertTrue(store.state.value.canPlay)
+    }
+
+    @Test
     fun `an item marked watched elsewhere shows it on its card`() = runTest {
         val store = store()
         runCurrent()
@@ -204,7 +257,7 @@ class CollectionStoreTest {
         var titles = listOf(movie("d1", 2001), movie("d2", 2002))
         val marks = mutableListOf<Boolean>()
 
-        /** Holds each mark until it completes. */
+        /** Holds each mark, and a deletion, until it completes. */
         var markGate: CompletableDeferred<Unit>? = null
         var deleted = 0
         var failDelete = false
@@ -220,6 +273,7 @@ class CollectionStoreTest {
             return DownloadFeedback(if (watched) "watched" else "unwatched", isError = false)
         }
         override suspend fun delete(folder: MediaItem): DownloadFeedback {
+            markGate?.await()
             deleted++
             return DownloadFeedback("deleted", isError = failDelete)
         }
@@ -276,6 +330,22 @@ class CollectionStoreTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(listOf(true), folder.marks)
+    }
+
+    @Test
+    fun `a deletion under way as a downloads folder is left still goes ahead`() = runTest {
+        val folder = Folder()
+        val gate = CompletableDeferred<Unit>()
+        folder.markGate = gate
+        val store = folderStore(folder)
+        runCurrent()
+        store.deleteDownloads()
+        store.confirmDelete(true)
+        runCurrent()
+        store.close()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(1, folder.deleted)
     }
 
     @Test

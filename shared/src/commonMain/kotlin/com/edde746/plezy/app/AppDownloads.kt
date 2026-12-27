@@ -16,6 +16,7 @@ import com.edde746.plezy.downloads.TaskDownloader
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.playback.session.PlayRequest
@@ -75,7 +76,7 @@ class AppDownloads internal constructor(
     private val notificationPermission: NotificationPermission,
     private val servers: AppServers,
     private val playingItemKey: () -> String?,
-    private val openUrl: (String) -> Boolean,
+    private val openUrl: suspend (String) -> Boolean,
 ) {
     private val scope = graph.scope.childScope()
     private val data = graph.data
@@ -89,8 +90,15 @@ class AppDownloads internal constructor(
         buildMap { for (connection in connections) putAll(connection.serverNames) }
     }.current(emptyMap())
 
+    /** The Jellyfin and Emby servers' addresses as the saved connections list them, by server id. */
+    private val knownServerAddresses: StateFlow<Map<String, List<String>>> = servers.connections.observeSummaries().map { connections ->
+        buildMap<String, List<String>> {
+            for (connection in connections) for (id in connection.serverNames.keys) put(id, get(id).orEmpty().union(connection.addresses).toList())
+        }
+    }.current(emptyMap())
+
     /** Where downloads live and what their files are called. */
-    val storage = DownloadStorageService(platform.storage, data.deviceSettings)
+    val storage = DownloadStorageService(platform.storage, data.deviceSettings, serverAddresses = { knownServerAddresses.value[it.value].orEmpty() })
 
     private val artwork = DownloadArtworkService(storage, http)
     private val downloader: TaskDownloader = platform.install(graph.http) {
@@ -138,6 +146,8 @@ class AppDownloads internal constructor(
             override fun client(serverId: ServerId): MediaBackend? = servers.manager.client(serverId)
 
             override fun isServerOnline(serverId: ServerId): Boolean = servers.manager.isServerOnline(serverId)
+
+            override suspend fun awaitOf(profileId: String): Boolean = servers.profiles.awaitOf(profileId)
         },
         watchStateNotifier = servers.watchStates,
         deletionNotifier = servers.deletions,
@@ -151,6 +161,7 @@ class AppDownloads internal constructor(
         playingItemKey = playingItemKey,
         clock = { graph.clock.now().toEpochMilliseconds() },
         parentScope = scope,
+        onWatchScopes = servers.watchState::setActiveClientScopesByServer,
     )
 
     /** The servers downloads are running from or waiting for. */
@@ -174,7 +185,7 @@ class AppDownloads internal constructor(
     val dialogs = DownloadDialogs()
 
     /** The background-restriction pre-flight and banner. */
-    val warning = BackgroundDownloadWarning(diagnostics, data.deviceSettings, notificationPermission, { openUrl(it) }, scope)
+    val warning = BackgroundDownloadWarning(diagnostics, data.deviceSettings, notificationPermission, openUrl, scope)
 
     /** Deleting with a progress dialog. */
     val deletion = SmartDeletion(controller)
@@ -235,6 +246,7 @@ class AppDownloads internal constructor(
     fun downloadsStore(parentScope: CoroutineScope, cardOptions: () -> CardOptions): DownloadsStore = DownloadsStore(
         controller = controller,
         prefs = data.libraryPrefs,
+        profileId = servers.profiles.active.value?.id,
         warning = warning,
         diagnostics = diagnostics.status,
         watchActions = servers.watchActions,
@@ -303,13 +315,20 @@ fun AppSession.playDownloaded(item: MediaItem): Boolean {
 
 /**
  * Opens [item] of the Downloads screen: a movie, show, season or collection its offline screen ([downloadedScreen]), an
- * album its own, which shows its downloaded tracks while offline; an episode plays.
+ * album its own, which shows its downloaded tracks while offline; an episode plays, and a downloaded track among its
+ * album's (alone without one).
  */
 fun AppSession.openDownloaded(item: MediaItem) {
     val screen = downloadedScreen(item)
     when {
         screen != null -> navigator.navigate(screen)
         item.kind == MediaKind.ALBUM -> musicScreens.open(item)
+        item.kind == MediaKind.TRACK -> {
+            val serverId = ServerId.tryParse(item.serverId) ?: return
+            val albumId = item.parentId ?: return musicScreens.playDownloaded(listOf(item), 0, album = false)
+            val tracks = downloads?.controller?.getDownloadedTracksForAlbum(buildGlobalKey(serverId, albumId)).orEmpty()
+            musicScreens.playDownloaded(tracks, tracks.indexOfFirst { it.globalKey == item.globalKey }, album = true)
+        }
         else -> playDownloaded(item)
     }
 }

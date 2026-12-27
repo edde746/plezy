@@ -171,7 +171,7 @@ fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents
                     Modifier.padding(vertical = 16.dp).layoutProbe("seerr.request.nothing", reportsFocus = false),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(PlezyIcons.CheckCircle, contentDescription = null)
+                    Icon(if (body.refused) PlezyIcons.ErrorOutline else PlezyIcons.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(10.dp))
                     Text(body.message, style = MaterialTheme.typography.bodyMedium)
                 }

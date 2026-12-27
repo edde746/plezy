@@ -6,21 +6,26 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private fun item(title: String, year: Int) =
-    MediaItem(id = title, backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = title, year = year)
+private fun item(title: String, year: Int, addedAt: Long? = null) =
+    MediaItem(id = title, backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = title, year = year, addedAt = addedAt)
 
-private val shelf = listOf(item("Beta", 2001), item("Alpha", 1999), item("Gamma", 2010))
+private val shelf = listOf(item("Beta", 2001, addedAt = 20), item("Alpha", 1999, addedAt = 30), item("Gamma", 2010, addedAt = 10))
 
-private fun TestScope.store(all: List<MediaItem>) = ExploreRowStore(
+private fun TestScope.store(all: List<MediaItem>, changes: Flow<Unit> = emptyFlow(), loadAll: suspend () -> List<MediaItem> = { all }) = ExploreRowStore(
     ExploreRow(MediaHub("explore.trending", "Trending", "movie", all.take(1), size = all.size, more = true), ExploreRowIcon.TRENDING),
-    loadAll = { all },
+    loadAll = { loadAll() },
     parentScope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+    changes = changes,
 )
 
 private fun ExploreRowUiState.titles() = (body as ExploreRowBody.Items).items.map { it.title }
@@ -39,6 +44,30 @@ class ExploreRowStoreTest {
 
         store.setSort(sorts.first { it.key == "titleSort" }, descending = false)
         assertEquals(listOf("Alpha", "Beta", "Gamma"), store.state.value.titles())
+
+        store.setSort(sorts.first { it.key == "addedAt" }, descending = true)
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), store.state.value.titles())
+
+        assertEquals(listOf("titleSort", "year", "rating"), store(listOf(item("Beta", 2001))).state.value.sortMenu.sorts.map { it.key }, "no item says when it was added")
+    }
+
+    @Test
+    fun aChangeAtTheSourceLoadsTheItemsAgainInPlaceASecondAfterTheLastOne() = runTest {
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        var all = shelf
+        var loads = 0
+        val store = store(shelf, changes) { loads++; all }
+
+        all = shelf.drop(1)
+        changes.tryEmit(Unit)
+        advanceTimeBy(900)
+        changes.tryEmit(Unit)
+        advanceTimeBy(900)
+        assertEquals(1, loads)
+        assertEquals(listOf("Beta", "Alpha", "Gamma"), store.state.value.titles())
+        advanceTimeBy(101)
+        assertEquals(2, loads)
+        assertEquals(ExploreRowBody.Items(shelf.drop(1), loading = false), store.state.value.body)
     }
 
     @Test

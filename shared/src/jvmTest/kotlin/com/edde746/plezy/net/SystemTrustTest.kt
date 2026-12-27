@@ -60,6 +60,14 @@ class SystemTrustTest {
     }
 
     @Test
+    fun aCertificateThatDoesNotReadIsLeftOutAndTheOthersCount() {
+        val damaged = listOf("AAAA", "A").joinToString("") { "-----BEGIN CERTIFICATE-----\n$it\n-----END CERTIFICATE-----\n" }
+        val bundle = dir.resolve("ca-certificates.crt").apply { writeText(damaged + CA_PEM) }
+
+        assertEquals(listOf("CN=Plezy Test Root"), caBundleCertificates(listOf(bundle)).map { it.subjectX500Principal.name })
+    }
+
+    @Test
     fun withoutTheBundleOnlyTheJdkRootsCount() {
         val roots = caBundleCertificates(listOf(dir.resolve("none.crt")))
         val trust = trustManagerWith(roots)

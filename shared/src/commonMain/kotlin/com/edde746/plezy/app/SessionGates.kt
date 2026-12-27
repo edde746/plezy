@@ -51,7 +51,7 @@ internal class ResumeGate(private val timeSource: TimeSource = TimeSource.Monoto
 
 /**
  * Whether a return from the background ([ResumeGate.Resume.prompt]) shows the required profile picker: on phones,
- * tablets and TV boxes (not desktops), online, the picker not already up, and not while a cast plays here (a sender's
+ * tablets and TV boxes (not desktops), online, a required picker not already up (one that Back leaves is no pick), and not while a cast plays here (a sender's
  * cast isn't the profile's). An open player doesn't exempt it: the picker shows over the player, which it holds paused
  * ([PlaybackController.holdForProfilePick]). The caller also asks the "ask on open" setting and that no link is choosing
  * the profile.
@@ -67,15 +67,19 @@ internal fun shouldPromptProfileOnResume(
 /**
  * Whether a bind settling invalidates the screens: a rebind of the profile already bound settling (a borrowed or
  * removed connection rebinds it). The start's bind and the first bind after a switch don't: the screens were made for
- * them ([AppSession.profileSession]). Feed it every (active id, binding) change.
+ * them ([AppSession.profileSession]), nor does one that connected nothing, waiting for the profile picker. Feed it
+ * every change of the active id and the bind.
  */
 internal class RebindSettles {
     private var settledId: String? = null
     private var wasBinding = false
 
-    /** The active profile is [id] and [binding]; true when this settles a rebind of the profile bound before. */
-    fun onState(id: String?, binding: Boolean): Boolean {
-        val settled = wasBinding && !binding
+    /**
+     * The active profile is [id] and [binding], its servers waiting for a pick when it [awaitsPick]; true when this
+     * settles a rebind of the profile bound before.
+     */
+    fun onState(id: String?, binding: Boolean, awaitsPick: Boolean = false): Boolean {
+        val settled = wasBinding && !binding && !awaitsPick
         wasBinding = binding
         if (!settled) return false
         val rebind = id != null && id == settledId

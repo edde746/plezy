@@ -63,6 +63,16 @@ class PlaylistFocusTest {
         onNode(hasText(T.common.play) and hasClickAction()).assertIsFocused()
     }
 
+    /** Up from the first entry goes back to Play, never to the actions after it (Delete playlist, one OK from asking). */
+    @Test
+    fun upFromTheFirstEntryGoesToPlay() = runComposeUiTest {
+        page()
+        key(Key.DirectionDown)
+        onNodeWithText("First").assertIsFocused()
+        key(Key.DirectionUp)
+        onNode(hasText(T.common.play) and hasClickAction()).assertIsFocused()
+    }
+
     @Test
     fun downFromDoneGoesToTheFirstRow() = runComposeUiTest {
         page()

@@ -16,6 +16,7 @@ import com.edde746.plezy.jellyfin.VideoCodecSupport
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.PlexServer
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.output.VideoCapabilities
@@ -30,6 +31,7 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.profiles.mediaBrowser
+import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.profiles.updateMediaBrowser
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ConnectivityProbe
@@ -43,6 +45,7 @@ import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesFetcher
+import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryEventService
@@ -245,13 +248,14 @@ class AppServers internal constructor(
             servers = store,
             plexAuth = ::plexAuth,
             jellyfinAuth = ::jellyfinAuth,
+            connectivityChanges = connectivity.changes,
             scope = scope,
             clock = graph.clock,
         )
         offlineMode = OfflineModeStore(manager, store, connectivity, profiles.bindState.map { it.binding }, scope)
         aggregation = DataAggregationService(manager) { playbackHistory.snapshot() }
         libraryEvents = LibraryEventService(manager, libraryContent, deletions, scope)
-        hiddenLibraries = HiddenLibrariesStore(data.libraryPrefs, scope = scope)
+        hiddenLibraries = HiddenLibrariesStore(data.libraryPrefs, scope = scope, activeProfileId = { profiles.active.value?.id })
         offlineWatchSync = OfflineWatchSyncService(
             queue = data.offlineWatch,
             downloads = downloads,
@@ -260,13 +264,29 @@ class AppServers internal constructor(
             trackers = profileTrackers,
             thresholds = thresholds,
             offlineMode = offlineMode,
+            ownServers = profiles,
             scope = scope,
             minSyncInterval = if (formFactor == FormFactor.HANDHELD) Duration.ZERO else OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL,
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
+            boundConnections = { profileId -> bindings.bindingsForProfile(profileId).mapTo(mutableSetOf()) { it.connectionId } },
             timeSource = graph.timeSource,
         )
-        offlineProgress = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-            offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
+        offlineProgress = object : OfflineProgressQueue {
+            override suspend fun queueProgress(
+                serverId: ServerId,
+                itemId: String,
+                viewOffsetMs: Long,
+                durationMs: Long?,
+                watchRecorded: Boolean,
+                trackersTold: Boolean,
+            ): Boolean = offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold)
+
+            override fun ofPlayback(serverId: ServerId?): OfflineProgressQueue {
+                val owner = serverId?.let(offlineWatchSync::owner) ?: return this
+                return OfflineProgressQueue { server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold ->
+                    offlineWatchSync.queueProgressUpdate(server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold, owner)
+                }
+            }
         }
         offlineWatch = OfflineWatchProvider(
             syncService = offlineWatchSync,
@@ -292,7 +312,10 @@ class AppServers internal constructor(
     private fun start() {
         scope.launch {
             try {
-                clientIdentifier = identity.getOrCreateClientIdentifier()
+                clientIdentifier = identity.settleClientIdentifier(graph.clientIdentifierCopy) {
+                    val stored = connections.list()
+                    stored.isNotEmpty() && stored.all { (it.plexAccount()?.accountToken ?: it.mediaBrowser()?.accessToken).isNullOrEmpty() }
+                }
                 thresholds.load()
                 offlineMode.initialize()
             } finally {
@@ -322,25 +345,45 @@ class AppServers internal constructor(
             combine(profiles.activeId, manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
                 .collect { profileId ->
                     watchState.setActiveProfileId(profileId)
-                    watchState.setActiveClientScopesByServer(manager.serverIds.associateWith { manager.client(it)?.cacheServerId })
+                    watchState.setActiveClientScopesByServer(manager.serverIds.mapNotNull { manager.client(it) }.associate { it.serverId to it.cacheServerId })
                 }
         }
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
-            profiles.activeId.drop(1).collect {
-                libraries.clear()
+            var first = true
+            profiles.activeId.collect {
+                if (!first) libraries.clear()
+                first = false
                 hiddenLibraries.refresh()
+            }
+        }
+        scope.launch {
+            // A settled bind leaves the profile's servers final: after a switch the list loads anew from them (loads during
+            // the bind may have asked the last profile's servers or users), and a list no online server loads settles. A
+            // bind that waits for the picker connected nothing yet.
+            var settledFor: String? = null
+            var first = true
+            profiles.bindState.collect { bind ->
+                if (bind.unsettled || bind.awaitsPick) return@collect
+                val switched = !first && bind.profileId != settledFor
+                first = false
+                settledFor = bind.profileId
+                if (switched) libraries.clear()
+                val state = libraries.loadState
+                val waiting = state == LibrariesLoadState.INITIAL || state == LibrariesLoadState.LOADING && !store.snapshot().hasConnectedServers
+                if (switched || waiting) launch { libraries.loadLibraries() }
             }
         }
         if (!graph.foreground.value) libraryEvents.suspend()
         // Subscribed before this returns: the app coming to the front right after the check above resumes the channels.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            graph.foreground.drop(1).collect { foreground ->
-                if (foreground) {
+            graph.foregroundVisit.drop(1).collect { visit ->
+                if (visit != null) {
                     libraryEvents.resume()
                     offlineWatchSync.onAppResumed()
-                    manager.probeAfterResume()
+                    // On its own: it takes seconds, and the app may leave and come back meanwhile.
+                    launch { manager.probeAfterResume() }
                 } else {
                     libraryEvents.suspend()
                 }

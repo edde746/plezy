@@ -1,6 +1,7 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.downloads.DownloadTaskRepository
 import com.edde746.plezy.data.isStorageFullError
 import com.edde746.plezy.log.Log
 import kotlinx.io.IOException
@@ -12,9 +13,9 @@ import kotlinx.io.files.SystemFileSystem
  * Opens the local database ([openDatabase] creates and opens it, closing what it created when the open fails; on
  * Android, whose driver opens at the first statement, it calls [LocalData.open]). When it can't open because the
  * device is full, [recoverNativeDownloads] discards the background downloader's partial files
- * ([discardDownloaderTempFiles]) to free space, the database opens again, the downloader's tasks are forgotten, and
- * the downloads that were queued or downloading fail with [storageFullMessage], so the next start doesn't refill the
- * disk. Any other failure, or a second one, is thrown.
+ * ([discardDownloaderTempFiles]) to free space, the database opens again, the downloader's tasks are stopped
+ * ([DownloadTaskRepository.stopAfterDiscard]), and the downloads that were queued or downloading fail with
+ * [storageFullMessage], so the next start doesn't refill the disk. Any other failure, or a second one, is thrown.
  */
 internal suspend fun openLocalDataWithDownloadRecovery(
     openDatabase: suspend () -> LocalData,
@@ -30,7 +31,7 @@ internal suspend fun openLocalDataWithDownloadRecovery(
     recoverNativeDownloads()
     val data = openDatabase()
     try {
-        data.downloadTasks.deleteAll()
+        data.downloadTasks.stopAfterDiscard()
         data.downloadLibrary.failActiveDownloadsForStorageFull(storageFullMessage)
     } catch (e: Exception) {
         data.close()

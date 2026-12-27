@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import com.edde746.plezy.ui.focus.takesLateRepeats
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.drawWithCache
@@ -57,7 +58,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
@@ -160,6 +161,8 @@ import kotlinx.coroutines.launch
  *   surface lives on into and out of the window.
  * @param pictureInPictureHost the platform's picture in picture (null: no PiP button).
  * @param onPictureInPictureFailed why the picture-in-picture button's start failed (`PlayerStore.onPictureInPictureFailed`).
+ * @param onLateSeek a held Left or Right's repeat that came late (`PlayerStore.lateSeekStep`): it reaches only the seek
+ *   that key is holding ([takesLateRepeats]), and only while the player still has the key's press.
  * @param playbackInfo the playback info's sections ([PlayerStore.playbackInfo]'s), shown while
  *   [PlayerUiState.playbackInfo] says; [onPlaybackInfoFrame] hears each frame while the card shows.
  * @param castingFrom "Casting from <device>" while a cast plays here: a line under the title.
@@ -174,6 +177,7 @@ fun PlayerScreen(
     onTimelineFocusChanged: (Boolean) -> Unit,
     onControlsHeightChanged: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    onLateSeek: (forward: Boolean) -> Boolean = { false },
     backEnabled: Boolean = true,
     pictureInPicture: Boolean = false,
     pictureInPictureHost: PictureInPictureHost? = null,
@@ -186,6 +190,7 @@ fun PlayerScreen(
     val formFactor = LocalWindowLayout.current.formFactor
     val inputModes = LocalInputModeManager.current
     val input by rememberUpdatedState(onInput)
+    val lateSeek by rememberUpdatedState(onLateSeek)
     val rootFocus = remember { FocusRequester() }
     val focus = remember { PlayerFocus() }
     val regions = remember { ControlRegions() }
@@ -197,6 +202,12 @@ fun PlayerScreen(
     val videoInsets = WindowInsets.safeDrawing
 
     val current by rememberUpdatedState(state)
+    val timelineFocusChanged = remember(onTimelineFocusChanged) {
+        { focused: Boolean ->
+            focus.onTimeline = focused
+            onTimelineFocusChanged(focused)
+        }
+    }
 
     // [bubbling]: the key's way back up from the focused element, which left it alone.
     fun onKey(event: KeyEvent, bubbling: Boolean): Boolean {
@@ -267,12 +278,13 @@ fun PlayerScreen(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue
-                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too.
+                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too;
+                        // one the system takes away (a back swipe, another window) comes as a lift already consumed.
                         for (pointer in event.changes) {
                             if (pointer.changedToDown() && regions.contains(pointer.position) && pressed.add(pointer.id.value)) {
                                 input(InputEvent.PointerDown(pointer.id.value))
                             }
-                            if (pointer.changedToUp() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
+                            if (pointer.changedToUpIgnoreConsumed() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
                         }
                         if (change.type != PointerType.Mouse) continue
                         when (event.type) {
@@ -289,6 +301,13 @@ fun PlayerScreen(
                 }
             }
             .pointerHoverIcon(LocalHiddenPointerIcon.current?.takeUnless { state.controlsVisible || formFactor != FormFactor.DESKTOP } ?: PointerIcon.Default)
+            .takesLateRepeats { event ->
+                when (downKeys[event.key].takeIf { event.type == KeyEventType.KeyDown }) {
+                    InputKey.RIGHT -> lateSeek(true)
+                    InputKey.LEFT -> lateSeek(false)
+                    else -> false
+                }
+            }
             .onPreviewKeyEvent { onKey(it, bubbling = false) }
             .onKeyEvent { onKey(it, bubbling = true) }
             .onFocusChanged {
@@ -323,7 +342,7 @@ fun PlayerScreen(
                     LocalMovedBarButtons provides movedBarButtons,
                 ) {
                     PlayerOverlays(
-                        state, timeline, config, focus, regions, bounds, videoInsets, onCommand, onInput, onTimelineFocusChanged, onControlsHeightChanged,
+                        state, timeline, config, focus, regions, bounds, videoInsets, onCommand, onInput, timelineFocusChanged, onControlsHeightChanged,
                         playbackInfo, onPlaybackInfoFrame, castingFrom, onSheetKey = { onKey(it, bubbling = true) },
                     )
                 }
@@ -347,8 +366,8 @@ fun PlayerScreen(
     // stream that fails at once); where it can't (Android's touch mode) the player keeps it. A watch-together room's
     // Play (the player refused to start in a playing room) takes it the same way with keys. On TV the sleep timer's
     // Continue takes focus while its card shows; the prompt button (skip, up next) takes it as it comes up by itself,
-    // over the controls too unless
-    // the viewer is scrubbing, and while the controls are down (Select presses it then); otherwise the controls take
+    // over the controls too unless the viewer is on the timeline (seeking there: a scrub, taps, a held key), and while
+    // the controls are down (Select presses it then); otherwise the controls take
     // focus when they appear, starting at play/pause (the options for a guest whose playback controls are off), also
     // when the first frame brings them (the player held focus while the playback opened), when Down brings them up from
     // the prompt button and when the button, past its own seconds, comes back with them ([PlayerPrompt.withControls]);
@@ -383,8 +402,8 @@ fun PlayerScreen(
                 home()
             }
             promptShown && formFactor == FormFactor.TV && (promptAppeared || !state.controlsVisible) -> {
-                // Over the controls in the middle of a scrub, focus stays where the viewer scrubs.
-                if (state.controlsVisible && state.scrubbing) return@LaunchedEffect
+                // Over the controls, focus stays on the timeline where the viewer seeks; once they hide, the button takes it.
+                if (state.controlsVisible && (state.scrubbing || focus.onTimeline)) return@LaunchedEffect
                 // The button is laid out by the next frame.
                 withFrameNanos { }
                 if (!focus.prompt.requestFocus()) rootFocus.requestFocus()
@@ -404,6 +423,8 @@ fun PlayerScreen(
             }
             // The phone and tablet sheets give focus back themselves (to the player, in touch mode).
             closed != null && formFactor == FormFactor.HANDHELD -> Unit
+            // A prompt that comes or goes beside the controls: the keyboard stays on the one it is on.
+            closed == null && state.controlsVisible && focus.onControl -> Unit
             else -> rootFocus.requestFocus()
         }
     }
@@ -802,10 +823,11 @@ private fun PlayPauseMessage(flash: TransportFlash?, hdr: Boolean, modifier: Mod
 
 /**
  * The locked screen ([ScreenLockState]): a shield over the whole player that takes every touch and gives it to the
- * store as it is ([playerTouch]), which makes a tap show or hide the unlock button and a second finger hide it. The
- * unlock button sits at the top centre, inside the safe area: a finger, or a mouse's or pen's press, that goes down on
- * it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once held long enough. TalkBack reaches the button as a
- * button, which unlocks at once ([PlayerCommand.UnlockPress]). Harness names: `player.lockShield`, `player.unlock`.
+ * store as it is ([playerTouch]), and a mouse's or pen's click ([videoClicks]), which makes a tap show or hide the
+ * unlock button and a second finger hide it. The unlock button sits at the top centre, inside the safe area: a finger,
+ * or a mouse's or pen's press, that goes down on it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once
+ * held long enough. TalkBack reaches the button as a button, which unlocks at once ([PlayerCommand.UnlockPress]).
+ * Harness names: `player.lockShield`, `player.unlock`.
  */
 @Composable
 private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCommand: (PlayerCommand) -> Unit, onInput: (InputEvent) -> Boolean) {
@@ -815,6 +837,7 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
     val shown by rememberUpdatedState(lock.unlock != null)
     val command by rememberUpdatedState(onCommand)
     val input by rememberUpdatedState(onInput)
+    val holdArea = { if (shown) button.translate(-shield.topLeft) else null }
     Box(
         Modifier
             .fillMaxSize()
@@ -824,9 +847,10 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
             .playerTouch(
                 { input(it) },
                 PointerEventPass.Initial,
-                holdArea = { if (shown) button.translate(-shield.topLeft) else null },
+                holdArea = holdArea,
                 onHold = { command(PlayerCommand.UnlockHold(it)) },
-            ),
+            )
+            .videoClicks(holdArea) { input(it) },
     ) {
         val lastUnlock = remember { arrayOfNulls<UnlockButton>(1) }
         lock.unlock?.let { lastUnlock[0] = it }
@@ -922,6 +946,7 @@ internal class PlayerFocus {
     val menuButtons = MenuButtons()
     var inPlayer = false
     var onControl = false
+    var onTimeline = false
 }
 
 /**

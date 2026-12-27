@@ -48,7 +48,7 @@ class PlexMatchStore(
     fun setName(name: String) = mutableState.update { it.copy(name = name) }
 
     /** Digits only, at most four. */
-    fun setYear(year: String) = mutableState.update { it.copy(year = year.filter(Char::isDigit).take(4)) }
+    fun setYear(year: String) = mutableState.update { it.copy(year = year.filter { it in '0'..'9' }.take(4)) }
 
     /** Searches with the trimmed name and year, empty ones left out; ignored while a search runs. */
     fun search() {

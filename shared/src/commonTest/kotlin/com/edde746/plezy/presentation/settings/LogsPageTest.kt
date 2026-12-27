@@ -4,6 +4,7 @@ import com.edde746.plezy.crash.StartupFailureRecord
 import com.edde746.plezy.image.ArtworkDiagnosticsLog
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogBuffer
+import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.strings.T
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -37,6 +38,8 @@ class LogsPageTest {
     fun emptyBuffer() {
         level = Log.minLevel
         LogBuffer.clear()
+        // The one-letter tokens other tests sign in with.
+        LogRedaction.clear()
     }
 
     @AfterTest

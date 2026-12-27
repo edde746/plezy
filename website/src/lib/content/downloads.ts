@@ -66,6 +66,8 @@ const LINUX_FORMATS = [
   { label: '.deb (Debian/Ubuntu)', extension: 'deb' },
   { label: '.rpm (Fedora/RHEL)', extension: 'rpm' },
   { label: '.pkg.tar.zst (Arch)', extension: 'pkg.tar.zst' },
+  { label: '.flatpak (any distribution)', extension: 'flatpak' },
+  { label: '.AppImage (Portable)', extension: 'AppImage' },
   { label: '.tar.gz (Portable)', extension: 'tar.gz' },
 ];
 

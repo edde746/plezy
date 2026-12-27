@@ -23,6 +23,19 @@ class DatabaseFileTest {
     }
 
     @Test
+    fun `a commit does not wait for the disk`() = runTest {
+        val data = testData(factory = DatabaseFactory(Files.createTempDirectory("plezy-db").resolve(DATABASE_FILE_NAME)))
+        val synchronous = data.db.read {
+            data.driver.executeQuery(null, "PRAGMA synchronous", { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getLong(0))
+            }, 0).value
+        }
+        assertEquals(1L, synchronous, "NORMAL, as the write-ahead log allows")
+        data.close()
+    }
+
+    @Test
     fun `reads one after another use one open connection`() = runTest {
         val data = testData(factory = DatabaseFactory(Files.createTempDirectory("plezy-db").resolve(DATABASE_FILE_NAME)))
         // A temporary table lives as long as the connection that made it.

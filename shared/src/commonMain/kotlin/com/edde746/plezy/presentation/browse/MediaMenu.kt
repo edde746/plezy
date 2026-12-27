@@ -576,9 +576,10 @@ class MediaMenu(
     private suspend fun runItem(item: MediaItem, opened: Opened, id: String) {
         val place = opened.place
         when (id) {
-            PLAY_FROM_BEGINNING -> play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO))
+            PLAY_FROM_BEGINNING ->
+                play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO, offline = place.offline))
             PLAY_TRAILER -> opened.playTrailer?.invoke()
-            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList())
+            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList(), place.offline)
             REMOVE_FROM_CONTINUE_WATCHING -> {
                 removals.remove(item, RemovedFrom.ContinueWatching) {
                     watchActions.removeFromContinueWatching(item)
@@ -601,9 +602,12 @@ class MediaMenu(
         }
     }
 
-    /** Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. */
-    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>) {
-        val text = when (watchActions.setWatched(item, watched, copies = copies)) {
+    /**
+     * Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. A download's
+     * detail ([offline]) queues the mark for its server, whichever others answer.
+     */
+    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>, offline: Boolean) {
+        val text = when (watchActions.setWatched(item, watched, offline = offline.takeIf { it }, copies = copies)) {
             WatchMarkOutcome.QUEUED_OFFLINE -> if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline
             WatchMarkOutcome.MARKED -> if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched
             WatchMarkOutcome.SKIPPED -> return show(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)
@@ -711,7 +715,7 @@ class MediaMenu(
     private suspend fun addToPlaylist(item: MediaItem, client: MediaBackend) {
         val picked = pick(T.playlists.selectPlaylist, T.playlists.searchPlaylists, T.playlists.noPlaylists) { start, size ->
             val page = client.fetchPlaylistsPage(playlistType = "video", smart = false, start = start, size = size)
-            LibraryPage(page.items.map { it.pickerRow() }, page.totalCount, page.offset)
+            LibraryPage(page.items.map { it.pickerRow() }, page.totalCount, page.offset, page.rowCount)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {
@@ -739,9 +743,11 @@ class MediaMenu(
                 libraryOf(client, item) ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
             }
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
+        // A Jellyfin or Emby collection belongs to no library: one with nothing of this library yet takes the item too.
+        val listed = if (client.backend.usesMediaBrowserApi) "" else libraryId
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
-            val page = client.fetchCollectionsPage(libraryId, start, size)
-            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
+            val page = client.fetchCollectionsPage(listed, start, size)
+            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset, page.rowCount)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {

@@ -10,6 +10,9 @@ internal interface RecoveryStore {
     /** Whether [key] holds a value of any type. */
     fun contains(key: String): Boolean
 
+    /** Every key that holds a value. */
+    fun keys(): Set<String>
+
     /** [key]'s string, or null when it holds none (absent, or a value of another type). */
     fun string(key: String): String?
 

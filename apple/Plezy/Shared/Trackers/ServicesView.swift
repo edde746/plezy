@@ -147,7 +147,7 @@ private struct TrackerConnectHost: ViewModifier {
             .onDisappear { SolePresenter.shared.release(store, by: copy) }
             .onChange(of: presents ? state.openUrl : nil, initial: true) { _, url in
                 guard let url else { return }
-                app.session.openUrl(url: url)
+                app.session.tryOpenUrl(url: url)
                 store.urlOpened()
             }
             .toast(presents ? state.message : nil, id: "services.message", onShown: store.messageShown)

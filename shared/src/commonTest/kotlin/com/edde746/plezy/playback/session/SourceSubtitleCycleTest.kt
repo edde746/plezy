@@ -31,6 +31,7 @@ class SourceSubtitleCycleTest {
         with(subtitleRig(transcoding = true)) {
             play(movie())
             open(600.0)
+            at(300.0)
             listSidecar(this)
             val gate = CompletableDeferred<Unit>()
             backend.initializationGate = gate
@@ -46,6 +47,7 @@ class SourceSubtitleCycleTest {
             gate.complete(Unit)
             runCurrent()
             assertEquals(3, backend.initializations.size, "the two waiting presses made one more switch")
+            assertEquals(listOf(0.0, 300.0, 300.0), engine.loads.map { it.startSeconds }, "the last switch began before the first one's picture")
             open(600.0)
             idle()
             assertNull(shownSourceSubtitle(), "English, then two steps on: off")

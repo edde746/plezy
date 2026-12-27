@@ -8,6 +8,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.IconButtonStyle
+import com.edde746.plezy.ui.components.LocalOverPicker
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -52,6 +54,7 @@ class CastIntents(
     val choose: (deviceId: String) -> Unit,
     val chooseThisDevice: () -> Unit,
     val closePicker: () -> Unit,
+    val confirmPairing: () -> Unit,
     val openControls: () -> Unit,
     val closeControls: () -> Unit,
     val togglePause: () -> Unit,
@@ -71,6 +74,7 @@ fun castIntents(sender: CastSender) = CastIntents(
     choose = sender::choose,
     chooseThisDevice = sender::chooseThisDevice,
     closePicker = sender::closePicker,
+    confirmPairing = sender::confirmPairing,
     openControls = sender::openControls,
     closeControls = sender::closeControls,
     togglePause = sender::togglePause,
@@ -116,17 +120,19 @@ fun CastOverlays(app: AppSession) {
     picker?.let { CastPicker(it, intents, pickerNotice) }
     val target = state.target
     if (state.controlsOpen && state.casting && target != null) CastControlSheet(target.name, state.nowPlaying, state.barIdleText, intents)
-    receiver.prompt?.let { CastPairingPromptDialog(it, onAllow = app.castReceiver::approve, onDeny = app.castReceiver::refuse) }
+    // Another device asks, whichever profile this one is on.
+    CompositionLocalProvider(LocalOverPicker provides true) {
+        receiver.prompt?.let { CastPairingPromptDialog(it, onAllow = app.castReceiver::approve, onDeny = app.castReceiver::refuse) }
+    }
 }
 
 /**
- * The cast button beside Play, or across from Back on phones ([castInTopBar]; [overPicture]: drawn as Back and the
- * detail's other round buttons are, over the page's picture): the cast icon, the connected one in the primary fill
- * while casting; it opens the device picker.
+ * The cast button beside Play, or across from Back on phones ([castInTopBar]), at rest in [rest] (over a page's picture,
+ * as Back there is): the cast icon, the connected one in the primary fill while casting; it opens the device picker.
  * Nothing without a [LocalCastSender]. Harness name `cast.button`.
  */
 @Composable
-fun CastButton(modifier: Modifier = Modifier, overPicture: Boolean = false) {
+fun CastButton(modifier: Modifier = Modifier, rest: IconButtonStyle = IconButtonStyle.FILLED) {
     val sender = LocalCastSender.current ?: return
     val casting = sender.state.collectAsState().value.casting
     PlezyIconButton(
@@ -134,11 +140,7 @@ fun CastButton(modifier: Modifier = Modifier, overPicture: Boolean = false) {
         T.cast.title,
         { sender.openPicker(fromPlayer = false) },
         modifier.layoutProbe("cast.button"),
-        style = when {
-            casting -> IconButtonStyle.PRIMARY
-            overPicture -> IconButtonStyle.TONAL
-            else -> IconButtonStyle.FILLED
-        },
+        style = if (casting) IconButtonStyle.PRIMARY else rest,
         selected = casting,
     )
 }

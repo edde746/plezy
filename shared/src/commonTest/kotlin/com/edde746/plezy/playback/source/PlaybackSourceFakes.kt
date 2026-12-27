@@ -2,9 +2,11 @@ package com.edde746.plezy.playback.source
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.InMemoryApiCacheStore
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.ScrubPreviewSource
+import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.downloads.DownloadedVideo
 import com.edde746.plezy.downloads.DownloadedVideoSource
 import com.edde746.plezy.jellyfin.JellyfinCacheResolver
@@ -46,7 +48,7 @@ fun streamingClient(serverId: String) = PlaybackClient(serverId) { options ->
     )
 }
 
-class FakePlaybackServers(vararg clients: FakeMediaBackend) : PlaybackServers {
+class FakePlaybackServers(vararg clients: MediaBackend) : PlaybackServers {
     private val clients = clients.associateBy { it.serverId }
     val online = clients.map { it.serverId }.toMutableSet()
     val hidden = mutableSetOf<ServerId>()
@@ -72,6 +74,7 @@ class FakeDownloads : DownloadedVideoSource {
         val mediaSourceId: String? = null,
         val clientScopeId: String? = null,
         val subtitles: List<String> = emptyList(),
+        val transcodeQuality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
     )
 
     val copies = mutableListOf<Copy>()
@@ -101,7 +104,7 @@ class FakeDownloads : DownloadedVideoSource {
         }
         if (!matches && !allowAnyVersion) return null
         val path = copy.paths.getOrNull(partIndex) ?: return null
-        return DownloadedVideo(serverId, itemId, path, copy.mediaIndex, copy.mediaSourceId, partIndex, copy.paths.size, copy.clientScopeId)
+        return DownloadedVideo(serverId, itemId, path, copy.mediaIndex, copy.mediaSourceId, partIndex, copy.paths.size, copy.clientScopeId, copy.transcodeQuality)
     }
 
     override suspend fun sidecarSubtitles(video: DownloadedVideo, metadata: MediaItem?): List<String> =

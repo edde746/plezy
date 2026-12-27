@@ -460,15 +460,25 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
         // A phone's sort is a Sort & Filter submenu, whose entries iOS gives no identifiers: there the marks are their
-        // checks (selected) and the order their places.
+        // checks (selected) and the order their places. From tvOS 27 the entries under a heading, and once
+        // there is a Clear the directions, have none either.
         let folds = steps.foldsOptions
         func marked(_ label: String, _ arrow: String = "") -> Bool {
             let entry = steps.option(id, label: label)
+            #if os(tvOS)
+            if entry.identifier.isEmpty { return entry.descendants(matching: .any).matching(NSPredicate(format: "selected == true")).firstMatch.exists }
+            #endif
             return folds ? entry.isSelected : entry.identifier.hasSuffix(".selected\(arrow)")
         }
         func position(_ label: String) -> Int? {
             #if os(iOS)
             if folds { return steps.submenuEntries().firstIndex { $0.label.hasPrefix(label) } }
+            #elseif os(tvOS)
+            let entry = steps.option(id, label: label)
+            if entry.identifier.isEmpty {
+                return app.collectionViews.containing(NSPredicate(format: "label == 'Descending'")).firstMatch.cells
+                    .allElementsBoundByIndex.filter { $0.frame.minY < entry.frame.minY }.count
+            }
             #endif
             return Int(steps.option(id, label: label).identifier.dropFirst("\(id).option.".count).prefix { $0.isNumber })
         }
@@ -645,7 +655,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.openFilters()
         shot("filters menu", settled: true)
         steps.tvSelect(require("libraries.filter.unwatched", "the Unwatched field"))
-        XCTAssertTrue(steps.option("libraries.filter.unwatched").exists(within: 10), "the Unwatched submenu")
+        XCTAssertTrue(steps.option("libraries.filter.unwatched", label: "Yes").exists(within: 10), "the Unwatched submenu")
         shot("unwatched submenu", settled: true)
         steps.pickOption("libraries.filter.unwatched", label: "Yes")
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(1)") }, "Yes applied at once: \(filtersLabel())")
@@ -662,7 +672,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied as the page closed: \(filtersLabel())")
 
         steps.openFilters()
-        steps.tvSelect(require("libraries.filters.clear", "Clear all"))
+        let clear = element("libraries.filters.clear").orMenuRow("Clear All", of: app)
+        XCTAssertTrue(clear.exists(within: 10), "Clear all")
+        steps.tvSelect(clear)
         XCTAssertTrue(waitUntil(10) { !filtersLabel().contains("(") }, "Clear all applied: \(filtersLabel())")
         shot("filters cleared")
     }

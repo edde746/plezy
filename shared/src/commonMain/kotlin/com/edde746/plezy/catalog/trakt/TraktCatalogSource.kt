@@ -19,12 +19,14 @@ import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
 import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.format.utcOffsetSeconds
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
 import dev.edde746.trackers.TrackerApiClient
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
@@ -176,7 +178,7 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
             logoUrl = media.images?.primaryLogo,
             audience = audience.takeUnless { it.isEmpty },
             broadcast = broadcast.takeUnless { it.isEmpty },
-            releaseDate = parseCatalogInstant(media.released ?: media.firstAired),
+            releaseDate = parseCatalogInstant(media.released) ?: parseCatalogInstant(media.firstAired)?.let { firstDay(it, media.airs?.timezone) },
             addedAt = parseCatalogInstant(addedAt),
             originalTitle = media.originalTitle,
             tagline = media.tagline,
@@ -196,6 +198,12 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
             "canceled" -> CatalogAirStatus.CANCELED
             "in production", "post production", "planned", "upcoming", "pilot", "rumored" -> CatalogAirStatus.UPCOMING
             else -> null
+        }
+
+        /** The day [aired] was in [timezone], as a date (UTC midnight): an evening premiere in the US is the next day in UTC. */
+        private fun firstDay(aired: Instant, timezone: String?): Instant {
+            val local = aired.epochSeconds + (timezone?.let { utcOffsetSeconds(it, aired.toEpochMilliseconds()) } ?: 0)
+            return Instant.fromEpochSeconds(local - local.mod(86_400))
         }
 
         /** `HH:mm` from Trakt's `airs.time`; null unless it starts with a valid 24-hour time. */
@@ -220,12 +228,11 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
 
         private fun idsFor(ids: TraktIds) = CatalogItemIds(trakt = ids.trakt, slug = ids.slug, imdb = ids.imdb, tmdb = ids.tmdb, tvdb = ids.tvdb)
 
-        /** The original language first, then spoken languages and translations, lower-cased without repeats. */
+        /** The original language first, then the spoken ones, lower-cased without repeats. */
         private fun languagesFor(media: TraktCatalogMedia): List<String>? {
             val languages = LinkedHashSet<String>()
             media.language?.takeIf { it.isNotEmpty() }?.let { languages += it.lowercase() }
             media.languages.orEmpty().filter { it.isNotEmpty() }.mapTo(languages) { it.lowercase() }
-            media.availableTranslations.orEmpty().filter { it.isNotEmpty() }.mapTo(languages) { it.lowercase() }
             return languages.toList().ifEmpty { null }
         }
 

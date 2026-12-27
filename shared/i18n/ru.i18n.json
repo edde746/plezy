@@ -8,7 +8,7 @@
       "database": "Открытие базы данных…",
       "migration": "Обновление базы данных…"
     },
-    "localNetworkUsage": "Plezy подключается к вашим медиасерверам в локальной сети."
+    "localNetworkUsage": "Plezy подключается к вашим медиасерверам и устройствам для трансляции в локальной сети."
   },
   "appIcon": {
     "title": "Значок приложения",
@@ -55,7 +55,7 @@
     "useBrowser": "Использовать браузер",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Использовать Quick Connect",
-    "quickConnectInstructions": "Откройте Quick Connect в Jellyfin и введите этот код.",
+    "quickConnectInstructions": "Откройте «Быстрое подключение» (Quick Connect) в Jellyfin и введите этот код.",
     "quickConnectWaiting": "Ожидание подтверждения…",
     "quickConnectCancel": "Отмена",
     "quickConnectExpired": "Срок действия Quick Connect истёк. Попробуйте снова.",
@@ -233,7 +233,7 @@
     "showWatchedIndicators": "Показывать индикаторы просмотра",
     "showWatchedIndicatorsDescription": "Отображать галочку на просмотренных фильмах, сериалах и эпизодах",
     "showEpisodeNumberOnCards": "Показывать номер эпизода на карточках",
-    "showEpisodeNumberOnCardsDescription": "Показывать номер сезона и серии на карточках серий",
+    "showEpisodeNumberOnCardsDescription": "Показывать номер сезона и эпизода на карточках эпизодов",
     "showSeasonPostersOnTabs": "Показывать постеры сезонов на вкладках",
     "showSeasonPostersOnTabsDescription": "Показывать постер каждого сезона над его вкладкой",
     "visualEffects": "Визуальные эффекты",
@@ -243,7 +243,7 @@
     "visualEffectsReduced": "Уменьшенные",
     "visualEffectsReducedDescription": "Меньше анимаций и графика с более низким разрешением",
     "hideSpoilers": "Скрыть спойлеры непросмотренных эпизодов",
-    "hideSpoilersDescription": "Размывать миниатюры и описания непросмотренных серий",
+    "hideSpoilersDescription": "Размывать миниатюры и описания непросмотренных эпизодов",
     "hardwareDecoding": "Аппаратное декодирование",
     "hardwareDecodingDescription": "Использовать аппаратное ускорение, когда доступно",
     "bufferSize": "Размер буфера",
@@ -274,8 +274,8 @@
     "rememberTrackSelections": "Запоминать выбор дорожек для каждого сериала/фильма",
     "rememberTrackSelectionsDescription": "Запоминать аудио и субтитры для каждого материала",
     "rememberTrackSelectionsBackendRule": "Сохраняется на сервере; Emby не поддерживается",
-    "followServerTrackSelections": "Использовать выбор дорожек сервера для каждой серии",
-    "followServerTrackSelectionsDescription": "В новой серии использовать аудио и субтитры, выбранные на сервере",
+    "followServerTrackSelections": "Использовать выбор дорожек сервера для каждого эпизода",
+    "followServerTrackSelectionsDescription": "В новом эпизоде использовать аудио и субтитры, выбранные на сервере",
     "resumeMusicOnLaunch": "Запоминать музыкальную сессию",
     "resumeMusicOnLaunchDescription": "При запуске приложения открывать последний трек на паузе с того места, где он остановился",
     "showChapterMarkersOnTimeline": "Показывать маркеры глав на шкале перемотки",
@@ -452,7 +452,7 @@
     "showExploreTab": "Показывать вкладку «Обзор»",
     "showExploreTabDescription": "Показывать вкладку «Обзор» с Plex Discover и трекерами",
     "liveTvDefaultFavorites": "Избранные каналы по умолчанию",
-    "liveTvDefaultFavoritesDescription": "Показывать только избранные каналы при открытии ТВ",
+    "liveTvDefaultFavoritesDescription": "Показывать только избранные каналы при открытии прямого эфира",
     "general": "Основные",
     "generalDescription": "Язык, запуск и поведение окна",
     "generalDescriptionNoWindow": "Язык и запуск",
@@ -564,8 +564,8 @@
       "subtitleTrackNext": "Следующая дорожка субтитров",
       "chapterNext": "Следующая глава",
       "chapterPrevious": "Предыдущая глава",
-      "episodeNext": "Следующая серия",
-      "episodePrevious": "Предыдущая серия",
+      "episodeNext": "Следующий эпизод",
+      "episodePrevious": "Предыдущий эпизод",
       "speedIncrease": "Увеличить скорость",
       "speedDecrease": "Уменьшить скорость",
       "speedReset": "Сбросить скорость",
@@ -706,7 +706,6 @@
     "showMenu": "Показать меню",
     "goToSeries": "Перейти к сериалу",
     "shufflePlay": "Случайное воспроизведение",
-    "shuffleNotAvailableOffline": "Перемешивание недоступно офлайн",
     "fileInfo": "Информация о файле",
     "deleteEpisodeFromServer": "Удалить эпизод с сервера",
     "deleteSeasonFromServer": "Удалить сезон с сервера",
@@ -725,7 +724,7 @@
     "confirmDeleteTarget": "Навсегда удалить ${title} с вашего сервера?",
     "deleteMultipleWarning": "Это включает все эпизоды и их файлы.",
     "deleteEpisodeCountWarning": {
-      "one": "Это удалит содержащийся в нём ${n} эпизод и его файл.",
+      "one": "Это удалит ${n} эпизод вместе с файлами.",
       "few": "Это удалит содержащиеся в нём ${n} эпизода и их файлы.",
       "many": "Это удалит содержащиеся в нём ${n} эпизодов и их файлы.",
       "other": "Это удалит содержащиеся в нём ${n} эпизодов и их файлы."
@@ -737,7 +736,7 @@
       "other": "Этот элемент хранится в ${n} файлах, и все они будут удалены."
     },
     "deleteSharedFileHeading": {
-      "one": "В этом же файле хранится ещё ${n} эпизод, и он тоже будет удалён:",
+      "one": "В этом же файле хранится и также будет удалён ещё ${n} эпизод:",
       "few": "В этом же файле хранятся ещё ${n} эпизода, и они тоже будут удалены:",
       "many": "В этом же файле хранятся ещё ${n} эпизодов, и они тоже будут удалены:",
       "other": "В этом же файле хранятся ещё ${n} эпизодов, и они тоже будут удалены:"
@@ -912,7 +911,7 @@
     "sleepTimerSet": "Таймер сна установлен на ${label}",
     "noItemsAvailable": "Нет доступных элементов",
     "failedToCreatePlayQueueNoItems": "Не удалось создать очередь воспроизведения — нет элементов",
-    "failedPlayback": "Не удалось ${action}: ${error}",
+    "failedPlayback": "Не удалось начать воспроизведение: ${error}",
     "serverLimitTitle": "Ошибка воспроизведения",
     "serverLimitBody": "Ошибка сервера (HTTP 500). Лимит пропускной способности/транскодирования, вероятно, отклонил сессию. Попросите владельца изменить настройки.",
     "serverLimitTranscode": "Попробовать транскодирование",
@@ -936,7 +935,7 @@
     "textColor": "Цвет текста",
     "borderSize": "Размер обводки",
     "borderColor": "Цвет обводки",
-    "backgroundOpacity": "Прозрачность фона",
+    "backgroundOpacity": "Непрозрачность фона",
     "backgroundColor": "Цвет фона",
     "position": "Позиция",
     "assOverride": "Переопределение ASS",
@@ -982,7 +981,7 @@
     "presetLoaded": "Пресет загружен",
     "presetDeleted": "Пресет удалён",
     "confirmDeletePreset": "Вы уверены, что хотите удалить этот пресет?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Добавить строку",
     "removeLine": "Удалить строку",
@@ -1166,7 +1165,6 @@
     }
   },
   "discover": {
-    "title": "Обзор",
     "noContentAvailable": "Контент недоступен",
     "addMediaToLibraries": "Добавьте медиафайлы в ваши библиотеки",
     "continueWatching": "Продолжить просмотр",
@@ -1186,7 +1184,6 @@
     "cast": "В ролях",
     "extras": "Трейлеры и доп. материалы",
     "studio": "Студия",
-    "rating": "Рейтинг",
     "director": "Режиссёр",
     "directors": "Режиссёры",
     "movie": "Фильм",
@@ -1327,7 +1324,6 @@
       "playCount": "Количество просмотров",
       "productionYear": "Год производства",
       "runtime": "Длительность",
-      "officialRating": "Официальный рейтинг",
       "premiereDate": "Дата премьеры",
       "airTime": "Время эфира",
       "studio": "Студия",
@@ -1412,6 +1408,7 @@
   },
   "startup": {
     "failedTitle": "Plezy не удалось запустить",
+    "windowFailed": "Plezy не удалось открыть окно. Для работы нужна сессия Wayland в Linux или видеокарта с Direct3D 12 в Windows.",
     "failedBody": "Во время запуска что-то пошло не так. Сведения ниже показывают, что именно не удалось.",
     "phaseLabel": "Шаг",
     "copyDetails": "Копировать сведения",
@@ -1423,7 +1420,10 @@
     "resetData": "Сбросить данные приложения",
     "resetConfirmTitle": "Сбросить данные приложения?",
     "resetExplanation": "Сброс удаляет серверы и профили, в которые вы вошли, ваши настройки, а также загрузки вместе с их файлами. Файлы в папке загрузок, которую вы выбрали сами, сохраняются. После этого вы войдёте снова.",
-    "resetFailed": "Не удалось сбросить данные приложения."
+    "resetFailed": "Не удалось сбросить данные приложения.",
+    "skipImport": "Начать без старых данных",
+    "skipImportConfirmTitle": "Начать без старых данных?",
+    "skipImportExplanation": "Plezy не удалось перенести серверы, профили, настройки и загрузки из предыдущей версии. Вы можете начать с чистого листа и войти снова; позже перенос повторяться не будет. Старые файлы останутся на этом устройстве."
   },
   "navigation": {
     "libraries": "Библиотеки",
@@ -1468,11 +1468,12 @@
     "characters": "Персонажи",
     "addToWatchlist": "Добавить в список для просмотра",
     "removeFromWatchlist": "Удалить из списка для просмотра",
-    "addedToWatchlist": "Добавлено в список просмотра",
-    "removedFromWatchlist": "Удалено из списка просмотра",
+    "addedToWatchlist": "Добавлено в список для просмотра",
+    "removedFromWatchlist": "Удалено из списка для просмотра",
     "watchlistUpdateFailed": "Не удалось обновить список для просмотра",
     "alreadyOnList": "Уже в вашем списке",
-    "watchlistNoMatch": "Не удалось сопоставить этот элемент со списком просмотра",
+    "entryInUse": "Не удалено: в записи есть прогресс или оценка, которые удалились бы вместе с ней.",
+    "watchlistNoMatch": "Не удалось сопоставить этот элемент со списком для просмотра",
     "watchlistLookupFailed": "Не удалось проверить ваши списки для просмотра. Проверьте подключение и повторите попытку.",
     "notInLibrary": "Нет в вашей библиотеке",
     "inTheseLibraries": "В этих библиотеках",
@@ -1508,8 +1509,9 @@
       "requestFailed": "Запрос не удался",
       "requested4k": "Запрошено в 4K",
       "seasonsAvailable": "${available}/${total} сезонов",
-      "nextEpisodeIn": "Серия ${episode} через ${duration}",
+      "nextEpisodeIn": "Эпизод ${episode} через ${duration}",
       "nextAiringIn": "Далее через ${duration}",
+      "nextAiringOn": "Далее ${date}",
       "episodesShort": {
         "other": "${n} эп."
       },
@@ -1611,8 +1613,8 @@
       "adaptation": "Адаптация",
       "other": "Связано"
     },
-    "broadcast": "Выходит ${day} в ${time}",
-    "broadcastWithZone": "Выходит ${day} в ${time} ${timezone}",
+    "broadcast": "Выходит: ${day}, ${time}",
+    "broadcastWithZone": "Выходит: ${day}, ${time} ${timezone}",
     "detail": {
       "originalTitle": "Оригинальное название",
       "alsoKnownAs": "Также известен как",
@@ -1660,14 +1662,13 @@
     }
   },
   "liveTv": {
-    "title": "ТВ в прямом эфире",
+    "title": "Прямой эфир",
     "guide": "Программа",
     "noChannels": "Нет доступных каналов",
     "noDvr": "DVR не настроен ни на одном сервере",
     "serverUnavailable": "Сервер прямого эфира недоступен.",
     "serverNotConnected": "Сервер прямого эфира не подключён.",
     "noPrograms": "Нет данных о программах",
-    "liveStreamFailed": "Не удалось запустить прямой эфир",
     "unknownProgram": "Неизвестная программа",
     "unknownHub": "Неизвестно",
     "channelNumber": "Канал ${number}",
@@ -1753,7 +1754,7 @@
     },
     "startingInMinutes": "Начало через ${minutes} мин",
     "dayAtTime": "${day} в ${time}",
-    "invalidPlaybackData": "${product} вернул некорректные данные для воспроизведения ТВ в прямом эфире",
+    "invalidPlaybackData": "${product} вернул некорректные данные для воспроизведения прямого эфира",
     "failedToStartChannel": "Не удалось запустить канал в прямом эфире",
     "failedToBuildStreamUrl": "Не удалось сформировать URL потока",
     "playbackStartFailed": "Не удалось запустить канал: ${reason}",
@@ -1851,7 +1852,7 @@
     "repeat": "Повтор",
     "repeatAll": "Повторять все",
     "repeatOne": "Повторять один",
-    "instantMixNoServer": "Нет доступного сервера для мгновенного микса",
+    "instantMixNoServer": "Нет доступного сервера для быстрого микса",
     "instantMixFailed": "Не удалось загрузить быстрый микс",
     "instantMixEmpty": "Быстрый микс не нашёл ни одного трека",
     "noAudioUrl": "Для трека ${track} нет доступного URL аудио",
@@ -2088,7 +2089,7 @@
     "retryAll": "Повторить все",
     "retryFailed": "Повторить неудачные загрузки",
     "serverUnreachableCount": {
-      "one": "${n} загрузка не началась: её сервер недоступен",
+      "one": "${n} загрузка не началась: сервер недоступен",
       "few": "${n} загрузки не начались: их серверы недоступны",
       "many": "${n} загрузок не началось: их серверы недоступны",
       "other": "${n} загрузки не началось: их серверы недоступны"
@@ -2103,13 +2104,13 @@
     "howManyEpisodes": "Сколько эпизодов?",
     "invalidEpisodeCount": "Введите допустимое количество эпизодов.",
     "keepSynced": "Синхронизировать",
-    "downloadOnce": "Скачать один раз",
+    "downloadOnce": "Загрузить один раз",
     "keepNUnwatched": {
       "other": "Хранить непросмотренных: ${n}"
     },
     "editSyncRule": "Редактировать правило синхронизации",
     "removeSyncRule": "Удалить правило синхронизации",
-    "removeSyncRuleConfirm": "Прекратить синхронизацию «${title}»? Скачанные эпизоды будут сохранены.",
+    "removeSyncRuleConfirm": "Прекратить синхронизацию «${title}»? Загруженные эпизоды будут сохранены.",
     "removeListSyncRuleConfirm": "Прекратить синхронизацию \"${title}\"?",
     "deleteSyncRuleDownloads": "Также удалить связанные загрузки",
     "deleteSyncRuleDownloadsDescription": "Загрузки, используемые другим правилом синхронизации или профилем, будут сохранены.",
@@ -2159,7 +2160,7 @@
       "other": "${n} изменения статуса просмотра не дошло до сервера"
     },
     "unsyncedWatchChangesDescription": {
-      "one": "Сервер отклонил его несколько раз. Повторите попытку или отбросьте его и сохраните статус просмотра с сервера.",
+      "one": "Сервер отклонил изменения несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера.",
       "few": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера.",
       "many": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера.",
       "other": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера."
@@ -2188,7 +2189,7 @@
       "stillNotWorking": "Помощь для вашего устройства",
       "stillNotWorkingDescription": "Посмотрите инструкции для своего устройства. Если проблема не исчезнет, отправьте лог через Настройки › Просмотр логов.",
       "dialogTitle": "Загрузки могут не завершиться",
-      "dialogDownloadAnyway": "Всё равно скачать",
+      "dialogDownloadAnyway": "Всё равно загрузить",
       "dialogFixFirst": "Сначала исправить",
       "statusTile": "Фоновые загрузки",
       "statusOk": "Работа в фоне разрешена",
@@ -2215,6 +2216,7 @@
       "other": "${completed}/${n} эпизода"
     },
     "errorFileNotFound": "Файл не найден (404)",
+    "errorFileGone": "Файла больше нет на этом устройстве. Повторите попытку, чтобы загрузить его снова.",
     "errorDownloadNotAllowed": "Сервер не разрешает загрузку (403)",
     "errorDownloadFailed": "Не удалось выполнить загрузку",
     "errorDownloadFailedWithReason": "Не удалось выполнить загрузку: ${reason}",
@@ -2229,7 +2231,7 @@
     "notification": {
       "channel": "Загрузки",
       "progress": "${percent}%",
-      "preparing": "Подготовка к скачиванию…",
+      "preparing": "Подготовка к загрузке…",
       "waiting": "Ожидание Wi-Fi",
       "pause": "Пауза",
       "cancel": "Отмена"
@@ -2477,6 +2479,7 @@
     "requestFailed": "Ошибка запроса: ${error}",
     "requestsLoadFailed": "Не удалось загрузить параметры запроса",
     "nothingToRequest": "Всё уже доступно или запрошено.",
+    "seriesUnknown": "Seerr не может определить, что это за сериал. Запросите его на своём сайте Seerr.",
     "statusAvailable": "Доступно",
     "statusPartiallyAvailable": "Частично доступно",
     "statusRequested": "Запрошено",
@@ -2591,6 +2594,7 @@
     "quickConnectPollRejected": "Опрос Quick Connect был отклонён сервером",
     "serverTimedOut": "Сервер не ответил вовремя",
     "untrustedCertificate": "У ${url} сертификат, которому это устройство не доверяет. Исправьте сертификат или введите http:// в начале адреса, чтобы подключиться без шифрования.",
+    "onlyUnencrypted": "Этот сервер отвечает только без шифрования, по адресу ${url}. Повторите попытку, чтобы использовать этот адрес.",
     "responseNotJson": "Ответ сервера не является допустимым JSON",
     "responseMissingIdentity": "В ответе отсутствует идентификатор или имя сервера. Это точно сервер ${product}?",
     "probeFailed": "Не удалось связаться с сервером: ${error}",
@@ -2611,7 +2615,7 @@
     "serverUnavailable": "Не удалось связаться с сервером для этой ссылки.",
     "notFound": "Не удалось найти это название в ваших библиотеках.",
     "unsupportedItem": "Эту ссылку нельзя воспроизвести.",
-    "noLiveTv": "Для этой ссылки нет доступного сервера ТВ в прямом эфире.",
+    "noLiveTv": "Для этой ссылки нет доступного сервера прямого эфира.",
     "channelNotFound": "Не удалось найти канал «${channel}».",
     "showLink": "Показать ссылку",
     "showProfileLink": "Показать ссылку профиля",
@@ -2640,8 +2644,8 @@
       "atEdge": "ЭФИР",
       "behind": "Прямой эфир · отставание ${time}"
     },
-    "nextEpisode": "Следующая серия",
-    "previousEpisode": "Предыдущая серия",
+    "nextEpisode": "Следующий эпизод",
+    "previousEpisode": "Предыдущий эпизод",
     "lock": {
       "button": "Заблокировать экран",
       "holdToUnlock": "Удерживайте, чтобы разблокировать"
@@ -2714,7 +2718,7 @@
       "dolbyVisionProfile": "Dolby Vision, профиль ${profile}",
       "stream": "Источник",
       "source": "Расположение",
-      "downloaded": "Скачано на устройство",
+      "downloaded": "Загружено на устройство",
       "file": "Файл",
       "container": "Контейнер",
       "fileSize": "Размер",
@@ -2744,7 +2748,7 @@
       "format": "Формат",
       "embedded": "Встроенная",
       "delay": "Задержка",
-      "downloadSpeed": "Скорость скачивания",
+      "downloadSpeed": "Скорость загрузки",
       "buffering": "Буферизация",
       "percent": "${value}%",
       "megabitsPerSecond": "${value} Мбит/с",
@@ -2782,7 +2786,7 @@
       "credits": "Пропустить титры"
     },
     "prompt": {
-      "playNext": "Воспроизвести следующую серию: ${episode}",
+      "playNext": "Воспроизвести следующий эпизод: ${episode}",
       "countdown": {
         "one": "Автоматически через ${n} секунду",
         "few": "Автоматически через ${n} секунды",
@@ -2828,7 +2832,7 @@
         "other": "${n} минут"
       },
       "sleepLeft": "Осталось ${time}",
-      "autoPlayNext": "Автовоспроизведение следующей серии",
+      "autoPlayNext": "Автовоспроизведение следующего эпизода",
       "audioOutput": "Вывод звука",
       "systemOutput": "Системный по умолчанию",
       "audioNormalization": "Нормализация громкости",

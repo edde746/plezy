@@ -19,12 +19,14 @@ import kotlin.time.TimeSource
  *
  * @param fetchPage the page of [size] items from [start]; throws on failure.
  * @param onChanged called after every change of [items], [total] or [error].
+ * @param landing called as a page is asked for; the page's items go through its result as they land.
  */
 class PagedItems<T>(
     private val scope: CoroutineScope,
     private val fetchPage: suspend (start: Int, size: Int) -> LibraryPage<T>,
     private val onChanged: () -> Unit,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val landing: () -> ((List<T>) -> List<T>)? = { null },
 ) {
     private val loaded = HashMap<Int, T>()
     private val loading = HashSet<Int>()
@@ -68,6 +70,7 @@ class PagedItems<T>(
      */
     suspend fun loadInitial(pageSize: Int, beforeShown: suspend () -> Unit = {}): LibraryPage<T>? {
         val asked = generation
+        val land = landing()
         val page = try {
             fetchPage(0, pageSize)
         } catch (e: CancellationException) {
@@ -79,7 +82,7 @@ class PagedItems<T>(
         if (asked != generation) return null
         beforeShown()
         if (asked != generation) return null
-        page.items.forEachIndexed { i, item -> loaded[i] = item }
+        (land?.invoke(page.items) ?: page.items).forEachIndexed { i, item -> loaded[i] = item }
         total = page.totalCount
         trackOpenEndedTotal(0, pageSize, page)
         onChanged()
@@ -176,6 +179,13 @@ class PagedItems<T>(
         onChanged()
     }
 
+    /** Swaps the loaded items for newer versions of the same ones, in their order. */
+    fun update(change: (List<T>) -> List<T>) {
+        val slots = loaded.keys.toList()
+        change(slots.map(loaded::getValue)).forEachIndexed { i, item -> loaded[slots[i]] = item }
+        onChanged()
+    }
+
     /** Where an item was and is after [repopulate], by [idOf]. */
     data class Anchor(val oldIndex: Int?, val newIndex: Int?)
 
@@ -205,6 +215,7 @@ class PagedItems<T>(
         val oldIndex = anchorId?.let { id -> loaded.entries.firstOrNull { idOf(it.value) == id }?.key }
         retire()
         val asked = generation
+        val land = landing()
         val page = try {
             fetchPage(start, size)
         } catch (e: CancellationException) {
@@ -218,7 +229,7 @@ class PagedItems<T>(
         if (asked != generation) return null
         val newIndex = anchorId?.let { id -> page.items.indexOfFirst { idOf(it) == id }.takeIf { it >= 0 }?.plus(start) }
         loaded.keys.removeAll { it in start until start + size }
-        page.items.forEachIndexed { i, item -> loaded[start + i] = item }
+        (land?.invoke(page.items) ?: page.items).forEachIndexed { i, item -> loaded[start + i] = item }
         total = page.totalCount
         loaded.keys.removeAll { it >= total }
         trackOpenEndedTotal(start, size, page)
@@ -258,10 +269,11 @@ class PagedItems<T>(
         val openEnded = openEndedPageSize
         val requestSize = if (openEnded != null && start + clamped >= total) maxOf(size, openEnded) else clamped
         val asked = generation
+        val land = landing()
         try {
             val page = fetchPage(start, requestSize)
             if (asked != generation) return false
-            page.items.forEachIndexed { i, item -> loaded[start + i] = item }
+            (land?.invoke(page.items) ?: page.items).forEachIndexed { i, item -> loaded[start + i] = item }
             // An empty page means nothing exists from start on, whatever count came with it: a count running ahead of
             // what the server serves (a library mid-scan) would have this range asked for again and again.
             if (page.items.isEmpty()) {

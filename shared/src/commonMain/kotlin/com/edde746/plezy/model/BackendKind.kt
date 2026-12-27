@@ -51,7 +51,7 @@ enum class MediaBrowserDialect(val id: String, val productName: String) {
     val lanDiscoveryMessage: String get() = if (this == JELLYFIN) "who is JellyfinServer?" else "who is EmbyServer?"
 
     /** Ports tried for a bare host the user typed. */
-    val httpsPortGuesses: List<Int> get() = if (this == JELLYFIN) listOf(8096) else listOf(8920, 8096)
+    val httpsPortGuesses: List<Int> get() = listOf(8920, 8096)
 
     /** The token's query parameter: Jellyfin 12 rejects the legacy `api_key`. */
     val tokenQueryParam: String get() = if (this == JELLYFIN) "ApiKey" else "api_key"

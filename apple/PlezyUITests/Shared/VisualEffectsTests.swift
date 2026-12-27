@@ -53,6 +53,8 @@ final class VisualEffectsTests: PlezyUITestCase {
     /// follows the switch live, to dark and back; where it doesn't (iOS 27's simulators: every app stays light), the
     /// live part is noted as unproven and the rest still holds.
     func testSystemThemeFollowsTheDevice() {
+        // Not a `defer`, which a failure's end of the test skips.
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
         XCUIDevice.shared.appearance = .light
         launchDev(settings: ["theme_mode=system"], arguments: ["--dev-server", Self.testServer, "--dev-open", "settings"])
         require("settings.screen", timeout: 60, "Settings")
@@ -68,7 +70,6 @@ final class VisualEffectsTests: PlezyUITestCase {
 
         let systemSettings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
         systemSettings.launch()
         let switches = luminance(within: 5) { $0 <= 0.4 } <= 0.4
         systemSettings.terminate()

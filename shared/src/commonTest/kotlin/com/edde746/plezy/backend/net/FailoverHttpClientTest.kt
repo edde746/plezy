@@ -15,6 +15,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -568,10 +569,59 @@ class FailoverHttpClientTest {
         assertEquals(200, h.client.get("/b").statusCode)
 
         firstRequestGate.complete(Unit)
-        // A fails after B moved the active endpoint (the generation changed): it rethrows instead of cascading again.
-        assertTrue(requestA.await().exceptionOrNull() is MediaServerHttpException)
+        // A fails after B moved the active endpoint (the generation changed): it is sent there once, without a cascade.
+        assertEquals(200, requestA.await().getOrThrow().statusCode)
+        assertEquals("/a", h.server.requests.last().url.encodedPath)
+        assertEquals("fallback.example.com", h.hosts.last())
         assertEquals(persisted(FALLBACK), h.switches)
         assertEquals(0, h.exhausted)
+    }
+
+    @Test
+    fun requestsFailingWhileOneFailsOverFollowItToTheNewEndpoint() = runTest {
+        val probe = CompletableDeferred<Unit>()
+        val h = harness(validateCandidate = { if (it == PRIMARY) { probe.await(); false } else true }) { request ->
+            if (request.url.host == "primary.example.com") timeout() else ok()
+        }
+
+        val requests = List(3) { n -> async { h.client.get("/$n").statusCode } }
+        runCurrent()
+        probe.complete(Unit)
+
+        assertEquals(listOf(200, 200, 200), requests.awaitAll())
+        assertEquals(persisted(FALLBACK), h.switches)
+        assertEquals(6, h.hosts.size)
+    }
+
+    @Test
+    fun requestsFailingWhileAFailoverFindsNoEndpointKeepTheirFailureWithoutAnother() = runTest {
+        val validations = mutableListOf<String>()
+        val probe = CompletableDeferred<Unit>()
+        val h = harness(validateCandidate = { validations += it; probe.await(); false }) { timeout() }
+
+        val requests = List(3) { n -> async { runCatching { h.client.get("/$n") } } }
+        runCurrent()
+        probe.complete(Unit)
+
+        assertTrue(requests.awaitAll().all { it.exceptionOrNull() is MediaServerHttpException })
+        assertEquals(listOf(PRIMARY, FALLBACK), validations)
+        assertEquals(3, h.hosts.size)
+        assertEquals(1, h.exhausted)
+    }
+
+    @Test
+    fun aRequestWaitingForAFailoverThatWentBackIsNotSentAgain() = runTest {
+        val probe = CompletableDeferred<Unit>()
+        val h = harness(validateCandidate = { if (it == PRIMARY) { probe.await(); false } else true }) { timeout() }
+
+        val requests = List(2) { n -> async { runCatching { h.client.get("/$n") } } }
+        runCurrent()
+        probe.complete(Unit)
+
+        assertTrue(requests.awaitAll().all { it.exceptionOrNull() is MediaServerHttpException })
+        assertEquals(listOf("primary.example.com", "primary.example.com", "fallback.example.com"), h.hosts)
+        assertEquals(PRIMARY, h.client.baseUrl)
+        assertEquals(1, h.exhausted)
     }
 
     @Test

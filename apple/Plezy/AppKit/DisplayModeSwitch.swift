@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.graphics
 import OSLog
 import PlezyKit
 
@@ -191,14 +192,16 @@ final class DisplayModeSwitch: NSObject {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    /// The modes with `current`'s size in points and in pixels and a known rate. A HiDPI mode and its rate variants are
-    /// listed only with the duplicate low-resolution modes shown; the pixel size tells them from their 1x twins.
+    /// The modes with `current`'s size in points and in pixels and a known rate, none that is interlaced or stretched
+    /// unless it is the current one: the switch is for the rate alone. A HiDPI mode and its rate variants are listed only
+    /// with the duplicate low-resolution modes shown; the pixel size tells them from their 1x twins.
     private static func rateVariants(of current: CGDisplayMode, on display: CGDirectDisplayID) -> [CGDisplayMode] {
         let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
         let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []
         return modes.filter {
             $0.isUsableForDesktopGUI() && $0.refreshRate > 0 && $0.width == current.width && $0.height == current.height
                 && $0.pixelWidth == current.pixelWidth && $0.pixelHeight == current.pixelHeight
+                && ($0.ioDisplayModeID == current.ioDisplayModeID || Int($0.ioFlags) & (kDisplayModeInterlacedFlag | kDisplayModeStretchedFlag) == 0)
         }
     }
 

@@ -9,6 +9,14 @@ import kotlin.test.assertTrue
 
 class LiveTvChannelTest {
     @Test
+    fun channelsAreInTheOrderOfTheirMajorAndMinorNumbers() {
+        val numbers = listOf(null, "5.10", "12", "5-2", "x", "5.1", "2")
+        val ordered = numbers.map { LiveTvChannel(key = it ?: "none", number = it) }.inChannelOrder().map { it.number }
+
+        assertEquals(listOf("2", "5.1", "5-2", "5.10", "12", null, "x"), ordered)
+    }
+
+    @Test
     fun favoriteChannelKeyIncludesSourceAndId() {
         assertNotEquals(favoriteChannelKey("server://a/provider", "101"), favoriteChannelKey("server://b/provider", "101"))
         assertEquals(favoriteChannelKey("server://a/provider", "101"), FavoriteChannel(source = "server://a/provider", id = "101").stableKey)

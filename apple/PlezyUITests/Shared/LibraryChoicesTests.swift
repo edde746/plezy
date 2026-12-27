@@ -28,8 +28,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
     /// Where iOS 27.1's vertical bar shows (the iPhone Duo), the actions (Shuffle, ⋯) are the system's items in the bar's
     /// column, drawn and sized by the system: the row's own controls are measured.
     func testHeaderButtonsDrawTheirIconsInTheirMiddle() throws {
-        continueAfterFailure = true
         try launch("libraries")
+        continueAfterFailure = true
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         steps.showLibraryTab("browse")
@@ -226,8 +226,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
     /// once all of those show their icons. Shot at the first width where only the actions show their icons alone, and
     /// at the narrowest the window goes.
     func testHeaderGivesWayInOrderAsTheWindowNarrows() throws {
-        continueAfterFailure = true
         try launch("libraries")
+        continueAfterFailure = true
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         steps.showLibraryTab("browse")
@@ -391,7 +391,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     }
 
     /// A text field's page, opened again, shows the staged text, and picking another match mode keeps it (Plex's Title,
-    /// signed in to the run's `PLEX_SERVER` as its owner).
+    /// signed in to the test Plex server as its owner).
     func testATextFilterPageOpensOnItsStagedText() throws {
         let plex = Self.testPlex
         launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])

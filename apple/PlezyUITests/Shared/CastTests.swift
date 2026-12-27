@@ -18,7 +18,7 @@ final class CastSenderTests: CastTestCase {
         shot("cast button")
         activate("detail.castTo", from: "detail.play", moving: .right, "the cast button")
         require("cast.picker.thisDevice", timeout: 10, "the cast button opens the device picker")
-        XCTAssertEqual(element("cast.picker.thisDevice").value as? String, "selected", "This device carries the check")
+        XCTAssertTrue(element("cast.picker.thisDevice").isSelected, "This device carries the check")
         shot("picker searching")
         let demo = demoRow()
         if !demo.exists(within: 30) { fail("the picker lists no Demo TV within 30 s") }
@@ -28,6 +28,7 @@ final class CastSenderTests: CastTestCase {
         requireCode(code)
         require("cast.pairing.cancel", "the pairing's Cancel")
         shot("pairing")
+        activate("cast.pairing.confirm", from: "cast.pairing.cancel", moving: .right, "Continue: Demo TV shows the code")
         // Demo TV allows it after 5 s: the picker closes by itself and the bar shows. (Apple TV's panel doesn't name
         // the pairing view to accessibility: the rows and the code tell what shows.)
         if !waitUntil(20, { !self.pickerShows() }) { fail("the picker stays up after Demo TV allowed this device") }
@@ -106,7 +107,10 @@ final class CastSenderTests: CastTestCase {
         reveal("cast.controls.disconnect", "Disconnect")
         activate("cast.controls.disconnect", "Disconnect")
         #if os(tvOS)
-        if !waitUntil(10, { !self.element("nav.casting").exists }) { fail("the Casting tab stays after Disconnect") }
+        // Its page goes, and its row from the sidebar as it opens; the closed one keeps rows of no size.
+        if !waitUntil(10, { !self.element("cast.tab").exists }) { fail("the Casting tab's page stays after Disconnect") }
+        openSidebar()
+        if !waitUntil(5, { !self.sidebarRows().contains("nav.casting") }) { fail("the Casting tab stays after Disconnect") }
         #else
         if !waitUntil(10, { !self.element("cast.bar").exists }) { fail("the cast bar stays after Disconnect") }
         #endif
@@ -212,18 +216,9 @@ final class CastSenderTests: CastTestCase {
     }
 
     #if os(tvOS)
-    /// Back to the tab bar (Menu until a tab has focus: one more would leave the app), then along it to the Casting tab,
-    /// whose page holds the controls.
+    /// The Casting tab from the sidebar, whose page holds the controls.
     private func openCastingTab() {
-        for _ in 0..<4 where !(focusedElement.exists && focusedElement.identifier.hasPrefix("nav.")) {
-            press(.menu)
-            _ = waitUntil(1.5) { self.focusedElement.exists && self.focusedElement.identifier.hasPrefix("nav.") }
-        }
-        for _ in 0..<10 where !focusIs("nav.casting") {
-            press(.right)
-        }
-        if !focusIs("nav.casting") { fail("the tab bar has no Casting tab") }
-        press(.down)
+        pickInSidebar("nav.casting")
         require("cast.tab", timeout: 10, "the Casting tab's page")
     }
     #endif
@@ -325,13 +320,12 @@ class CastTestCase: PlezyUITestCase {
         launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type(title)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         #if os(tvOS)
-        for _ in 0..<8 where focusedElement.label != title { press(.down) }
-        if focusedElement.label != title { fail("Down reaches no \(title)") }
+        for _ in 0..<8 where !focusIs(result.identifier) { press(.down) }
+        if !focusIs(result.identifier) { fail("Down reaches no \(title)") }
         press(.select)
         #elseif os(macOS)
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()

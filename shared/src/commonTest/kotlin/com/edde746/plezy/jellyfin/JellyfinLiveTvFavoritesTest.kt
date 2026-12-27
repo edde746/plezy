@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 
-/** The server's favourite flags are mirrored, the local list keeps only what the server confirmed. */
+/** The favourites are the channels the server flags; the local list keeps their order and only what the server confirmed. */
 class JellyfinLiveTvFavoritesTest {
     private val data = testData()
 
@@ -71,6 +71,36 @@ class JellyfinLiveTvFavoritesTest {
         assertEquals(listOf("POST:add-fail", "DELETE:remove-fail"), server.requests.map { it.mutation() })
         assertEquals(2, store.writeCount)
         assertEquals(listOf("keep", "add-ok", "add-fail"), store.current.map { it.id })
+    }
+
+    /** Starred and unstarred in another app: the server's flags are the set, this device's order stays. */
+    @Test fun favouritesAreTheChannelsTheServerFlagsInTheLocalOrder() = runTest {
+        val store = MemoryFavorites(listOf(favorite("second", "Mine"), favorite("gone"), favorite("first")))
+        val server = JellyfinTestServer { request ->
+            if (request.method == "GET") {
+                FakeResponse(body = """{"Items":[{"Id":"first"},{"Id":"new","Name":"News","Number":"4"},{"Id":"second"}]}""")
+            } else {
+                FakeResponse(status = 204, body = "")
+            }
+        }
+        val liveTv = liveTv(server, store)
+        val favorites = liveTv.fetchFavoriteChannels()
+        assertEquals("/LiveTv/Channels", server.requests.single().path)
+        assertEquals("true", server.requests.single().query["isFavorite"])
+        assertEquals(listOf("second", "first", "new"), favorites.map { it.id })
+        assertEquals("Mine", favorites.first().title)
+        assertEquals(FavoriteChannel(source = "server://machine-1/jellyfin", id = "new", title = "News", vcn = "4"), favorites.last())
+
+        server.requests.clear()
+        liveTv.setFavoriteChannels(favorites.dropLast(1))
+        assertEquals(listOf("DELETE:new"), server.requests.map { it.mutation() }, "one starred elsewhere comes off here")
+    }
+
+    @Test fun aServerThatDoesntAnswerLeavesTheLocalFavourites() = runTest {
+        val store = MemoryFavorites(listOf(favorite("one")))
+        val server = JellyfinTestServer { FakeResponse(status = 503, body = "") }
+        assertEquals(listOf("one"), liveTv(server, store).fetchFavoriteChannels().map { it.id })
+        assertEquals(0, store.writeAttempts)
     }
 
     @Test fun aRejectedAdditionKeepsTheEmptyBaselineAndThrows() = runTest {
@@ -143,7 +173,7 @@ class JellyfinLiveTvFavoritesTest {
 
     // The local store isolates users of one server; a read failure reaches the caller.
     @Test fun usersOfOneServerKeepTheirOwnFavourites() = runTest {
-        val server = JellyfinTestServer { error("favourite reads are local") }
+        val server = JellyfinTestServer { FakeResponse(status = 503, body = "") }
         fun client(userId: String) = JellyfinClient(
             connection = server.connection().copy(id = "machine-1/$userId", userId = userId),
             http = server.http,

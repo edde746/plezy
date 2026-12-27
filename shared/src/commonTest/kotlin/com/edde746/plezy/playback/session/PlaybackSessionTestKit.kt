@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
+import com.edde746.plezy.backend.TranscodeStopping
 import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.model.BackendKind
@@ -17,6 +18,7 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.ReportKind
@@ -59,7 +61,7 @@ import kotlin.uuid.Uuid
  * [initializations]; held while [initializationGate] is open), [extras] are the item's chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
  * [scrubPreviews] what each scrub preview request gets and [episodes] the series' episodes.
  */
-internal class SessionBackend(
+internal open class SessionBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
 ) : ReportingBackend(serverId, backend) {
@@ -146,6 +148,17 @@ internal class SessionBackend(
     }
 }
 
+/** A MediaBrowser server's [SessionBackend]: [stoppedTranscodes] are the play sessions whose encode alone was stopped. */
+internal class JellyfinSessionBackend : SessionBackend(backend = BackendKind.JELLYFIN), TranscodeStopping {
+    val stoppedTranscodes = mutableListOf<String>()
+    override suspend fun stopTranscode(playSessionId: String) {
+        stoppedTranscodes += playSessionId
+    }
+}
+
+internal fun sessionBackend(kind: BackendKind): SessionBackend =
+    if (kind == BackendKind.JELLYFIN) JellyfinSessionBackend() else SessionBackend(backend = kind)
+
 /** Seek-bar thumbnails that remember being disposed. */
 internal class FakeScrubPreview : ScrubPreviewSource {
     var disposed = false
@@ -195,6 +208,8 @@ internal class SessionRig(
     val backend: SessionBackend = SessionBackend(),
     queueServer: MediaBackend = backend,
     scrubPreviews: Boolean = true,
+    /** The servers the session resolves on; [FakePlaybackServers.online] says which answer. */
+    val servers: FakePlaybackServers = FakePlaybackServers(backend),
 ) {
     var subtitleServer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("no subtitle fetch expected") }
     val subtitleRequests = mutableListOf<HttpRequestData>()
@@ -217,9 +232,6 @@ internal class SessionRig(
     val playbackState = PlaybackStateStore()
     val settings = scope.testData().deviceSettings
     val downloads = FakeDownloads()
-
-    /** The servers the session resolves on; [FakePlaybackServers.online] says which answer. */
-    val servers = FakePlaybackServers(backend)
 
     /** The completed downloads of every show ([PlaybackEnvironment.downloadedEpisodes] picks the show's). */
     var downloadedEpisodes: List<MediaItem> = emptyList()
@@ -254,10 +266,13 @@ internal class SessionRig(
         playbackState = playbackState,
         settings = settings,
         notifier = WatchStateNotifier(),
-        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, _ -> queued += "$itemId @$viewOffsetMs" },
+        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, durationMs, _, _ ->
+            queued += "$itemId @$viewOffsetMs"
+            durationMs != null && WatchedRule.Plex().isWatched(viewOffsetMs, durationMs)
+        },
         history = LocalPlaybackHistory(MemoryHistory()),
         trackers = trackers,
-        trackerMarks = null,
+        trackerMarks = { null },
         videoSessions = videoSessions,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),

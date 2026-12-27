@@ -134,6 +134,9 @@ sealed interface LibraryListEntry {
     data class Row(val library: MediaLibrary, val showServerName: Boolean) : LibraryListEntry
 }
 
+/** What a hold on the phone bar's Libraries item lists: Libraries' picker's [entries], and [shown], the library it shows. */
+data class HeldLibraries(val entries: List<LibraryListEntry>, val shown: String)
+
 /**
  * [libraries] as a list shows them: under per-server headers (in order of first appearance) when [groupByServer] is on
  * and they span several servers; else flat, each row naming its server while several are shown.

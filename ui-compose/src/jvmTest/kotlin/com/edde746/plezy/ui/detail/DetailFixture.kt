@@ -32,6 +32,8 @@ import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchSyncService
+import com.edde746.plezy.servers.OwnServers
+import com.edde746.plezy.servers.ProfileTrackerWatchMarks
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchClients
@@ -157,12 +159,14 @@ internal class DetailFixture(
             downloads,
             clients,
             notifier,
-            { error("trackers are not part of these tests") },
+            unused<ProfileTrackerWatchMarks>(),
             unused<WatchedThresholdSource>(),
             offlineMode,
+            unused<OwnServers>(),
             scope,
             minSyncInterval = Duration.ZERO,
             forceSyncOnResume = false,
+            boundConnections = { error("no queued action replays in these tests") },
         )
         val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, scope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         return WatchActions(clients, offlineMode, offlineWatch, notifier, { _, _, _ -> error("trackers are not part of these tests") }, scope)
@@ -224,6 +228,7 @@ internal class DetailFixture(
             episodes: Int = 3,
             firstEpisode: Int = 1,
             watched: List<Int> = emptyList(),
+            related: List<MediaHub> = emptyList(),
             opened: ((List<MediaItem>) -> Route.MediaDetail)? = null,
         ): DetailFixture {
             val seasons = (1..maxOf(2, watched.size)).map { n ->
@@ -244,6 +249,7 @@ internal class DetailFixture(
                 tv = tv,
                 downloads = true,
                 shuffle = true,
+                related = related,
                 opened = opened?.invoke(seasons),
             )
         }

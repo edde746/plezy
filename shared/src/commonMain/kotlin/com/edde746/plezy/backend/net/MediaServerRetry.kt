@@ -4,6 +4,8 @@ import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.log.Log
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 
@@ -35,6 +37,8 @@ suspend fun <T> retryTransientMediaServerCall(
             error("unreachable")
         }
     } catch (e: TimeoutCancellationException) {
+        // A deadline of the caller's ends the caller, not this call alone.
+        currentCoroutineContext().ensureActive()
         throw MediaServerHttpException(
             MediaServerHttpErrorType.CONNECTION_TIMEOUT,
             "$operation exceeded its ${deadline.inWholeSeconds}s budget",

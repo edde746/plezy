@@ -247,37 +247,35 @@ class DataAggregationService(
             identityKeysOf(item, targets[index]?.let { (serverId, id) -> externalIds[serverId]?.get(id) })
         }
 
+        // Every row is a group in its slot; one a later row links to an earlier group moves there and leaves its own empty.
         val keyToGroup = HashMap<String, Int>()
         val groups = mutableListOf<MutableList<MediaItem>>()
-        val groupSlots = LinkedHashMap<Int, Int>()
-        val result = mutableListOf<MediaItem>()
         for ((index, item) in items.withIndex()) {
             val keys = identityKeys[index]
-            if (buckets[index] !in duplicateBuckets || keys.isEmpty()) {
-                result += item
+            val touched = keys.mapNotNull(keyToGroup::get).distinct().sorted()
+            if (touched.isEmpty()) {
+                for (key in keys) keyToGroup[key] = groups.size
+                groups += mutableListOf(item)
                 continue
             }
-            val joined = keys.firstNotNullOfOrNull { keyToGroup[it] }
-            if (joined != null) {
-                groups[joined].add(item)
-                continue
+            val joined = touched.first()
+            for (other in touched.drop(1)) {
+                groups[joined] += groups[other]
+                groups[other].clear()
+                for (entry in keyToGroup) if (entry.value == other) entry.setValue(joined)
             }
-            val groupIndex = groups.size
-            groups += mutableListOf(item)
-            for (key in keys) keyToGroup[key] = groupIndex
-            groupSlots[result.size] = groupIndex
-            result += item
+            groups[joined] += item
+            for (key in keys) keyToGroup[key] = joined
         }
 
-        if (groupSlots.isEmpty()) return ContinueWatchingRows(result, emptyMap())
+        if (groups.all { it.size < 2 }) return ContinueWatchingRows(items, emptyMap())
         val lastPlayed = localLastPlayed()
         val copies = LinkedHashMap<String, List<MediaItem>>()
-        for ((slot, groupIndex) in groupSlots) {
-            val members = groups[groupIndex]
-            if (members.size < 2) continue
+        val result = groups.filter { it.isNotEmpty() }.map { members ->
+            if (members.size < 2) return@map members.single()
             val shown = preferLocallyLastPlayed(members, lastPlayed)
-            result[slot] = shown
             copies[shown.globalKey] = members.sortedWith { a, b -> compareLibraryCopies(a, b) }
+            shown
         }
         return ContinueWatchingRows(result, copies)
     }

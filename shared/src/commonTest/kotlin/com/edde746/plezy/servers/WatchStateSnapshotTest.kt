@@ -25,17 +25,17 @@ class WatchStateSnapshotTest {
     )
 
     @Test
-    fun newerSubThresholdProgressPreservesWatchedStateWhileUpdatingResumeOffset() {
-        val snapshot = WatchStateSnapshot.fromActions(
-            listOf(
-                action(OfflineWatchActionType.WATCHED, updatedAt = 1),
-                action(OfflineWatchActionType.PROGRESS, updatedAt = 2, viewOffsetMs = 5000, durationMs = 100_000),
-            ),
+    fun aNewerPositionKeepsTheWatchedStateQueuedBeforeIt() {
+        val position = action(OfflineWatchActionType.PROGRESS, updatedAt = 3, viewOffsetMs = 5000, durationMs = 100_000)
+        val earlier = mapOf(
+            action(OfflineWatchActionType.WATCHED, updatedAt = 1) to true,
+            action(OfflineWatchActionType.PROGRESS, updatedAt = 1, viewOffsetMs = 95_000, durationMs = 100_000).copy(shouldMarkWatched = true) to true,
+            action(OfflineWatchActionType.UNWATCHED, updatedAt = 1) to false,
         )
-
-        assertNull(snapshot.isWatched)
-        assertTrue(snapshot.hasViewOffsetMs)
-        assertEquals(5000L, snapshot.viewOffsetMs)
+        for ((action, watched) in earlier) {
+            assertEquals(WatchStateSnapshot(watched, hasViewOffsetMs = true, viewOffsetMs = 5000), WatchStateSnapshot.fromActions(listOf(action, position)))
+        }
+        assertNull(WatchStateSnapshot.fromActions(listOf(position)).isWatched)
     }
 
     @Test

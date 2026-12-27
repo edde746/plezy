@@ -16,12 +16,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -61,8 +61,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,6 +114,8 @@ import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.menu.anchorsMenus
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.components.NarrowHero
+import com.edde746.plezy.ui.components.rising
 import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -125,22 +128,32 @@ import com.edde746.plezy.ui.trackers.DetailWatchlistButton
 /**
  * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
  * aspect-fit in the box, the name in the page's headline size on as many lines as it takes, growing the box downwards
- * when taller. A logo that fails to load gives its place to the name. An episode's own title follows on a line of its
- * own. [titleModifier] goes to the logo's or the name's box. Harness names `detail.title`, `detail.logo`.
+ * when taller. With a [slot] (narrow pages, [NarrowHero]) a logo's place is that tall, the logo standing on its foot and
+ * reaching up out of it as tall as [box] lets it. A logo that fails to load gives its place to the name, on the same
+ * foot. An episode's own title follows on a line of its own. [titleModifier] goes to the logo's or the name's box,
+ * [nameModifier] to the name; [onLogo] hears whether the logo loaded. Harness names `detail.title`, `detail.logo`.
  */
 @Composable
-internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier) {
-    val layout = LocalWindowLayout.current
-    val style = when {
-        LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
-        layout.widthClass == WidthClass.COMPACT -> MaterialTheme.typography.headlineMedium
-        else -> MaterialTheme.typography.displaySmall
-    }.copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
+internal fun TitleArt(
+    hero: DetailHeroUi,
+    centred: Boolean,
+    box: DpSize,
+    titleModifier: Modifier = Modifier,
+    slot: Dp? = null,
+    nameModifier: Modifier = Modifier,
+    onLogo: (Boolean) -> Unit = {},
+) {
+    val style = titleStyle().copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
     val alignment = if (centred) Alignment.BottomCenter else Alignment.BottomStart
-    val name = @Composable { Text(hero.title, style = style) }
+    val name = @Composable { Text(hero.title, nameModifier, style = style) }
+    val logoPlace = when {
+        hero.logo == null -> Modifier
+        slot != null -> Modifier.height(slot)
+        else -> Modifier.heightIn(min = box.height)
+    }
     Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
-            titleModifier.fillMaxWidth().then(if (hero.logo != null) Modifier.heightIn(min = box.height) else Modifier).layoutProbe("detail.title"),
+            titleModifier.fillMaxWidth().then(logoPlace).layoutProbe("detail.title"),
             contentAlignment = alignment,
         ) {
             val logo = hero.logo
@@ -150,11 +163,13 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
                 RemoteImage(
                     logo,
                     contentDescription = hero.title,
-                    modifier = Modifier.widthIn(max = box.width).fillMaxWidth().height(box.height).layoutProbe("detail.logo"),
+                    modifier = Modifier.then(if (slot != null) Modifier.rising(box.height) else Modifier)
+                        .widthIn(max = box.width).fillMaxWidth().height(box.height).layoutProbe("detail.logo"),
                     contentScale = ContentScale.Fit,
                     alignment = alignment,
-                    error = { Box(Modifier.fillMaxWidth(), contentAlignment = alignment) { name() } },
+                    error = { Box(if (slot != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = alignment) { name() } },
                     logo = LogoRecolour.TITLE,
+                    onResult = { _, loaded -> onLogo(loaded) },
                 )
             }
         }
@@ -168,6 +183,14 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
             )
         }
     }
+}
+
+/** The item's name's style where it stands for its logo ([TitleArt]). */
+@Composable
+internal fun titleStyle(): TextStyle = when {
+    LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
+    LocalWindowLayout.current.widthClass == WidthClass.COMPACT -> MaterialTheme.typography.headlineMedium
+    else -> MaterialTheme.typography.displaySmall
 }
 
 /** The metadata line: "S1 E4", the date or year, certification, duration, the edition, the quality labels and the genres. Harness name `detail.infoLine`. */
@@ -538,26 +561,23 @@ internal fun PersonCard(cast: CastUi, width: Dp, onClick: (() -> Unit)?, modifie
             Modifier
                 .size(width)
                 .focusRing(CircleShape)
-                .clearAndSetSemantics {
-                    contentDescription = listOfNotNull(cast.name, cast.role).joinToString(", ")
-                    role = Role.Button
-                }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = onClick != null) { onClick?.invoke() },
+                .semantics { contentDescription = listOfNotNull(cast.name, cast.role).joinToString(", ") }
+                .then(if (onClick == null) Modifier else Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)),
         ) {
-            PersonPhoto(cast.image, Modifier.matchParentSize())
+            PersonPhoto(cast.image, Modifier.matchParentSize().clearAndSetSemantics {})
         }
         // Its line height in ems, so the lines stay together as the name shrinks.
         val name = MaterialTheme.typography.titleSmall.let { it.copy(lineHeight = (it.lineHeight.value / it.fontSize.value).em) }
         Text(
             cast.name,
-            Modifier.padding(top = 6.dp),
+            Modifier.padding(top = 6.dp).semantics { hideFromAccessibility() },
             style = name,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             autoSize = LabelAutoSize(name.fontSize, byWord = true),
         )
-        cast.role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+        cast.role?.let { Text(it, Modifier.semantics { hideFromAccessibility() }, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
     }
 }
 

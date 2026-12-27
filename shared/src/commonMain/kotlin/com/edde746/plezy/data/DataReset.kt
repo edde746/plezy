@@ -4,12 +4,15 @@ import com.edde746.plezy.data.recovery.RecoveryKeys
 import com.edde746.plezy.downloads.DownloadStoragePlatform
 import com.edde746.plezy.downloads.DownloadStorageService
 import com.edde746.plezy.downloads.discardDownloaderTempFiles
+import com.edde746.plezy.importer.EarlierReleaseLocations
+import com.edde746.plezy.importer.forgetEarlierReleaseCredentials
 import com.edde746.plezy.importer.resetMarker
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.secrets.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.writeString
@@ -28,19 +31,22 @@ import kotlin.time.Instant
  * - The earlier release is marked handled outside the database ([resetMarker] in the files directory): the first run
  *   after the reset imports nothing of it ([com.edde746.plezy.importer.EarlierReleaseImport]).
  * - Every secret of [secrets] (the accounts' and trackers' tokens) is deleted, and a recovery image (Apple TV) with it.
+ *   One the store refuses to delete is logged: no row names it any more, so nothing signs in with it
+ *   ([com.edde746.plezy.secrets.SecretDeletes]).
  * - The downloads in the app's own storage (`downloads` and `artwork` under [downloads]'s base directory) and the
  *   downloader's partial files ([downloadTempDirectory]) are deleted: without the database nothing knows them. A
  *   download folder the user chose elsewhere is left as it is, and so are the earlier release's own files in the base
- *   directory (its database, preferences and credential vault), which the import only reads.
+ *   directory (its database and preferences), but the sign-ins they hold ([forgetEarlierReleaseCredentials]).
  *
- * Nothing may have the database open. Throws when the database can't be moved (nothing else is touched then) or a
- * secret can't be deleted; a download file that can't be deleted is logged, and the rest go.
+ * Nothing may have the database open. Throws when the database can't be moved (nothing else is touched then); a secret
+ * or download file that can't be deleted is logged, and the rest go.
  */
 internal class DataReset(
     private val database: DatabaseFactory,
     private val secrets: SecretStore,
     private val downloads: DownloadStoragePlatform?,
     private val downloadTempDirectory: String?,
+    private val earlierRelease: EarlierReleaseLocations? = null,
 ) {
     internal var fileSystem: FileSystem = SystemFileSystem
     internal var now: () -> Instant = { Clock.System.now() }
@@ -48,7 +54,17 @@ internal class DataReset(
     suspend fun reset(): Unit = withContext(Dispatchers.IO) {
         database.file()?.let(::moveAside)
         markEarlierReleaseHandled()
-        secrets.deleteAll("")
+        try {
+            secrets.deleteAll("")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!secrets.lockable) throw e
+            // Nothing names them any more, and the next data's secrets go under keys of their own
+            // ([com.edde746.plezy.secrets.SecretDeletes.generation]).
+            Log.w(TAG, e) { "the secrets weren't deleted with the data" }
+        }
+        earlierRelease?.let { forgetEarlierReleaseCredentials(it) }
         database.purgeable()?.store?.let { store -> (RecoveryKeys.ALL + RecoveryKeys.INSTALL).forEach(store::remove) }
         downloads?.baseDirectoryPath?.invoke()?.let { base ->
             for (folder in listOf(DownloadStorageService.DOWNLOADS, DownloadStorageService.ARTWORK)) deleteTree(Path(base, folder))

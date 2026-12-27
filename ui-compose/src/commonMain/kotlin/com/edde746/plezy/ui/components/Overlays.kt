@@ -144,27 +144,42 @@ import kotlinx.coroutines.launch
  */
 internal class OverlayHost {
     /** A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. */
-    class Entry(val open: () -> Boolean, val content: @Composable () -> Unit)
+    class Entry(val open: () -> Boolean, val overPicker: Boolean, val content: @Composable () -> Unit)
 
     val entries = mutableStateListOf<Entry>()
 
     /** The newest dialog or sheet still open, the one on top; null: none covers the app. */
-    val covering: Entry? get() = entries.lastOrNull { it.open() }
+    val covering: Entry? get() = entries.lastOrNull { it.open() && shows(it) }
+
+    fun shows(entry: Entry): Boolean = !pickerCovers || entry.overPicker
 
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
 
     /**
      * What the mouse's back button does over the app, its dialogs and sheets included ([OverlayHostBox] hears it above
-     * both); null: nothing. The desktop's ([com.edde746.plezy.ui.app.desktopShortcuts]).
+     * both); null: nothing. The desktop's ([com.edde746.plezy.ui.app.MouseBackButton]).
      */
     var mouseBack: (() -> Unit)? = null
+
+    /**
+     * The profile picker covers the app: the dialogs, sheets and menus that aren't its own are gone until a profile is
+     * picked ([hiddenByPicker]), unanswered, as closing one can be an answer (a cancelled download's deletes it).
+     */
+    var pickerCovers by mutableStateOf(false)
 
     /** The shoulder buttons' tab switching: the screens with top tabs register with it ([TabNavigationEffect]). */
     val shoulderKeys = ShoulderKeys(TabNavigation())
 }
 
 internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
+
+/** The profile picker's own UI, and what isn't any profile's (a cast's pairing question): its dialogs stay up over the picker. */
+internal val LocalOverPicker = staticCompositionLocalOf { false }
+
+/** The profile picker covers the menu composed here, which a window of its own would draw over it ([OverlayHost.pickerCovers]). */
+@Composable
+internal fun hiddenByPicker(): Boolean = LocalOverlayHost.current?.pickerCovers == true && !LocalOverPicker.current
 
 /**
  * [content] with its dialogs and sheets drawn over all of it, newest on top, and the [TopOverlay]s over those. Placed
@@ -186,7 +201,7 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
             overlays = {
                 val covering = host.covering
                 for (entry in host.entries) {
-                    key(entry) {
+                    if (host.shows(entry)) key(entry) {
                         Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
@@ -226,9 +241,10 @@ private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (
     }
     val current = rememberUpdatedState(overlay)
     val colors = rememberUpdatedState(LocalPlezyColors.current)
+    val overPicker = LocalOverPicker.current
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        val entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value(pass.value) } }
+        val entry = OverlayHost.Entry(open, overPicker) { ColorsTheme(colors.value) { current.value(pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -787,8 +803,9 @@ private fun BottomSheetBody(
     var offset by remember { mutableFloatStateOf(0f) }
     val height = remember { floatArrayOf(0f) }
     val dismiss by rememberUpdatedState(onDismiss)
+    val flingVelocity by rememberUpdatedState(with(LocalDensity.current) { 700.dp.toPx() })
     fun settle(velocity: Float) {
-        if (offset > height[0] * 0.3f || velocity > 1200f) {
+        if (offset > height[0] * 0.3f || velocity > flingVelocity) {
             dismiss()
         } else {
             scope.launch { animate(offset, 0f, animationSpec = tween(180)) { value, _ -> offset = value } }

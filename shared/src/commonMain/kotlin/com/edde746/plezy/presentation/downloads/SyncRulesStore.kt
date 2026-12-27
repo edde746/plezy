@@ -88,13 +88,14 @@ class SyncRulesStore(
     val state: StateFlow<SyncRulesUiState> = mutableState.asStateFlow()
 
     init {
+        publish()
         scope.launch {
             combine(controller.changes, servers, offline, controller.syncRuleFailures, watchSync.unsyncedCount) { _, _, _, _, _ -> }
                 .collect { publish() }
         }
     }
 
-    fun setEnabled(globalKey: String, enabled: Boolean) = run { controller.updateSyncRuleOptions(globalKey, enabled = enabled); null }
+    fun setEnabled(globalKey: String, enabled: Boolean) = run { actions.setSyncRuleEnabled(globalKey, enabled) }
 
     fun edit(globalKey: String) = run { actions.manageSyncRule(globalKey, titleOf(globalKey)) }
 
@@ -110,6 +111,7 @@ class SyncRulesStore(
     }
 
     fun discardUnsynced() = run {
+        val profileId = watchSync.activeProfileId ?: return@run null
         val confirmed = dialogs.confirm(
             DownloadDialog.Confirm(
                 title = T.downloads.discardUnsyncedWatchChangesTitle,
@@ -119,7 +121,7 @@ class SyncRulesStore(
             ),
         )
         if (confirmed == null) return@run null
-        watchSync.discardUnsynced()
+        watchSync.discardUnsynced(profileId)
         DownloadFeedback(T.downloads.unsyncedWatchChangesDiscarded, isError = false)
     }
 
@@ -173,7 +175,7 @@ class SyncRulesStore(
             icon = syncRuleIcon(rule.target, meta),
             title = meta?.title ?: rule.ratingKey,
             subtitle = when {
-                !rule.isListRule -> T.downloads.keepNUnwatched(rule.episodeCount)
+                !rule.isListRule -> rule.keepLabel
                 rule.downloadFilter == SyncRuleFilter.ALL -> T.downloads.syncAllItems
                 else -> T.downloads.syncUnwatchedItems
             },

@@ -75,7 +75,7 @@ internal suspend fun PlexClient.refreshLibraryMetadataImpl(libraryId: String) {
 }
 
 suspend fun PlexClient.analyzeLibrary(sectionId: String): Unit = onRequests {
-    getWithFailover("/library/sections/$sectionId/analyze")
+    throwIfHttpError(http.put("/library/sections/$sectionId/analyze"))
 }
 
 suspend fun PlexClient.emptyLibraryTrash(sectionId: String): Unit = onRequests {

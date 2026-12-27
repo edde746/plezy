@@ -16,6 +16,9 @@ class FakeLibraryPreferences : LibraryPreferences {
     /** Holds each read of an order open. */
     var orderGate: CompletableDeferred<Unit>? = null
 
+    /** Holds each write of the hidden set open. */
+    var hiddenGate: CompletableDeferred<Unit>? = null
+
     private fun prefix(profileId: String?) = (profileId ?: activeProfileId)?.let { "user_${it}_" } ?: ""
 
     override suspend fun libraryOrder(profileId: String?): List<String>? {
@@ -30,6 +33,7 @@ class FakeLibraryPreferences : LibraryPreferences {
     override suspend fun hiddenLibraries(profileId: String?) = hidden["${prefix(profileId)}hidden_libraries"].orEmpty()
 
     override suspend fun setHiddenLibraries(keys: Set<String>, profileId: String?) {
+        hiddenGate?.await()
         hidden["${prefix(profileId)}hidden_libraries"] = keys
     }
 }

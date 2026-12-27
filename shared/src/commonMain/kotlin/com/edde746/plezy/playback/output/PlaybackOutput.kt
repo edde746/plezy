@@ -129,7 +129,12 @@ class PlaybackOutput internal constructor(
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
+
+    /** The plan the display settled on; none while it switches, so a switch cut short is made again. */
     private var applied: OutputPlan? = null
+
+    /** The plan handed to the host last, until the display goes back to how it was. */
+    private var handed: OutputPlan? = null
     private var released = false
     private val mutableNegotiating = MutableStateFlow(false)
 
@@ -195,11 +200,11 @@ class PlaybackOutput internal constructor(
         scope.cancel()
         mutableNegotiating.value = false
         hdrSwitch.value?.taken?.complete(false)
-        if (applied != null) host.restore()
+        if (handed != null) host.restore()
     }
 
     val restoresBeforeExit: Boolean
-        get() = !released && applied?.mode != null && (host as? ExitRestoringOutputHost)?.restoresBeforeExit == true
+        get() = !released && handed?.mode != null && (host as? ExitRestoringOutputHost)?.restoresBeforeExit == true
 
     suspend fun releaseBeforeExit() {
         val exitHost = host as? ExitRestoringOutputHost
@@ -290,8 +295,9 @@ class PlaybackOutput internal constructor(
      * item's first frame reads it again ([PlaybackOutputHost.display]: the host follows its mode again) and plans it.
      */
     fun suspend() {
-        if (released || applied == null) return
+        if (released || handed == null) return
         applied = null
+        handed = null
         negotiated = null
         suspended = true
         host.restore()
@@ -317,8 +323,8 @@ class PlaybackOutput internal constructor(
             host.display()
         }
         val firstOfItem = item != null && item.loadId != negotiated
-        applied = plan
-        if (firstOfItem) negotiated = item.loadId
+        applied = null
+        handed = plan
         Log.i(TAG) { "plan: $plan" }
         // The display's mode and dynamic range switch: the crash report's trail says what the player asked for.
         CrashCapture.breadcrumb(Breadcrumb("player", "Display output: $plan"))
@@ -327,6 +333,11 @@ class PlaybackOutput internal constructor(
             lastTaken = host.apply(plan)
             if (!lastTaken) Log.w(TAG) { "the engine refused HDR output ${plan.hdrOutput}" }
             delay(host.settleSeconds.seconds)
+            // Unless the display went back meanwhile ([suspend]).
+            if (handed == plan) {
+                applied = plan
+                if (firstOfItem) negotiated = item.loadId
+            }
             return lastTaken
         } finally {
             mutableNegotiating.value = false

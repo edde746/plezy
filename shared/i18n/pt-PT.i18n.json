@@ -8,7 +8,7 @@
       "database": "A abrir a base de dados…",
       "migration": "A atualizar a base de dados…"
     },
-    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia na rede local."
+    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia e aos dispositivos de transmissão na rede local."
   },
   "appIcon": {
     "title": "Ícone da aplicação",
@@ -55,7 +55,7 @@
     "useBrowser": "Usar navegador",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Usar Quick Connect",
-    "quickConnectInstructions": "Abra o Quick Connect no Jellyfin e introduza este código.",
+    "quickConnectInstructions": "Abra a “Ligação rápida” (Quick Connect) no Jellyfin e introduza este código.",
     "quickConnectWaiting": "A aguardar aprovação…",
     "quickConnectCancel": "Cancelar",
     "quickConnectExpired": "O Quick Connect expirou. Tente novamente.",
@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Mostrar o póster de cada temporada por cima do separador",
     "visualEffects": "Efeitos visuais",
     "visualEffectsAuto": "Automático",
-    "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos de baixo consumo",
+    "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos menos potentes",
     "visualEffectsFull": "Completos",
     "visualEffectsReduced": "Reduzidos",
     "visualEffectsReducedDescription": "Menos animações e imagens em menor resolução",
@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usar as teclas de seta para navegar pelos controlos do reprodutor",
     "watchTogetherRelay": "Servidor de retransmissão do Ver juntos",
     "watchTogetherRelayPublic": "Servidor de retransmissão público",
-    "watchTogetherRelayHint": "https://minha-retransmissao.exemplo.pt",
+    "watchTogetherRelayHint": "https://minha-retransmissao.example.com",
     "watchTogetherRelayInvalid": "Introduza um URL base de retransmissão HTTP ou HTTPS válido.",
     "crashReporting": "Relatórios de erros",
     "crashReportingDescription": "Envia falhas e erros ao Plezy com a versão da app, o modelo do dispositivo e o sistema operativo. Os caminhos de ficheiros, os endereços e os tokens são removidos.",
@@ -710,7 +710,6 @@
     "showMenu": "Mostrar menu",
     "goToSeries": "Ir para a série",
     "shufflePlay": "Reprodução aleatória",
-    "shuffleNotAvailableOffline": "Reprodução aleatória indisponível offline",
     "fileInfo": "Informações do ficheiro",
     "deleteEpisodeFromServer": "Eliminar episódio do servidor",
     "deleteSeasonFromServer": "Eliminar temporada do servidor",
@@ -729,7 +728,7 @@
     "confirmDeleteTarget": "Eliminar permanentemente ${title} do seu servidor?",
     "deleteMultipleWarning": "Isto inclui todos os episódios e os respetivos ficheiros.",
     "deleteEpisodeCountWarning": {
-      "one": "Isto elimina ${n} episódio e o respetivo ficheiro.",
+      "one": "Isto elimina o único episódio e o respetivo ficheiro.",
       "other": "Isto elimina todos os ${n} episódios e os respetivos ficheiros."
     },
     "deleteMultiPartWarning": {
@@ -908,7 +907,7 @@
     "sleepTimerSet": "Temporizador de suspensão definido como ${label}",
     "noItemsAvailable": "Nenhum item disponível",
     "failedToCreatePlayQueueNoItems": "Falha ao criar a fila de reprodução — nenhum item",
-    "failedPlayback": "Falha ao ${action}: ${error}",
+    "failedPlayback": "Não foi possível iniciar a reprodução: ${error}",
     "serverLimitTitle": "Falha na reprodução",
     "serverLimitBody": "Erro do servidor (HTTP 500). Um limite de largura de banda ou de transcodificação terá provavelmente rejeitado esta sessão. Peça ao proprietário do servidor para o ajustar.",
     "serverLimitTranscode": "Experimentar transcodificar",
@@ -978,7 +977,7 @@
     "presetLoaded": "Predefinição carregada",
     "presetDeleted": "Predefinição eliminada",
     "confirmDeletePreset": "Tem a certeza de que pretende eliminar esta predefinição?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Adicionar linha",
     "removeLine": "Remover linha",
@@ -1157,7 +1156,6 @@
     }
   },
   "discover": {
-    "title": "Descobrir",
     "noContentAvailable": "Nenhum conteúdo disponível",
     "addMediaToLibraries": "Adicione conteúdos multimédia às suas bibliotecas",
     "continueWatching": "Continuar a ver",
@@ -1177,7 +1175,6 @@
     "cast": "Elenco",
     "extras": "Trailers e extras",
     "studio": "Estúdio",
-    "rating": "Avaliação",
     "director": "Realizador",
     "directors": "Realizadores",
     "movie": "Filme",
@@ -1317,7 +1314,6 @@
       "playCount": "Reproduções",
       "productionYear": "Ano de produção",
       "runtime": "Duração",
-      "officialRating": "Classificação oficial",
       "premiereDate": "Data de estreia",
       "airTime": "Horário de exibição",
       "studio": "Estúdio",
@@ -1403,6 +1399,7 @@
   },
   "startup": {
     "failedTitle": "O Plezy não conseguiu iniciar",
+    "windowFailed": "O Plezy não conseguiu abrir a sua janela. Precisa de uma sessão Wayland no Linux ou de uma placa gráfica com Direct3D 12 no Windows.",
     "failedBody": "Algo correu mal durante o arranque. Os detalhes abaixo identificam o que falhou.",
     "phaseLabel": "Fase",
     "copyDetails": "Copiar detalhes",
@@ -1414,7 +1411,10 @@
     "resetData": "Repor dados da aplicação",
     "resetConfirmTitle": "Repor os dados da aplicação?",
     "resetExplanation": "A reposição remove os servidores e perfis com sessão iniciada, as suas definições e as suas transferências com os respetivos ficheiros. Os ficheiros numa pasta de transferências escolhida por si são mantidos. Depois terá de iniciar sessão novamente.",
-    "resetFailed": "Não foi possível repor os dados da aplicação."
+    "resetFailed": "Não foi possível repor os dados da aplicação.",
+    "skipImport": "Iniciar sem os dados antigos",
+    "skipImportConfirmTitle": "Iniciar sem os dados antigos?",
+    "skipImportExplanation": "O Plezy não conseguiu trazer os servidores, perfis, definições e transferências da versão anterior. Pode começar de novo e iniciar sessão novamente; não tentará trazê-los mais tarde. Os ficheiros antigos ficam neste dispositivo."
   },
   "navigation": {
     "libraries": "Bibliotecas",
@@ -1461,6 +1461,7 @@
     "removedFromWatchlist": "Removido da lista para ver",
     "watchlistUpdateFailed": "Não foi possível atualizar a lista para ver",
     "alreadyOnList": "Já está na sua lista",
+    "entryInUse": "Não removida: a entrada tem progresso ou uma avaliação que seriam eliminados com ela.",
     "watchlistNoMatch": "Não foi possível associar este item a uma lista para ver",
     "watchlistLookupFailed": "Não foi possível verificar as suas listas para ver. Verifique a ligação e tente novamente.",
     "notInLibrary": "Não está na sua biblioteca",
@@ -1498,6 +1499,7 @@
       "seasonsAvailable": "${available}/${total} temporadas",
       "nextEpisodeIn": "Ep ${episode} dentro de ${duration}",
       "nextAiringIn": "Próximo dentro de ${duration}",
+      "nextAiringOn": "Próximo em ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "many": "${n} de eps",
@@ -1670,7 +1672,6 @@
     "serverUnavailable": "O servidor de TV em direto não está disponível.",
     "serverNotConnected": "O servidor de TV em direto não está ligado.",
     "noPrograms": "Nenhum dado de programação disponível",
-    "liveStreamFailed": "Falha na transmissão em direto",
     "unknownProgram": "Programa desconhecido",
     "unknownHub": "Desconhecido",
     "channelNumber": "Canal ${number}",
@@ -2199,6 +2200,7 @@
       "other": "${completed}/${n} episódios"
     },
     "errorFileNotFound": "Ficheiro não encontrado (404)",
+    "errorFileGone": "O ficheiro já não está neste dispositivo. Tente novamente para o transferir outra vez.",
     "errorDownloadNotAllowed": "Transferência não permitida pelo servidor (403)",
     "errorDownloadFailed": "Falha na transferência",
     "errorDownloadFailedWithReason": "Falha na transferência: ${reason}",
@@ -2459,6 +2461,7 @@
     "requestFailed": "Falha no pedido: ${error}",
     "requestsLoadFailed": "Não foi possível carregar as opções de pedido",
     "nothingToRequest": "Tudo já está disponível ou foi pedido.",
+    "seriesUnknown": "O Seerr não consegue identificar que série é esta. Peça-a no seu site do Seerr.",
     "statusAvailable": "Disponível",
     "statusPartiallyAvailable": "Parcialmente disponível",
     "statusRequested": "Pedido",
@@ -2575,6 +2578,7 @@
     "quickConnectPollRejected": "A consulta do Quick Connect foi rejeitada pelo servidor",
     "serverTimedOut": "O servidor não respondeu a tempo",
     "untrustedCertificate": "${url} tem um certificado em que este dispositivo não confia. Corrija o certificado ou escreva http:// no início do endereço para ligar sem encriptação.",
+    "onlyUnencrypted": "Este servidor só responde sem encriptação, em ${url}. Tente novamente para usar esse endereço.",
     "responseNotJson": "A resposta do servidor não era um JSON válido",
     "responseMissingIdentity": "A resposta não contém um ID ou nome de servidor — este é um servidor ${product}?",
     "probeFailed": "Não foi possível ligar ao servidor: ${error}",

@@ -124,12 +124,12 @@ class WatchTogetherStore internal constructor(
 
     /**
      * The field after an edit: upper case, letters and digits only, 6 at most, `K7M-Q2X`; [caret] (in [text]) stays
-     * after the same number of symbols. Editing clears the error.
+     * after the same number of symbols. Editing clears the error; the field taking over its own formatted text is no edit.
      */
     fun editJoin(text: String, caret: Int = text.length) {
         val join = local.join ?: return
         val typed = WatchPartyRelays.typedRoomCode(text, caret)
-        local = local.copy(join = join.copy(text = typed.text, caret = typed.caret, error = null))
+        local = local.copy(join = join.copy(text = typed.text, caret = typed.caret, error = join.error.takeIf { typed.text == join.text }))
     }
 
     /**

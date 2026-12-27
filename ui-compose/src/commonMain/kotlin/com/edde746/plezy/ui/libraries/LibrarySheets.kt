@@ -36,10 +36,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -59,13 +65,14 @@ import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaFilterValue
 import com.edde746.plezy.presentation.libraries.BrowseUiState
+import com.edde746.plezy.presentation.libraries.HeldLibraries
 import com.edde746.plezy.presentation.libraries.LibrariesUiState
 import com.edde746.plezy.presentation.libraries.LibraryBrowseStore
 import com.edde746.plezy.presentation.libraries.LibraryListEntry
 import com.edde746.plezy.presentation.libraries.RELATIVE_DATE_WINDOWS
 import com.edde746.plezy.presentation.libraries.booleanFilterState
 import com.edde746.plezy.presentation.libraries.filterFieldSummary
-import com.edde746.plezy.presentation.libraries.filterValueMatches
+import com.edde746.plezy.presentation.libraries.foldedFilterValue
 import com.edde746.plezy.presentation.libraries.isFilterExcluded
 import com.edde746.plezy.presentation.libraries.numberBound
 import com.edde746.plezy.presentation.libraries.relativeDateLabel
@@ -135,33 +142,50 @@ internal fun LibraryPicker(
             contentLabel = selected != null,
             modifier = Modifier.layoutProbe("libraries.picker"),
         )
-        val sections = buildList {
-            var title: String? = null
-            val rows = mutableListOf<ItemMenuEntry>()
-            fun flush() {
-                if (rows.isNotEmpty() || title != null) add(ItemMenuSection(title, rows.toList()))
-                rows.clear()
-            }
-            for (entry in state.entries) {
-                when (entry) {
-                    is LibraryListEntry.Header -> {
-                        flush()
-                        title = entry.serverName
-                    }
-                    is LibraryListEntry.Row -> rows += ItemMenuEntry(
-                        entry.library.title,
-                        probe = entry.library.title,
-                        selected = entry.library.globalKey == selected?.globalKey,
-                        icon = libraryIcon(entry.library.kind),
-                        contentLabel = true,
-                        detail = entry.library.serverName.takeIf { entry.showServerName },
-                    ) { onLibrary(entry.library.globalKey) }
-                }
-            }
-            flush()
-        }
-        SectionedItemMenu(open, onDismiss = { open = false }, sections = sections, probe = "libraries.pick", title = T.libraries.selectLibrary)
+        SectionedItemMenu(open, onDismiss = { open = false }, sections = librarySections(state.entries, selected?.globalKey, onLibrary), probe = "libraries.pick", title = T.libraries.selectLibrary)
     }
+}
+
+/**
+ * The library switcher a hold on the phone bar's Libraries item opens while [held] (the bar's [HeldLibraries]): the
+ * library chip's list as a bottom sheet, the library Libraries shows checked. A pick goes to [onLibrary]; it, a tap
+ * outside and Back close it ([onDismiss]). Harness names: the sheet `libraries.held.sheet`, its entries
+ * `libraries.held.<title>`.
+ */
+@Composable
+internal fun HeldLibrariesSheet(held: HeldLibraries?, onLibrary: (String) -> Unit, onDismiss: () -> Unit) {
+    // The list as it opened stays through the sheet's exit.
+    var shown by remember { mutableStateOf(held) }
+    if (held != null) shown = held
+    val list = shown ?: return
+    SectionedItemMenu(held != null, onDismiss, librarySections(list.entries, list.shown, onLibrary), probe = "libraries.held", title = T.libraries.selectLibrary, media = true)
+}
+
+/** A library list's [entries] as menu sections, one per server header, the [selected] library checked. */
+private fun librarySections(entries: List<LibraryListEntry>, selected: String?, onLibrary: (String) -> Unit): List<ItemMenuSection> = buildList {
+    var title: String? = null
+    val rows = mutableListOf<ItemMenuEntry>()
+    fun flush() {
+        if (rows.isNotEmpty() || title != null) add(ItemMenuSection(title, rows.toList()))
+        rows.clear()
+    }
+    for (entry in entries) {
+        when (entry) {
+            is LibraryListEntry.Header -> {
+                flush()
+                title = entry.serverName
+            }
+            is LibraryListEntry.Row -> rows += ItemMenuEntry(
+                entry.library.title,
+                probe = entry.library.title,
+                selected = entry.library.globalKey == selected,
+                icon = libraryIcon(entry.library.kind),
+                contentLabel = true,
+                detail = entry.library.serverName.takeIf { entry.showServerName },
+            ) { onLibrary(entry.library.globalKey) }
+        }
+    }
+    flush()
 }
 
 /**
@@ -253,7 +277,11 @@ internal fun FiltersMenu(browse: LibraryBrowseStore, close: () -> Unit) {
     }
 }
 
-/** The filter editor: the fields (yes/no ones as Any/Yes/No in place), each other field a page of its values. */
+/**
+ * The filter editor: the fields (yes/no ones as Any/Yes/No in place), each other field a page of its values. A page
+ * opens with focus on its first entry (a value list then on its chosen value, [ValuePage]); back from it, on its field's
+ * row.
+ */
 @Composable
 private fun ColumnScope.FiltersEditor(
     browse: LibraryBrowseStore,
@@ -264,7 +292,16 @@ private fun ColumnScope.FiltersEditor(
     onField: (MediaFilter?) -> Unit,
 ) {
     val serverId = browse.serverId
+    val rows = remember { HashMap<String, FocusRequester>() }
+    var opened by remember { mutableStateOf<String?>(null) }
     if (field == null) {
+        LaunchedEffect(Unit) {
+            val row = opened?.let(rows::get) ?: return@LaunchedEffect
+            opened = null
+            // The row is laid out by the next frame.
+            withFrameNanos { }
+            row.requestFocus()
+        }
         if (staged.isNotEmpty()) SheetOption(T.libraries.clearAll, onClick = { onStaged(emptyList()) }, icon = PlezyIcons.ClearAll, choice = false, modifier = Modifier.layoutProbe("libraries.filters.clear"))
         // Jellyfin's and Emby's fields still on their way (the chip shows from the start).
         if (state.filtersPending && state.filters.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -279,21 +316,36 @@ private fun ColumnScope.FiltersEditor(
                     modifier = Modifier.layoutProbe("libraries.filter.${filter.filter}"),
                 )
             } else {
-                FilterFieldRow(
-                    filter.title,
-                    filterFieldSummary(filter, staged, serverId, browse.libraryKey),
-                    onClick = { onField(filter) },
-                    modifier = Modifier.layoutProbe("libraries.filter.${filter.filter}"),
-                )
+                key(filter.filter) {
+                    val row = remember { FocusRequester() }
+                    SideEffect { rows[filter.filter] = row }
+                    FilterFieldRow(
+                        filter.title,
+                        filterFieldSummary(filter, staged, serverId, browse.libraryKey),
+                        onClick = {
+                            opened = filter.filter
+                            onField(filter)
+                        },
+                        modifier = Modifier.focusRequester(row).layoutProbe("libraries.filter.${filter.filter}"),
+                    )
+                }
             }
         }
         return
     }
-    when (field.editorKind) {
-        FilterEditorKind.VALUE_LIST -> ValuePage(browse, field, staged, onStaged)
-        FilterEditorKind.NUMBER -> NumberPage(field, staged, onStaged)
-        FilterEditorKind.DATE -> DatePage(field, staged, onStaged)
-        else -> TextPage(field, staged, onStaged)
+    val page = remember(field) { FocusRequester() }
+    LaunchedEffect(field) {
+        // The page is laid out by the next frame.
+        withFrameNanos { }
+        page.requestFocus()
+    }
+    Column(Modifier.fillMaxWidth().focusRequester(page).focusGroup()) {
+        when (field.editorKind) {
+            FilterEditorKind.VALUE_LIST -> ValuePage(browse, field, staged, onStaged)
+            FilterEditorKind.NUMBER -> NumberPage(field, staged, onStaged)
+            FilterEditorKind.DATE -> DatePage(field, staged, onStaged)
+            else -> TextPage(field, staged, onStaged)
+        }
     }
 }
 
@@ -339,13 +391,30 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
         else -> {
             if (loaded.size > 15) SearchField(query)
             val typed = query.text.toString()
-            val matching = remember(loaded, typed) { loaded.filter { filterValueMatches(it.first.title, typed) } }
+            // Folded once, by the first letter typed.
+            val folded = remember(loaded) { lazy(LazyThreadSafetyMode.NONE) { loaded.map { foldedFilterValue(it.first.title) } } }
+            val matching = remember(loaded, typed) {
+                if (typed.isEmpty()) return@remember loaded
+                val needle = foldedFilterValue(typed)
+                loaded.filterIndexed { index, _ -> needle in folded.value[index] }
+            }
             val shown = if (matching.size <= SHOWN_VALUES) matching else matching.take(SHOWN_VALUES) + matching.drop(SHOWN_VALUES).filter { it.second in selected }
             if (shown.isEmpty()) Text(T.libraries.advancedFilters.noValues, color = PlezyColors.TextMuted, modifier = Modifier.padding(16.dp))
-            // The page opens at the first selected value.
+            // The page opens at the first selected value, which takes focus once, when the values come: not again as a
+            // search hides and shows it.
             val firstSelected = shown.firstOrNull { it.second in selected }
             val bring = remember(field) { BringIntoViewRequester() }
-            if (firstSelected != null) LaunchedEffect(field) { bring.bringIntoView() }
+            val chosen = remember(field) { FocusRequester() }
+            var opened by remember(field) { mutableStateOf(false) }
+            if (!opened) {
+                LaunchedEffect(field) {
+                    if (firstSelected != null) {
+                        bring.bringIntoView()
+                        chosen.requestFocus()
+                    }
+                    opened = true
+                }
+            }
             for (entry in shown) {
                 val (value, id) = entry
                 SheetOption(
@@ -354,7 +423,7 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
                     selected = id in selected,
                     contentLabel = true,
                     modifier = Modifier
-                        .then(if (entry == firstSelected) Modifier.bringIntoViewRequester(bring) else Modifier)
+                        .then(if (entry == firstSelected) Modifier.bringIntoViewRequester(bring).focusRequester(chosen) else Modifier)
                         .layoutProbe("libraries.value.${value.title}"),
                 )
             }
@@ -406,7 +475,7 @@ internal fun ColumnScope.NumberPage(field: MediaFilter, staged: List<LibraryFilt
                 Modifier.weight(1f).background(PlezyColors.Text.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(10.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 inputTransformation = {
-                    val digits = asCharSequence().filter(Char::isDigit)
+                    val digits = asCharSequence().filter { it in '0'..'9' }
                     if (digits.length != length) replace(0, length, digits)
                 },
             )
@@ -460,7 +529,7 @@ private fun FilterTextField(
     val keyboard = rememberKeyboardOnSelect()
     BasicTextField(
         state = state,
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state, keyboard),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state, keyboard, inputTransformation),
         readOnly = keyboard.readOnly,
         inputTransformation = inputTransformation,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = PlezyColors.Text),

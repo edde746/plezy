@@ -232,6 +232,22 @@ class DatabaseRecoveryTest {
     }
 
     @Test
+    fun secretsLeftInTheKeychainDoNotKeepAnEarlierReleasesDataFromBeingImported() = runTest {
+        device.priorInstall = true
+        // Settings alone, without a vault key or a profile; and a store from before the bare keys.
+        for (left in listOf("plezy_legacy_prefs_migrated_v1" to true, "flutter.view_mode" to "grid")) {
+            store.values.clear()
+            store.values += left
+
+            val result = open()
+            assertEquals(DatabaseRecovery.FRESH, result.recovery)
+            assertNull(importOutcome(result), "the import runs")
+            result.addProfile("local-1")
+            closeAndPurge()
+        }
+    }
+
+    @Test
     fun anInstallThatHeldAProfileRequiresRecoveryOnceDatabaseAndImageAreGone() = runTest {
         open().addProfile("local-only")
         assertEquals(true, store.values[RecoveryKeys.INSTALL])

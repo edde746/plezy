@@ -147,11 +147,18 @@ object HidUsage {
         put(InputKey.PLUS, 0x0007002eL)
         put(InputKey.BRACKET_LEFT, 0x0007002fL)
         put(InputKey.BRACKET_RIGHT, 0x00070030L)
+        put(InputKey.BACKSLASH, 0x00070031L)
+        put(InputKey.SEMICOLON, 0x00070033L)
+        put(InputKey.APOSTROPHE, 0x00070034L)
+        put(InputKey.BACKQUOTE, 0x00070035L)
         put(InputKey.COMMA, 0x00070036L)
         put(InputKey.PERIOD, 0x00070037L)
+        put(InputKey.SLASH, 0x00070038L)
         for (n in 1..12) put(InputKey.entries[InputKey.F1.ordinal + n - 1], 0x00070039L + n)
+        put(InputKey.INSERT, 0x00070049L)
         put(InputKey.HOME, 0x0007004aL)
         put(InputKey.PAGE_UP, 0x0007004bL)
+        put(InputKey.FORWARD_DELETE, 0x0007004cL)
         put(InputKey.END, 0x0007004dL)
         put(InputKey.PAGE_DOWN, 0x0007004eL)
         put(InputKey.RIGHT, 0x0007004fL)
@@ -171,7 +178,8 @@ object HidUsage {
 
     private val KEYS: Map<Long, InputKey> = buildMap {
         for ((key, usage) in USAGES) put(usage, key)
-        // The numeric keypad's digits, Enter, minus and plus are the same keys to the player.
+        // The numeric keypad's digits, Enter, minus, plus and slash are the same keys to the player.
+        put(0x00070054L, InputKey.SLASH)
         put(0x00070056L, InputKey.MINUS)
         put(0x00070057L, InputKey.PLUS)
         put(0x00070058L, InputKey.SELECT)

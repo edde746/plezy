@@ -17,6 +17,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -112,6 +114,39 @@ class NowPlayingStoreTest {
 
         h.playback.state.value = h.playback.state.value.copy(currentTrack = second)
         assertEquals(Duration.ZERO, store.progress.value.position)
+    }
+
+    @Test
+    fun aSessionThatComesBackToAnOpenStoreStandsWhereItsPlayheadIs() = test { h, store ->
+        // The Mac's bar has its store before a restart's saved session is read back: the playhead arrives before the track.
+        h.playback.lyrics = { Lyrics(synced = true, lines = listOf(LyricLine("a", 0), LyricLine("b", 60_000))) }
+        store.toggleLyrics()
+        h.playback.position.value = 90.seconds
+        h.playback.state.value = h.playback.state.value.copy(
+            status = MusicPlaybackStatus.PAUSED,
+            currentTrack = first,
+            queue = listOf(first),
+            currentIndex = 0,
+            duration = 3.minutes,
+        )
+        assertEquals(90.seconds, store.progress.value.position)
+        assertEquals("1:30", store.progress.value.positionLabel)
+        assertEquals(1, store.activeLyricLine.value)
+    }
+
+    @Test
+    fun aStoppedSessionLeavesNothingToTheSameTrackComingBack() = test(tv = true) { h, store ->
+        h.playback.playing(first)
+        store.stepSeek(forward = true, repeat = false)
+        val playing = h.playback.state.value
+        h.playback.state.value = playing.copy(currentTrack = null, status = MusicPlaybackStatus.IDLE)
+
+        h.playback.position.value = 30.seconds
+        h.playback.state.value = playing.copy(status = MusicPlaybackStatus.PAUSED)
+        assertEquals(30.seconds, store.progress.value.position)
+        store.endStepSeek()
+        testScheduler.advanceUntilIdle()
+        assertEquals(emptyList(), h.playback.seeks)
     }
 
     @Test
@@ -235,6 +270,22 @@ class NowPlayingStoreTest {
     }
 
     @Test
+    fun `lyrics that failed to load are asked for again when shown again`() {
+        // Plex answers a failure with none.
+        for (thrown in listOf(true, false)) test { h, store ->
+            h.playback.lyrics = { if (thrown) error("busy") else null }
+            h.playback.playing(first)
+            store.toggleLyrics()
+            assertEquals(LyricsUi.None, store.state.value.lyrics)
+            store.toggleLyrics()
+
+            h.playback.lyrics = { Lyrics(synced = false, lines = listOf(LyricLine("a", 0))) }
+            store.toggleLyrics()
+            assertEquals(LyricsUi.Lines(listOf("a"), synced = false), store.state.value.lyrics)
+        }
+    }
+
+    @Test
     fun aTrackWithoutLyricsSaysSo() = test { h, store ->
         h.playback.playing(first)
         store.toggleLyrics()
@@ -267,6 +318,24 @@ class NowPlayingStoreTest {
         val track = musicTrack("t1")
         h.playback.playing(track, queue = listOf(track, track), index = 0)
         assertEquals(listOf("$SERVER:t1#0", "$SERVER:t1#1"), store.state.value.queue.rows.map { it.key })
+    }
+
+    @Test
+    fun `the queue rows are built again only for another queue or place or server`() = test { h, store ->
+        val queue = listOf(musicTrack("t1", title = "Alpha"), musicTrack("t2", title = "Beta"))
+        h.playback.playing(queue[0], queue = queue)
+        val rows = store.state.value.queue.rows
+        h.playback.state.value = h.playback.state.value.copy(status = MusicPlaybackStatus.PAUSED, queue = queue.toList())
+        assertSame(rows, store.state.value.queue.rows)
+
+        h.connected = false
+        h.playback.state.value = h.playback.state.value.copy(status = MusicPlaybackStatus.PLAYING)
+        assertNotSame(rows, store.state.value.queue.rows, "their artwork is the server's")
+
+        h.playback.playing(queue[1], queue = queue)
+        assertEquals(listOf(true, false), store.state.value.queue.rows.map { it.dimmed })
+        h.playback.playing(queue[1], queue = queue.reversed())
+        assertEquals(listOf("Beta", "Alpha"), store.state.value.queue.rows.map { it.title })
     }
 
     @Test

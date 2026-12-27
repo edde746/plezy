@@ -62,7 +62,7 @@ class GuideSearchTest {
             listOf(client),
         )
         val tabs = FakeTabs(backgroundScope)
-        val store = LiveTvStore(servers, tabs.guide, tabs.whatsOn, tabs.recordings, false, { emptyList() }, {}, backgroundScope, use24HourClock = true, now = { now })
+        val store = LiveTvStore(servers, tabs.guide, tabs.whatsOn, tabs.recordings, false, { emptyList() }, {}, { true }, backgroundScope, use24HourClock = true, now = { now })
         runCurrent()
         store.perform(LiveTvAction.SEARCH)
         runCurrent()
@@ -73,7 +73,7 @@ class GuideSearchTest {
     fun theSearchLoadsTheNextDayOnceFromEachServer() = runTest {
         val harness = open()
 
-        assertEquals(listOf<Pair<Instant?, Instant?>>(now - 1.hours to now + 24.hours), harness.requests)
+        assertEquals(listOf<Pair<Instant?, Instant?>>(now to now + 24.hours), harness.requests)
     }
 
     @Test

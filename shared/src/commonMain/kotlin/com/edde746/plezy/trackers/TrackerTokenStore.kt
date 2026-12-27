@@ -85,11 +85,12 @@ internal fun TrackerSession.isValidFor(service: TrackerService): Boolean {
  */
 internal class TrackerTokenStore(private val secrets: SecretStore) {
     /**
-     * The stored session, or `null` when there is none, it no longer decodes, or it lacks what [service]'s sessions
-     * always have ([isValidFor]): a broken session is a clean sign-in again, never one that can't renew.
+     * The stored session, or `null` when there is none for certain, it no longer decodes, or it lacks what [service]'s
+     * sessions always have ([isValidFor]): a broken session is a clean sign-in again, never one that can't renew. A store
+     * that can't tell for now ([SecretStore.getCertain]) throws, so the connection stays for a later look.
      */
     suspend fun load(scope: String, service: TrackerService): StoredSession? {
-        val bytes = guarded(service, "read") { secrets.get(key(scope, service)) } ?: return null
+        val bytes = guarded(service, "read") { secrets.getCertain(key(scope, service)) } ?: return null
         val stored = try {
             json.decodeFromString(StoredSession.serializer(), bytes.decodeToString())
         } catch (e: IllegalArgumentException) {
@@ -111,11 +112,19 @@ internal class TrackerTokenStore(private val secrets: SecretStore) {
         if (entry !in index) writeIndex(index + entry)
     }
 
-    suspend fun clear(scope: String, service: TrackerService) = guarded(service, "delete") {
-        secrets.delete(key(scope, service))
-        val index = index()
-        val entry = IndexEntry(scope, service.id)
-        if (entry in index) writeIndex(index - entry)
+    suspend fun clear(scope: String, service: TrackerService) {
+        guarded(service, "delete") { secrets.delete(key(scope, service)) }
+        // The session is gone; an index entry left by a store that can't be read or written for now is cleared later
+        // ([stored] lists it, and clearing it again finds nothing).
+        try {
+            val index = index()
+            val entry = IndexEntry(scope, service.id)
+            if (entry in index) writeIndex(index - entry)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "the tracker session index not updated after a delete" }
+        }
     }
 
     /** Every scope and service with a stored session. */

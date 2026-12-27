@@ -135,6 +135,25 @@ class PlayerTransportTest {
         }
     }
 
+    /** At the very end the end time goes, and the seek bar keeps the width it had beside it; seeking back, it comes back. */
+    @Test
+    fun theSeekBarKeepsItsWidthAsTheEndTimeGoesAtTheEnd() {
+        val ending = testTimeline.copy(endsAt = "Ends at 21:43", finishClock = "21:43")
+        val ended = testTimeline.copy(position = "0:20", remaining = "−0:00", progress = 1f, positionSeconds = 20.0)
+        for (formFactor in listOf(FormFactor.DESKTOP, FormFactor.TV)) runComposeUiTest {
+            val probe = PlayerProbe()
+            val timeline = MutableStateFlow(ending)
+            player(formFactor, probe = probe, timeline = timeline) { testPlayerState() }
+            waitForIdle()
+            val width = probe.bounds.getValue("player.scrub").width
+            for (now in listOf(ended, ending)) {
+                timeline.value = now
+                waitForIdle()
+                assertEquals(width, probe.bounds.getValue("player.scrub").width, 1f, "$formFactor at ${now.remaining}")
+            }
+        }
+    }
+
     /**
      * The menus on the desktop read settings, audio, subtitles, the picture's fit, always on top and fullscreen, left
      * to right after the volume.

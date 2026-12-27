@@ -14,16 +14,30 @@ import com.edde746.plezy.presentation.cast.CastPickerUiState
 import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.TimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a sender casts from: its own server access, what plays here and the artwork of its servers. Main thread. */
 internal interface CastSource {
@@ -36,6 +50,12 @@ internal interface CastSource {
     /** Closes this device's player (the video's, or stops the music) once what it played went to a receiver. */
     fun stopLocal()
 
+    /** This device casts something of [serverId]: the target's states of it carry [load] ([CastState.load]). */
+    fun castBegins(serverId: String, load: String)
+
+    /** What the target plays now, whoever cast it; null while it plays nothing or is out of sight. */
+    fun onCast(state: CastState?)
+
     /** The poster [thumb] of [serverId] through this device's own access; null without it. */
     fun artworkUrl(serverId: String, thumb: String): String?
 }
@@ -46,15 +66,22 @@ internal data class SenderLimits(
     val silenceMs: Long = 6_000,
     /** How long the picker says it is searching while it lists nothing. */
     val searchingMs: Long = 5_000,
+    /** A link opened again that breaks before the receiver was heard on it for this long isn't opened once more. */
+    val steadyMs: Long = 2_000,
+    /** How long after a link broke the system may take to say that the network went. */
+    val networkGoneMs: Long = 3_000,
+    /** How long an app in view waits for the network to come back before it leaves the target. */
+    val offlineMs: Long = 30_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
 )
 
 /**
  * This device as a cast sender: the picker over the receivers [discovery] finds, the target Play plays on, the target's
  * state and its controls. A receiver this device paired with ([receivers]) links without asking; another pairs first,
- * both devices showing the code. While the picker is open, the remembered receivers are linked to read what they play,
- * so choosing one picks up control without restarting it. Every failure shows a notice and leaves the target: Play plays
- * on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
+ * both devices showing the code, and links once both users say it matches. While the picker is open, the remembered receivers are linked to read what they play,
+ * so choosing one picks up control without restarting it. A target whose link breaks (a phone locked, its app suspended)
+ * is linked again at once, else once the app is back in view ([foreground]) and [online]. Every other failure shows a notice and leaves the
+ * target: Play plays on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
  */
 class CastSender internal constructor(
     parentScope: CoroutineScope,
@@ -63,6 +90,8 @@ class CastSender internal constructor(
     private val discovery: CastDiscovery?,
     private val connect: suspend (host: String, port: Int) -> FrameTransport,
     private val source: CastSource,
+    private val foreground: Flow<Boolean> = flowOf(true),
+    private val online: Flow<Boolean> = flowOf(true),
     private val limits: SenderLimits = SenderLimits(),
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
@@ -82,6 +111,9 @@ class CastSender internal constructor(
     private val playing = HashMap<String, CastState?>()
     private var pairing: CastPairingCode? = null
 
+    /** The user's answer that [pairing]'s code is the one the receiver shows. */
+    private var confirmed: CompletableDeferred<Unit>? = null
+
     /** This device's own cast id, read as the picker first opens: its own receiver is never listed. */
     private var selfId: String? = null
 
@@ -91,7 +123,13 @@ class CastSender internal constructor(
     private var link: CastLink? = null
     private var connectJob: Job? = null
     private var linkJob: Job? = null
+
     private var remote: CastState? = null
+
+    /** The position and the volume the controls asked for at [asked], not in the receiver's state yet. */
+    private var soughtMs: Long? = null
+    private var askedVolume: Int? = null
+    private var asked = timeSource.markNow()
     private var controlsOpen = false
     private var notice: CastNotice? = null
 
@@ -135,7 +173,8 @@ class CastSender internal constructor(
         peeks.values.forEach { it.close() }
         peeks.clear()
         playing.clear()
-        if (status == CastLinkStatus.CONNECTING || status == CastLinkStatus.PAIRING) drop(null)
+        // Not a target that is linked again: that isn't the picker's.
+        if (linkJob == null && (status == CastLinkStatus.CONNECTING || status == CastLinkStatus.PAIRING)) drop(null)
         publish()
     }
 
@@ -170,10 +209,20 @@ class CastSender internal constructor(
             status = CastLinkStatus.CONNECTED
             val handOver = fromPlayer
             closePicker()
-            linkJob = scope.launch { follow(opened, device) }
+            linkJob = scope.launch { stay(opened, service, device) }
             if (handOver) source.current()?.let { (serverId, item) -> if (cast(serverId, item)) source.stopLocal() }
             publish()
         }
+    }
+
+    /** The user says the receiver shows [CastPickerUiState.pairing]'s code: it links once its own user allows it too. */
+    fun confirmPairing() {
+        val answer = confirmed ?: return
+        confirmed = null
+        pairing = null
+        if (status == CastLinkStatus.PAIRING) status = CastLinkStatus.CONNECTING
+        publish()
+        answer.complete(Unit)
     }
 
     /** "This device": drops the target, as [disconnect], and closes the picker. */
@@ -198,7 +247,12 @@ class CastSender internal constructor(
 
     fun togglePause() = control(CastCommand.TogglePause)
 
-    fun seekTo(seconds: Double) = control(CastCommand.SeekTo((seconds * 1000).toLong()))
+    fun seekTo(seconds: Double) {
+        val ms = (seconds * 1000).toLong()
+        control(CastCommand.SeekTo(ms))
+        soughtMs = ms
+        askedNow()
+    }
 
     /** ±10 s from the controls. */
     fun seekBy(seconds: Double) = control(CastCommand.SeekBy((seconds * 1000).toLong()))
@@ -216,7 +270,31 @@ class CastSender internal constructor(
     /** Stops playback on the target; the target stays chosen. */
     fun stop() = control(CastCommand.Stop)
 
-    fun setVolume(percent: Int) = control(CastCommand.Volume(percent.coerceIn(0, 100)))
+    fun setVolume(percent: Int) {
+        val wanted = percent.coerceIn(0, 100)
+        control(CastCommand.Volume(wanted))
+        askedVolume = wanted
+        askedNow()
+    }
+
+    /** Shows what was just asked for at once: the receiver's next states still say what was before. */
+    private fun askedNow() {
+        asked = timeSource.markNow()
+        remote = remote?.let { state -> state.copy(positionMs = soughtMs ?: state.positionMs, volume = state.volume?.let { askedVolume ?: it }) }
+        publish()
+    }
+
+    /** [state] with the position and the volume just asked for, until the receiver has them or [ASKED_MS] passed. */
+    private fun withAsked(state: CastState): CastState {
+        if (asked.elapsedNow().inWholeMilliseconds >= ASKED_MS) {
+            soughtMs = null
+            askedVolume = null
+        }
+        val sought = soughtMs
+        if (sought != null && abs(state.positionMs - sought) < ASKED_NEAR_MS) soughtMs = null
+        if (askedVolume == state.volume) askedVolume = null
+        return state.copy(positionMs = soughtMs ?: state.positionMs, volume = state.volume?.let { askedVolume ?: it })
+    }
 
     fun dismissNotice() {
         notice = null
@@ -228,15 +306,21 @@ class CastSender internal constructor(
      * connected or this device has no access to hand over (the play then happens here).
      */
     fun cast(serverId: String, item: CastItem): Boolean {
-        val open = link?.takeIf { status == CastLinkStatus.CONNECTED } ?: return false
+        if (status != CastLinkStatus.CONNECTED) return false
         val access = source.access(serverId) ?: return false
-        return open.send(CastMessage.Load(access, item))
+        val id = Uuid.random().toHexString()
+        val load = CastMessage.Load(access, item, id)
+        if (link?.send(load) != true) return false
+        source.castBegins(serverId, id)
+        return true
     }
 
     /** Whether Play plays on a receiver now. */
     internal val casting: Boolean get() = status == CastLinkStatus.CONNECTED
 
     private fun control(command: CastCommand) {
+        // Only a pause leaves the position asked for before as it is.
+        if (command !is CastCommand.Volume && command != CastCommand.TogglePause) soughtMs = null
         link?.takeIf { status == CastLinkStatus.CONNECTED }?.send(CastMessage.Control(command))
     }
 
@@ -256,12 +340,15 @@ class CastSender internal constructor(
             }
             return senderHandshake(
                 transport, me, id, receivers::get, pair,
-                onCode = { receiver, code ->
+                confirm = { receiver, code ->
+                    val answer = CompletableDeferred<Unit>()
+                    confirmed = answer
                     pairing = CastPairingCode(receiver.name, code, T.cast.pairing.senderTitle(receiver.name), T.cast.pairing.senderMessage(receiver.name))
                     if (target?.id == receiver.id) status = CastLinkStatus.PAIRING
                     publish()
+                    answer.await()
                 },
-                remember = receivers::remember, forget = receivers::forget, scope = scope, limits = limits.handshake,
+                remember = receivers::remember, scope = scope, limits = limits.handshake,
             )
         }
         throw failure
@@ -305,9 +392,65 @@ class CastSender internal constructor(
         }
     }
 
-    /** Follows the target's link until it ends; an end that isn't this device's own drops the target. */
-    private suspend fun follow(open: CastLink, device: CastDevice) {
-        var heard = timeSource.markNow()
+    /**
+     * Follows the target's link and every one after it, until one can't be opened again or breaks as soon as it is: that
+     * drops the target.
+     */
+    private suspend fun stay(first: CastLink, service: CastService, device: CastDevice) {
+        var open = first
+        while (follow(open, device) || open === first) {
+            if (link !== open) return
+            link = null
+            // Until it is linked again Play plays here, and nothing waits to be sent: the receiver may play something else by then.
+            status = CastLinkStatus.CONNECTING
+            remote = null
+            publish()
+            open = relink(service, device) ?: break
+            link = open
+            status = CastLinkStatus.CONNECTED
+            publish()
+        }
+        if (link === open || link == null) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
+    }
+
+    /**
+     * A new link to the target, tried at once and, where the app went out of sight or the network was lost by then, again
+     * once both are back ([comesBack]).
+     */
+    private suspend fun relink(service: CastService, device: CastDevice): CastLink? = coroutineScope {
+        suspend fun link(): CastLink? = try {
+            open(service, pair = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Couldn't link to ${device.name} again" }
+            null
+        }
+        // Watched from before the try: a short loss can be over by the time it fails.
+        val away = async(start = CoroutineStart.UNDISPATCHED) { combine(foreground, online) { shown, connected -> shown && connected }.firstOrNull { !it } }
+        val again = link()
+        // The connection breaks before the system says that the network went.
+        val left = again == null && withTimeoutOrNull(limits.networkGoneMs) { away.await() } != null
+        away.cancel()
+        if (left && comesBack()) link() else again
+    }
+
+    /**
+     * Waits until the app is in view with a network; false when it stays in view without one for
+     * [SenderLimits.offlineMs].
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun comesBack(): Boolean = combine(foreground, online, ::Pair).transformLatest { (shown, connected) ->
+        if (!shown) return@transformLatest
+        if (!connected) delay(limits.offlineMs)
+        emit(connected)
+    }.first()
+
+    /** Follows the target's link until it ends; whether the receiver was heard on it for [SenderLimits.steadyMs]. */
+    private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
+        val since = timeSource.markNow()
+        var heard = since
+        var steady = false
         val watchdog = scope.launch {
             while (true) {
                 delay(limits.silenceMs / 3)
@@ -321,10 +464,15 @@ class CastSender internal constructor(
         try {
             open.incoming.collect { message ->
                 heard = timeSource.markNow()
+                steady = since.elapsedNow().inWholeMilliseconds >= limits.steadyMs
                 when (message) {
-                    is CastMessage.State -> remote = message.state
+                    is CastMessage.State -> {
+                        remote = message.state?.let(::withAsked)
+                        source.onCast(message.state)
+                    }
                     CastMessage.Ended -> {
                         remote = null
+                        source.onCast(null)
                         controlsOpen = false
                         notice = notice(CastNoticeKind.ENDED, device.name)
                     }
@@ -333,7 +481,9 @@ class CastSender internal constructor(
                             CastFailure.SERVER_UNREACHABLE -> CastNoticeKind.SERVER_UNREACHABLE
                             CastFailure.PLAYBACK_FAILED -> CastNoticeKind.PLAYBACK_FAILED
                         }
-                        return@collect drop(notice(kind, device.name))
+                        // Another cast still plays there: the target stays with it.
+                        if (remote == null) return@collect drop(notice(kind, device.name))
+                        notice = notice(kind, device.name)
                     }
                     else -> Unit
                 }
@@ -342,7 +492,7 @@ class CastSender internal constructor(
         } finally {
             watchdog.cancel()
         }
-        if (link === open) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
+        return steady
     }
 
     /** Leaves the target (with [why] to show): its link closes, Play plays here again. */
@@ -356,9 +506,13 @@ class CastSender internal constructor(
         open?.close()
         target = null
         status = CastLinkStatus.IDLE
+        source.onCast(null)
         remote = null
+        soughtMs = null
+        askedVolume = null
         controlsOpen = false
         pairing = null
+        confirmed = null
         if (why != null) notice = why
         publish()
     }
@@ -440,6 +594,8 @@ class CastSender internal constructor(
 
     private companion object {
         const val TAG = "CastSender"
+        const val ASKED_MS = 3_000L
+        const val ASKED_NEAR_MS = 2_000L
 
         /** An IP literal as compared: without an IPv6 scope (`%en0`), lower case. */
         fun hostKey(host: String): String = host.substringBefore('%').lowercase()

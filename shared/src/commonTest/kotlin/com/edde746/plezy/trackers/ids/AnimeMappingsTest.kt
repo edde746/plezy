@@ -175,6 +175,20 @@ class AnimeMappingsTest {
     }
 
     @Test
+    fun anUnreadableAnswerKeepsTheCopyAndItsEtag() = runTest {
+        val mappings = mappings()
+        assertEquals(1, mappings.bebop())
+        runCurrent()
+
+        clock.now += 25.hours.inWholeMilliseconds
+        answer = { Triple(200, "not a packed list".encodeToByteArray(), "\"v2\"") }
+        mappings.refreshIfDue()
+
+        assertEquals("\"v1\"", settings.value(AppSettings.animeMappingsEtag))
+        assertEquals(1, mappings().bebop(), "the next launch still reads the old copy")
+    }
+
+    @Test
     fun aCopyLoadedOnALaterDayIsCheckedAfterItsLoad() = runTest {
         assertEquals(1, mappings().bebop())
         clock.now += 25.hours.inWholeMilliseconds

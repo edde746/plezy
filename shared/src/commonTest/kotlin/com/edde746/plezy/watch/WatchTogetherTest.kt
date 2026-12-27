@@ -579,6 +579,28 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun `a file the host opened or closed while the connection was lost reaches the room as it is back`() = runTest {
+        watchWorld {
+            val f = following()
+            val h = f.host
+
+            relay.drop(h.peerId)
+            until("the host lost the room") { h.state.party.connection == Connection.RECONNECTING }
+            h.watch.playerClosed(f.hostPlayer.adapter, continuing = true)
+            val next = openPlayer(copyOf(alien("alien-2", "host-nas")))
+            next.player.positionMs = 90_000
+            h.watch.playerOpened(next.adapter, shareable = true, roomLaunch = false)
+            until("the room plays the new file") { h.state.roomCopy?.ref == next.adapter.copy }
+            assertEquals("90000", relay.sent("setMedia").last()["positionMs"].toString())
+
+            relay.drop(h.peerId)
+            until("the host lost the room again") { h.state.party.connection == Connection.RECONNECTING }
+            h.watch.playerClosed(next.adapter, continuing = false)
+            until("the room's media stops") { relay.media == null }
+        }
+    }
+
+    @Test
     fun `the host sharing the same file again keeps the guest player and the room still seeks it`() = runTest {
         watchWorld {
             val f = following()
@@ -599,6 +621,23 @@ class WatchTogetherTest {
                 guestPlayer.player.commandLog.any { it.startsWith("seek:") && it.removePrefix("seek:").toLong() >= 1_200_000 }
             }
             assertTrue(g.noticesOf<WatchNotice.Refused>().isEmpty())
+        }
+    }
+
+    @Test
+    fun `a guest that became host comes back to the app without starting the rooms media anew`() = runTest {
+        watchWorld {
+            val f = following()
+            val g = f.guest
+            f.host.watch.transferHost(g.peerId)
+            until("the guest is host") { g.watch.isHost }
+
+            g.watch.setAway(WatchAway.BACKGROUND, true)
+            runFor(1_000)
+            g.watch.setAway(WatchAway.BACKGROUND, false)
+            runFor(1_000)
+            assertEquals(1, relay.sent("setMedia").size)
+            assertTrue(g.watch.isFollowing)
         }
     }
 

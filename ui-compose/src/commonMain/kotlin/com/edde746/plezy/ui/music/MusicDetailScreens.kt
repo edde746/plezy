@@ -276,7 +276,7 @@ fun MusicPlaylistScreen(store: MusicPlaylistStore, menu: MediaMenu, onBack: () -
             },
         )
         val header = state.header
-        val reorder = rememberReorderState(0.dp)
+        val reorder = rememberReorderState(list, 0.dp)
         // Resolved by key against the rows as they are at the drop.
         val rows by rememberUpdatedState(state.rows)
         val drop = { key: String, to: Int ->

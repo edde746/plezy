@@ -127,6 +127,8 @@ internal object NoHost : AccountsHost {
     override val tv = false
     override fun open(route: Route) = Unit
     override fun back() = Unit
+    override fun replace(from: Route, route: Route) = Unit
+    override fun leave(from: Route) = Unit
     override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
     override suspend fun profileChosen(from: Route) = Unit
     override fun leavePicker(from: Route) = Unit
@@ -134,7 +136,7 @@ internal object NoHost : AccountsHost {
     override fun pickRequired() = Unit
     override suspend fun pickProfile() = false
     override suspend fun borrowInto(profileId: String) = false
-    override fun openUrl(url: String, mode: BrowserMode) = false
+    override suspend fun openUrl(url: String, mode: BrowserMode) = false
     override fun closeBrowser() = Unit
     override fun exit() = Unit
 }

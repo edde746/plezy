@@ -15,9 +15,10 @@ import kotlin.time.TimeSource
  * - It shows while it counts down, for [showFor] as it comes up plain or stops counting, and after that with the
  *   controls only ([visible]).
  * - The countdown lasts a duration of played time: [timeSource]'s time, measured only while the store says the video
- *   plays ([tickWhile]: not paused, buffering or scrubbing). Meanwhile a ticker wakes every [stepEvery] and at the
- *   moment the countdown runs out, for the store to publish its fill ([progress]) and ask [step] whether it ran out.
- *   Both follow the time measured, so the countdown ends on time however late each wake-up comes.
+ *   plays ([tickWhile]: not paused, buffering or scrubbing), or the video's own time at the speed it gives. Meanwhile
+ *   a ticker wakes every [stepEvery] and at the moment the countdown runs out, for the store to publish its fill
+ *   ([progress]) and ask [step] whether it ran out. Both follow the time measured, so the countdown ends on time
+ *   however late each wake-up comes.
  * - An interruption ([interrupt]) stops the countdown and leaves the plain button; [dismiss] hides it until it comes up
  *   again.
  *
@@ -51,8 +52,9 @@ internal class PromptButton(
     /** The countdown's played time before [playingSince]. */
     private var playedBefore = Duration.ZERO
 
-    /** When the video started playing, while the ticker runs. */
+    /** When the video started playing (at [speed]), while the ticker runs. */
     private var playingSince: TimeMark? = null
+    private var speed = 1.0
     private var ticker: Job? = null
 
     /** It counts down. */
@@ -86,8 +88,16 @@ internal class PromptButton(
         closeWindow()
     }
 
-    /** Keeps the countdown's ticker running, and its played time counting, exactly while counting and [playing]. */
-    fun tickWhile(playing: Boolean) {
+    /**
+     * Keeps the countdown's ticker running, and its played time counting ([speed] seconds each second), exactly while
+     * counting and [playing].
+     */
+    fun tickWhile(playing: Boolean, speed: Double = 1.0) {
+        if (speed != this.speed) {
+            playedBefore = played()
+            if (playingSince != null) playingSince = timeSource.markNow()
+            this.speed = speed
+        }
         if (!counting || !playing) {
             ticker?.cancel()
             ticker = null
@@ -98,7 +108,7 @@ internal class PromptButton(
             ticker = scope.launch {
                 while (true) {
                     // The next step, or the run-out when sooner; past it, a step at a time until the store acts.
-                    val left = (length ?: Duration.ZERO) - played()
+                    val left = ((length ?: Duration.ZERO) - played()) / this@PromptButton.speed
                     delay(if (left.isPositive()) minOf(left, stepEvery) else stepEvery)
                     onStep()
                 }
@@ -144,7 +154,7 @@ internal class PromptButton(
     }
 
     /** The countdown's played time so far. */
-    private fun played(): Duration = playedBefore + (playingSince?.elapsedNow() ?: Duration.ZERO)
+    private fun played(): Duration = playedBefore + (playingSince?.elapsedNow() ?: Duration.ZERO) * speed
 
     private fun openWindow() {
         windowOpen = true

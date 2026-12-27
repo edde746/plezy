@@ -171,7 +171,9 @@ internal class AccountPreferencesPage(
             }
             accounts = list
             val next = if (accountKey != null) list.firstOrNull { it.target.ref.key == accountKey } else list.singleOrNull()
-            val changed = next?.target?.ref != shown?.target?.ref || next?.source !== shown?.source
+            // Each listing hands out a source of its own: a new one of the same account changes nothing shown, and the
+            // writes under way go on.
+            val changed = next?.target?.ref != shown?.target?.ref || (next?.source == null) != (shown?.source == null) || failure != null
             shown = next
             if (changed) load() else publish()
         }

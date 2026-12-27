@@ -263,7 +263,8 @@ func (as *artifactStore) put(owner string, data []byte, ext, contentType string,
 	id := as.generateID()
 	for {
 		if _, exists := as.entries[id]; !exists {
-			if _, err := os.Stat(as.filePath(id + ext)); errors.Is(err, fs.ErrNotExist) {
+			// Free, or a disk error, which the write below reports.
+			if _, err := os.Stat(as.filePath(id + ext)); err != nil {
 				break
 			}
 		}

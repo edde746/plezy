@@ -82,8 +82,7 @@ final class WatchlistPressTests: PlezyUITestCase {
         // The keyboard slides in: keys typed before it settles are lost.
         Thread.sleep(forTimeInterval: 1)
         field.typeText("Subtitled Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == 'Subtitled Movie'")).firstMatch
+        let result = searchResult(titled: "Subtitled Movie")
         if !result.exists(within: 30) { return fail("Search lists no Subtitled Movie") }
         // The results list again for the last keys typed: a tap on the first list's row goes nowhere.
         Thread.sleep(forTimeInterval: 2)

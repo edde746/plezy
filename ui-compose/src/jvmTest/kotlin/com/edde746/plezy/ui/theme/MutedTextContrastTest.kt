@@ -11,9 +11,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Secondary text reads at least 4.5:1 wherever it is drawn in every built-in theme: the theme's muted colour and the
- * muted level of the content colour (also a played queue row's title and a past airing's), on the background, the
- * surface (cards, sheets) and the raised fills (grouped rows, chips, menus, guide cells), and on TV on a focused control's fill;
+ * Secondary text and warnings read at least 4.5:1 wherever they are drawn in every built-in theme: the theme's muted
+ * colour, the muted level of the content colour (also a played queue row's title and a past airing's) and the warning
+ * colour, on the background, the surface (cards, sheets) and the raised fills (grouped rows, chips, menus, guide
+ * cells), and muted content on TV on a focused control's fill;
  * and a text field's outline stands out at least 3:1 from the background and the surface.
  */
 class MutedTextContrastTest {
@@ -31,6 +32,7 @@ class MutedTextContrastTest {
                 for ((name, fill) in fills) {
                     assertReads(colors.textMuted, fill, "$mode: the muted colour on the $name")
                     assertReads(colors.muted(colors.text), fill, "$mode: muted content on the $name")
+                    assertReads(colors.warning, fill, "$mode: a warning on the $name")
                 }
                 val focused = colors.focusFill(tv)
                 assertReads(colors.muted(colors.onFocusFill(tv)), focused, "$mode: muted content on a focused control (tv $tv)")

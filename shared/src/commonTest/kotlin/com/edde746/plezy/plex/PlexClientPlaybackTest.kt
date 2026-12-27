@@ -415,6 +415,34 @@ class PlexClientPlaybackTest {
     }
 
     @Test
+    fun `picking a burned subtitle again after another one stores it again`() = runTest {
+        val puts = mutableListOf<String?>()
+        val media = """[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv","exists":true,"accessible":true,"Stream":[
+            {"streamType":1,"id":300,"codec":"h264"},
+            {"streamType":3,"id":401,"index":1,"codec":"ass","languageCode":"eng","selected":true},
+            {"streamType":3,"id":402,"index":2,"codec":"ass","languageCode":"swe"}]}]}]"""
+        var reads = 0
+        val client = testPlexClient({ request ->
+            when {
+                request.path == "/library/metadata/42" -> jsonResponse(metadataBody(media)).also { reads++ }
+                request.path == decisionPath -> jsonResponse(decisionBody())
+                request.method == HttpMethod.Put -> jsonResponse("", 200).also { puts += request.query("subtitleStreamID") }
+                else -> unexpected()
+            }
+        })
+        suspend fun play(streamId: Int, language: String) =
+            client.getPlaybackInitialization(options(preferredSubtitleTrack = SubtitlePreference.Track(language = language, codec = "ass", sourceStreamId = streamId)))
+
+        play(401, "eng")
+        play(402, "swe")
+        play(402, "swe")
+        play(401, "eng")
+
+        assertEquals(1, reads, "the item's row answers every start")
+        assertEquals(listOf<String?>("402", "401"), puts)
+    }
+
+    @Test
     fun `tokenless transcode still sidecars the external subtitle file`() = runTest {
         val client = testPlexClient(
             { request ->

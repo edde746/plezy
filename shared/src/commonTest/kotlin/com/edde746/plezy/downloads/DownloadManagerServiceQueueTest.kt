@@ -556,6 +556,42 @@ class DownloadManagerServiceQueueTest {
     }
 
     @Test
+    fun `a server that connects gives the queue a fresh start after its failures`() = runTest {
+        fixture()
+        val keys = (1..4).map { "srv:movie-$it" }
+        keys.forEach { seedQueued(it) }
+        val client = backend { denied() }
+        val manager = harness.manager({ _, _ -> client }, FakeNativeDownloader())
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+        assertEquals(1, queueRows().size, "three failures in a row stop the queue")
+
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+
+        assertTrue(queueRows().isEmpty())
+        assertEquals(List(4) { FAILED.code }, keys.map { row(it)?.status })
+    }
+
+    @Test
+    fun `a download paused while its preparation fails stays paused`() = runTest {
+        fixture()
+        seedQueued(globalKey)
+        lateinit var manager: DownloadManagerService
+        val client = backend {
+            manager.pauseDownload(globalKey)
+            denied()
+        }
+        manager = harness.manager({ _, _ -> client }, FakeNativeDownloader())
+
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+
+        assertEquals(PAUSED.code, row()?.status)
+        assertNull(row()?.error_message)
+    }
+
+    @Test
     fun `a resume landing mid drain replays the pass for a server that connected during it`() = runTest {
         fixture()
         // The 'late' server is offline when the drain starts and connects mid-drain.
@@ -675,8 +711,9 @@ class DownloadManagerServiceQueueTest {
         completeTask(manager, downloader)
         harness.idle()
 
-        val steps = log.events.filter { it.status == DOWNLOADING }.map { it.currentFile }
-        assertTrue(steps.containsAll(listOf("artwork", "subtitles")), steps.toString())
+        val steps = log.events.filter { it.status == DOWNLOADING && it.currentFile in setOf("artwork", "subtitles") }
+        assertEquals(setOf<String?>("artwork", "subtitles"), steps.map { it.currentFile }.toSet())
+        assertEquals(setOf(100), steps.map { it.progress }.toSet(), "the video is all there")
         assertTrue(harness.library.getPendingSupplementaryQueueItems().isEmpty())
     }
 

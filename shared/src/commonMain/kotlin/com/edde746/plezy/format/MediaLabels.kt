@@ -86,9 +86,10 @@ fun isTranscodableSubtitleCodec(codec: String?): Boolean = isTextSubtitleCodec(c
 /** A subtitle codec id as people know it: `SUBRIP` → `SRT`, `hdmv_pgs_subtitle` → `PGS`; others upper-cased. */
 fun formatSubtitleCodec(codec: String): String = when (val upper = codec.uppercase()) {
     "SUBRIP" -> "SRT"
-    "DVD_SUBTITLE" -> "DVD"
+    "DVD_SUBTITLE", "DVDSUB" -> "DVD"
+    "DVB_SUBTITLE", "DVB_SUB", "DVBSUB" -> "DVB"
     "WEBVTT" -> "VTT"
-    "HDMV_PGS_SUBTITLE" -> "PGS"
+    "HDMV_PGS_SUBTITLE", "PGSSUB" -> "PGS"
     "MOV_TEXT" -> "MOV"
     else -> upper
 }

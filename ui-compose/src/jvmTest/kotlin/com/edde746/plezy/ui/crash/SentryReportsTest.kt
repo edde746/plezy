@@ -19,6 +19,8 @@ import io.sentry.Hint
 import io.sentry.ISerializer
 import io.sentry.Sentry
 import io.sentry.SentryEnvelope
+import io.sentry.SentryEvent
+import io.sentry.protocol.Device
 import io.sentry.protocol.User
 import io.sentry.transport.ITransport
 import io.sentry.transport.RateLimiter
@@ -37,6 +39,8 @@ import kotlinx.coroutines.yield
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.Collections
+import java.util.Date
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.AfterTest
@@ -142,6 +146,49 @@ class SentryReportsTest {
         }
     }
 
+    /** Sentry's Android SDK describes the device in each event: what tells a user apart goes, the hardware stays. */
+    @Test
+    fun aCrashReportKeepsTheDevicesHardwareButNotItsUsersTraits() {
+        val event = SentryEvent().apply {
+            contexts.setDevice(
+                Device().apply {
+                    id = "device-42"
+                    name = "Taylor's Pixel"
+                    locale = "nb_NO"
+                    timezone = TimeZone.getTimeZone("Europe/Oslo")
+                    bootTime = Date(0)
+                    batteryLevel = 41f
+                    batteryTemperature = 30f
+                    setCharging(true)
+                    model = "Pixel 9"
+                    freeMemory = 1024L
+                },
+            )
+        }
+
+        event.breadcrumbs = listOf(
+            Breadcrumb().apply {
+                type = "system"
+                category = "device.event"
+                setData("action", "BATTERY_CHANGED")
+                setData("level", 41)
+                setData("charging", true)
+            },
+        )
+
+        CrashReportScrubber(home).event(event)
+
+        assertEquals(mapOf<String, Any>("action" to "BATTERY_CHANGED"), event.breadcrumbs?.single()?.data?.toMap())
+        val device = checkNotNull(event.contexts.device)
+
+        val traits = listOf(
+            device.id, device.name, device.locale, device.timezone, device.bootTime, device.batteryLevel, device.batteryTemperature,
+            device.isCharging,
+        )
+        assertEquals(List(traits.size) { null }, traits)
+        assertEquals("Pixel 9" to 1024L, device.model to device.freeMemory)
+    }
+
     /**
      * A native crash goes out as the tracker symbolicates one: an unhandled exception with its frames oldest first at
      * their addresses, and the libraries they ran in as debug images by id, their paths without the home directory.
@@ -205,6 +252,44 @@ class SentryReportsTest {
             }
         } finally {
             cache.toFile().deleteRecursively()
+        }
+    }
+
+    /** Turned off with a report still on its way out: the thread the reports are followed on, the UI's, goes on. */
+    @Test
+    fun turningReportsOffLeavesTheThreadFreeWhileSentryCloses(): Unit = runBlocking {
+        val follower = Executors.newSingleThreadExecutor()
+        val following = follower.asCoroutineDispatcher()
+        val closing = CompletableDeferred<Unit>()
+        val sending = CountDownLatch(1)
+        try {
+            AppBootstrap.product(DatabaseFactory.inMemory(), MemorySecrets(), BuildFlavor.SIDELOADED, "1.2.3", Startup()).use { boot ->
+                val started = CompletableDeferred<Unit>()
+                val follow = SentryReports.follow(boot.crashReports(ReleaseChannel.DEVELOPMENT, "http://public@127.0.0.1:9/1"), CoroutineScope(following)) { configure ->
+                    Sentry.init { options ->
+                        configure(options)
+                        options.setTransportFactory { o, _ ->
+                            object : ITransport by RecordingTransport(o.serializer, sent) {
+                                override fun close(isRestarting: Boolean) {
+                                    closing.complete(Unit)
+                                    sending.await()
+                                }
+                            }
+                        }
+                    }
+                    started.complete(Unit)
+                }
+                withTimeout(10_000) { started.await() }
+                boot.graph.data.deviceSettings.set(AppSettings.crashReporting, false)
+                withTimeout(10_000) { closing.await() }
+                val free = CompletableDeferred<Unit>()
+                follower.execute { free.complete(Unit) }
+                withTimeout(2_000) { free.await() }
+                follow.cancel()
+            }
+        } finally {
+            sending.countDown()
+            follower.shutdown()
         }
     }
 

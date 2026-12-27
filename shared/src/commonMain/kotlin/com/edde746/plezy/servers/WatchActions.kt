@@ -45,9 +45,9 @@ class WatchActions(
         val serverId = ServerId.tryParse(item.serverId)
         val others = copies.filter { it.globalKey != item.globalKey }
         if ((offline ?: offlineMode.isOffline.value) && serverId != null) {
-            for (copy in listOf(item) + others) {
-                val copyServerId = ServerId.tryParse(copy.serverId) ?: continue
-                if (watched) offlineWatch.markAsWatched(copyServerId, copy.id) else offlineWatch.markAsUnwatched(copyServerId, copy.id)
+            val owned = (listOf(item) + others).mapNotNull { copy -> ServerId.tryParse(copy.serverId)?.let { Triple(it, copy.id, offlineWatch.owner(it)) } }
+            for ((copyServerId, id, owner) in owned) {
+                if (watched) offlineWatch.markAsWatched(copyServerId, id, owner) else offlineWatch.markAsUnwatched(copyServerId, id, owner)
             }
             return WatchMarkOutcome.QUEUED_OFFLINE
         }
@@ -59,7 +59,9 @@ class WatchActions(
         // The marks show at once; each server's answer settles its mark or takes it back.
         val shown = targets.map { (copy, copyClient) -> notifier.notifyPendingWatched(copy, watched, copyClient.cacheServerId) }
         val marked = BooleanArray(targets.size)
+        val tellTrackers: suspend () -> Unit
         try {
+            tellTrackers = trackers.prepare(item, client, watched)
             mark(client, item, watched)
             marked[0] = true
             for (i in 1 until targets.size) {
@@ -84,7 +86,7 @@ class WatchActions(
                 }
             }
         }
-        scope.launch { trackers.mark(item, client, watched) }
+        scope.launch { tellTrackers() }
         return WatchMarkOutcome.MARKED
     }
 

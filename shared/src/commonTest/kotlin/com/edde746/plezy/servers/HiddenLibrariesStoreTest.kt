@@ -1,9 +1,11 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.model.ServerId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +39,25 @@ class HiddenLibrariesStoreTest {
 
         p.hideLibrary("lib-1")
         assertEquals(1, notified)
+    }
+
+    @Test
+    fun `two libraries hidden at once are both hidden`() = runTest {
+        val prefs = FakeLibraryPreferences()
+        val p = HiddenLibrariesStore(prefs, scope = backgroundScope)
+        p.ensureInitialized()
+        val gate = CompletableDeferred<Unit>()
+        prefs.hiddenGate = gate
+
+        val first = launch { p.hideLibrary("lib-1") }
+        val second = launch { p.hideLibrary("lib-2") }
+        runCurrent()
+        gate.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(setOf("lib-1", "lib-2"), p.hiddenLibraryKeys)
+        assertEquals(setOf("lib-1", "lib-2"), prefs.hiddenLibraries())
     }
 
     @Test

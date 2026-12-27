@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import com.edde746.plezy.playback.resolve.lcgBytes
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.io.IOException
 import kotlinx.io.buffered
@@ -72,6 +73,71 @@ class TaskDownloaderTest {
         assertEquals("secret", h.transferRequests().single().headers["X-Plex-Token"])
     }
 
+    /** A task that downloads into a folder the user chose, on [DownloadsHarness.drive]. */
+    private fun driveTask(h: DownloadsHarness, id: String = "film") =
+        task(id).copy(directory = Path(h.drive, "Films").toString(), baseDirectory = BaseDirectory.ROOT)
+
+    /** What is in the download folder on the drive. */
+    private fun driveFiles(h: DownloadsHarness): List<String> = SystemFileSystem.list(Path(h.drive, "Films")).map { it.name }
+
+    @Test
+    fun aDownloadOntoAnotherDriveArrivesOnThatDriveWhateverRoomTheAppsOwnHas() = downloadsTest(fake = false) { h ->
+        h.serveCdn(bytes)
+        val downloader = h.start()
+        h.platform.capacity = VolumeCapacity(available = 0, total = 1L shl 40)
+        h.platform.volumes[h.drive.toString()] = VolumeCapacity(available = 1L shl 39, total = 1L shl 40)
+
+        downloader.enqueue(driveTask(h))
+        h.settle()
+
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertContentEquals(bytes, read(Path(h.drive, "Films", "film.mkv")))
+        assertEquals(listOf("film.mkv"), driveFiles(h))
+    }
+
+    @Test
+    fun aPartOnAnotherDriveLiesBesideItsFileAndGoesWithItsTask() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(driveTask(h).copy(retries = 0))
+        h.settle()
+        val part = h.fakeTransport.started.single()
+        assertEquals(Path(h.drive, "Films").toString(), Path(part.partPath).parent.toString())
+        writePart(part, 5000)
+        h.fakeTransport.finish("film", TransferResult.Http(500))
+        h.settle()
+        assertEquals(TaskStatus.FAILED, h.callbacks.statuses.last().status)
+        assertEquals(0, downloader.cleanUpOrphanedTempFiles())
+        assertEquals(1, driveFiles(h).size, "the bytes stay for a retry")
+
+        downloader.deleteRecord("film")
+
+        assertEquals(emptyList(), driveFiles(h))
+    }
+
+    @Test
+    fun aPauseWhileTheFinishedFileMovesIntoPlaceLeavesItComplete() = downloadsTest { h ->
+        val downloader = h.start()
+        val task = task()
+        downloader.enqueue(task)
+        h.settle()
+        writePart(h.fakeTransport.started.single(), size)
+        h.fakeTransport.progress("film", size, size)
+        h.settle()
+
+        // The pause comes when the move is done and its caller has not gone on yet.
+        h.io.after = {
+            if (SystemFileSystem.exists(Path(downloader.filePath(task)))) {
+                h.io.after = {}
+                backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { downloader.pause(task) }
+            }
+        }
+        h.fakeTransport.finish("film", TransferResult.Completed(size, null))
+        h.settle()
+
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertEquals(1, h.fakeTransport.started.size)
+    }
+
     @Test
     fun aFailedTransferIsRetriedResumingWithRangeUntilItsRetriesRunOut() = downloadsTest { h ->
         val downloader = h.start()
@@ -95,10 +161,10 @@ class TaskDownloaderTest {
         assertEquals("\"e1\"", second.validator)
         assertEquals(size, second.expectedSize)
 
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.advance(4.seconds)
         assertEquals(3, h.fakeTransport.started.size, "the second retry waits 4 s")
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.advance(60.seconds)
 
         assertEquals(3, h.fakeTransport.started.size, "no retries left")
@@ -113,6 +179,23 @@ class TaskDownloaderTest {
             ),
             h.callbacks.statusesOf("film"),
         )
+    }
+
+    @Test
+    fun aTransferThatKeepsMovingNeverRunsOutOfRetries() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task(retries = 2))
+        h.settle()
+        val total = 10L shl 20
+
+        for (attempt in 1..4) {
+            writePart(h.fakeTransport.started.last(), attempt * (1L shl 20))
+            h.fakeTransport.progress("film", attempt * (1L shl 20), total)
+            h.settle()
+            h.fakeTransport.finish("film", TransferResult.Http(500))
+            h.advance(2.seconds)
+            assertEquals(attempt + 1, h.fakeTransport.started.size, "a run that moved a megabyte is followed by the first retry")
+        }
     }
 
     @Test
@@ -193,6 +276,24 @@ class TaskDownloaderTest {
     }
 
     @Test
+    fun aProxyAnsweringForAServerThatIsAwayMakesTheTaskWaitForIt() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task(retries = 1))
+        h.settle()
+        h.fakeTransport.finish("film", TransferResult.Http(502))
+        h.advance(2.seconds)
+        h.fakeTransport.finish("film", TransferResult.Http(523))
+        h.settle()
+
+        assertEquals(TaskStatus.ENQUEUED, h.callbacks.statuses.last().status)
+        assertTrue(h.callbacks.statuses.last().waitingForServer)
+
+        downloader.retryUnreachable()
+        h.settle()
+        assertEquals(3, h.fakeTransport.started.size)
+    }
+
+    @Test
     fun aFailedTaskEnqueuedAgainContinuesFromTheBytesItKeptWithRange() = downloadsTest(fake = false) { h ->
         var answered = 0
         h.routes["cdn.example"] = { request ->
@@ -202,7 +303,7 @@ class TaskDownloaderTest {
                     HttpStatusCode.PartialContent,
                     headers(HttpHeaders.ContentRange to "bytes 0-${size - 1}/$size", HttpHeaders.ETag to "\"v1\""),
                 )
-                1 -> respond("", HttpStatusCode.ServiceUnavailable)
+                1 -> respond("", HttpStatusCode.InternalServerError)
                 else -> serveVideo(request, bytes)
             }
         }
@@ -231,7 +332,7 @@ class TaskDownloaderTest {
         downloader.enqueue(task(retries = 0))
         h.settle()
         writePart(h.fakeTransport.started.single(), 1000)
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.settle()
         assertTrue(SystemFileSystem.exists(h.temp("film")))
 
@@ -391,6 +492,45 @@ class TaskDownloaderTest {
         val last = h.fakeTransport.started.last()
         assertEquals("wifi", last.id, "a Wi-Fi-only task runs on a metered network once the policy says so")
         assertFalse(last.wifiOnly)
+    }
+
+    @Test
+    fun aFinishedTaskSettlesTheQueueOnlyWhenNoOtherMayStart() = downloadsTest { h ->
+        h.network(online = true, metered = true)
+        val downloader = h.start()
+        for (id in listOf("first", "second")) downloader.enqueue(task(id, requiresWiFi = false))
+        downloader.enqueue(task("wifi", requiresWiFi = true))
+        h.settle()
+
+        h.platform.settled = 0
+        writePart(h.fakeTransport.started.last(), 10)
+        h.fakeTransport.finish("first", TransferResult.Completed(10, null))
+        h.settle()
+        assertEquals(listOf("first", "second"), h.fakeTransport.started.map { it.id })
+        assertEquals(0, h.platform.settled, "the second one starts")
+
+        writePart(h.fakeTransport.started.last(), 10)
+        h.fakeTransport.finish("second", TransferResult.Completed(10, null))
+        h.settle()
+        assertEquals(2, h.fakeTransport.started.size)
+        assertTrue(h.platform.settled > 0, "what is left waits for Wi-Fi")
+    }
+
+    @Test
+    fun cancellingTheLastTaskWaitingToRetryLeavesNothingUnderWay() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task())
+        h.settle()
+        h.fakeTransport.finish("film", TransferResult.Http(500))
+        h.settle()
+        assertEquals(true to false, h.platform.active.last())
+        h.platform.settled = 0
+
+        downloader.cancelTasksWithIds(listOf("film"))
+        h.settle()
+
+        assertEquals(false to false, h.platform.active.last())
+        assertTrue(h.platform.settled > 0)
     }
 
     @Test
@@ -639,7 +779,7 @@ class TaskDownloaderTest {
     }
 
     @Test
-    fun aResetWhileTheTransportIsAskedStopsTheTransferItStillRuns() = downloadsTest { h ->
+    fun aCancelWhileTheTransportIsAskedStopsTheTransferItStillRuns() = downloadsTest { h ->
         h.start().enqueue(task())
         h.settle()
 
@@ -649,7 +789,7 @@ class TaskDownloaderTest {
         h.downloader.configure(h.callbacks, NOTIFICATIONS)
         val resumed = launch { h.downloader.resumeFromBackground() }
         h.settle()
-        assertEquals(1, h.downloader.reset())
+        h.downloader.cancelTasksWithIds(listOf("film"))
         h.fakeTransport.releaseReattach()
         h.settle()
         resumed.join()
@@ -674,19 +814,21 @@ class TaskDownloaderTest {
     }
 
     @Test
-    fun resetCancelsEveryTaskAndDeletesEveryRecord() = downloadsTest { h ->
+    fun cancellingARunningAndAWaitingTaskStartsNeither() = downloadsTest { h ->
         val downloader = h.start()
-        downloader.enqueue(task("a", host = "one.example"))
-        downloader.enqueue(task("b", host = "two.example"))
+        downloader.enqueue(task("a"))
+        downloader.enqueue(task("b"))
         h.settle()
         writePart(h.fakeTransport.started.single(), 100)
 
-        assertEquals(2, downloader.reset())
+        downloader.cancelTasksWithIds(listOf("a", "b"))
+        h.settle()
 
-        assertTrue(downloader.allRecords().isEmpty())
+        assertEquals(1, h.fakeTransport.started.size)
+        assertTrue(downloader.allTasks().isEmpty())
         assertFalse(SystemFileSystem.exists(h.temp("a")))
         assertEquals(TaskStatus.CANCELED, h.callbacks.statusesOf("a").last())
-        assertTrue(h.restart().allRecords().isEmpty())
+        assertEquals(TaskStatus.CANCELED, h.callbacks.statusesOf("b").last())
     }
 
     @Test

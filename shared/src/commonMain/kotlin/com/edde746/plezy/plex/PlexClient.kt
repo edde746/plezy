@@ -136,21 +136,20 @@ internal data class PlexMediaProviders(
 )
 
 /**
- * What a [PlexClient] acts as: its request configuration (endpoint, token and language, so its headers), its cache
- * scope, the providers read under that token and its authentication session.
+ * What a [PlexClient] acts as: its request configuration (endpoint, token and language, so its headers), the
+ * providers read under that token and its authentication session.
  */
 internal data class PlexClientState(
     val config: PlexConfig,
-    val profileScopeId: PlexProfileScopeId,
     val providers: PlexMediaProviders,
     val authSession: Any,
 )
 
 /**
- * One Plex Media Server for one Plezy profile. Requests go through [http], a [FailoverHttpClient] over the server's
- * prioritized endpoints: a failover candidate is validated unauthenticated against `/identity` (its machine identifier
- * must be [serverId]) before the token reaches it. The [MediaBackend] members live in this package's `PlexClient*.kt`
- * files, grouped by area.
+ * One Plex Media Server for one Plezy profile, for as long as it is held ([forProfile] makes the next profile's).
+ * Requests go through [http], a [FailoverHttpClient] over the server's prioritized endpoints: a failover candidate is
+ * validated unauthenticated against `/identity` (its machine identifier must be [serverId]) before the token reaches
+ * it. The [MediaBackend] members live in this package's `PlexClient*.kt` files, grouped by area.
  *
  * Every suspend member runs on [requests], which runs one of them at a time and takes up another while one waits for
  * its server: the client's requests and its own state stay off its caller's thread. The caller resumes with the
@@ -163,25 +162,23 @@ internal data class PlexClientState(
 class PlexClient internal constructor(
     config: PlexConfig,
     override val serverId: ServerId,
-    profileScopeId: PlexProfileScopeId,
+    val profileScopeId: PlexProfileScopeId,
     override val serverName: String?,
     internal val httpClient: HttpClient,
     override val cache: PlexApiCache,
     internal val environment: PlexClientEnvironment = PlexClientEnvironment(),
     prioritizedEndpoints: List<String> = emptyList(),
     private val events: PlexClientEvents? = null,
-    appScope: CoroutineScope,
+    private val appScope: CoroutineScope,
     private val requests: CoroutineContext = EmptyCoroutineContext,
     private val mapping: CoroutineContext = EmptyCoroutineContext,
     providers: PlexMediaProviders = PlexMediaProviders(),
     private val networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
 ) : PlexServerClient, MediaDeletionPermission {
     @Volatile
-    private var state = PlexClientState(config, profileScopeId, providers, Any())
+    private var state = PlexClientState(config, providers, Any())
 
     val config: PlexConfig get() = state.config
-
-    val profileScopeId: PlexProfileScopeId get() = state.profileScopeId
 
     internal val providers: PlexMediaProviders get() = state.providers
 
@@ -230,8 +227,8 @@ class PlexClient internal constructor(
     private var externalIds: Pair<Any, ExternalIdLookup>? = null
 
     /**
-     * The external-id lookup of the authentication session the client acts in now, with that session's cache scope and
-     * headers: another Home user starts a new one, so no answer, queued ask or fetch crosses users.
+     * The external-id lookup of the authentication session the client acts in now, with that session's headers: a new
+     * token starts a new one.
      */
     internal fun externalIdLookup(): ExternalIdLookup {
         val session = state.authSession
@@ -245,7 +242,7 @@ class PlexClient internal constructor(
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
         LogRedaction.registerServer(config.baseUrl, config.token)
-        prioritizedEndpoints.forEach(LogRedaction::registerServerUrl)
+        registerServerHosts(prioritizedEndpoints)
     }
 
     internal val http: FailoverHttpClient = FailoverHttpClient(
@@ -259,6 +256,12 @@ class PlexClient internal constructor(
         onRequestRefused = events?.let { it::onRequestRefused },
         validateCandidate = { validateFailoverCandidate(it) },
     )
+
+    /**
+     * The subtitle last stored per part since the part's row was read from the server: the row's `selected` flags are
+     * older. Read and written on [requests].
+     */
+    internal val storedSubtitlePicks = HashMap<Int, Int>()
 
     // Transcoder capability: null until probed. Concurrent callers share one probe.
     @Volatile
@@ -308,7 +311,7 @@ class PlexClient internal constructor(
 
     // Requests.
 
-    /** GET with endpoint failover; a status of 400 or more throws. */
+    /** GET with endpoint failover; any status but a 2xx throws. */
     internal suspend fun getWithFailover(
         path: String,
         query: Map<String, Any?>? = null,
@@ -330,12 +333,11 @@ class PlexClient internal constructor(
 
     /**
      * The headers a call's requests go out under, the token the URLs it hands out carry and the cache scope its
-     * answers are stored in, read from one [state]: a profile switch while the call runs can't pair one profile's
-     * answer with the other's scope or token.
+     * answers are stored in, read from one [state].
      */
     internal data class RequestContext(val cacheServerId: String, val headers: Map<String, String>, val token: String?)
 
-    internal fun captureRequestContext(): RequestContext = state.let { RequestContext(it.profileScopeId.value, it.config.headers, it.config.token) }
+    internal fun captureRequestContext(): RequestContext = state.let { RequestContext(cacheServerId, it.config.headers, it.config.token) }
 
     /** The absolute URL of a server [path] on the current endpoint, token appended. */
     internal fun absoluteUrl(path: String): String = withPlexToken(http.baseUrl.trimEnd('/') + path, config.token)
@@ -365,11 +367,14 @@ class PlexClient internal constructor(
             PlexIdentityProbe.Match
 
     /** Replaces the failover list; with [switchToFirst], moves (and persists) to its first endpoint. */
-    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) = onRequests {
-        if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
-        val target = if (switchToFirst) endpoints.first() else config.baseUrl
-        http.resetEndpoints(endpoints, currentBaseUrl = target)
-        if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
+    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) {
+        registerServerHosts(endpoints)
+        onRequests {
+            if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
+            val target = if (switchToFirst) endpoints.first() else config.baseUrl
+            http.resetEndpoints(endpoints, currentBaseUrl = target)
+            if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
+        }
     }
 
     /** The app language changed: hub titles and generic names come back localized. No-op when unchanged. */
@@ -379,51 +384,69 @@ class PlexClient internal constructor(
         http.defaultHeaders = config.headers
     }
 
-    private var profileUpdateGeneration = 0
+    private var tokenGeneration = 0
 
     /**
-     * Switches the client to another Plex Home user in place. The root under [token] must answer with this server's
-     * machine identifier (else [MediaServerUrlException]); the providers are then re-read under it (a failure there
-     * clears them, never the commit). A newer overlapping update wins: an older one returns false without changing
-     * anything. A change of token or scope installs a new [authenticationSessionId]; re-applying the current pair keeps
-     * it.
+     * Moves the client to [token], with the providers read under it ([providersUnder]). A newer overlapping update
+     * wins: an older one returns false without changing anything. Another token installs a new
+     * [authenticationSessionId]; re-applying the current one keeps it.
      */
-    override suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean =
-        onRequests { profileUpdate(token, profileScopeId) }
-
-    private suspend fun profileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean {
-        val generation = ++profileUpdateGeneration
-        val candidateHeaders = config.copy(token = token).headers
-        try {
-            val response = getWithFailover("/", headers = candidateHeaders, timeout = MediaServerTimeouts.PLEX_PROBE)
-            if (response.data.mediaContainer()?.get("machineIdentifier").scalarString() != serverId.value) {
-                throw MediaServerUrlException("Plex profile token resolved to an unexpected server identity")
-            }
-            if (generation != profileUpdateGeneration) return false
-            val newProviders = try {
-                fetchMediaProviders(candidateHeaders)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Profile provider discovery failed; clearing profile-scoped provider state" }
-                PlexMediaProviders()
-            }
-            if (generation != profileUpdateGeneration) return false
-            val changed = config.token != token || this.profileScopeId != profileScopeId
-            state = PlexClientState(config.copy(token = token), profileScopeId, newProviders, if (changed) Any() else state.authSession)
-            http.defaultHeaders = config.headers
-            return true
+    override suspend fun applyToken(token: String): Boolean = onRequests {
+        val generation = ++tokenGeneration
+        val found = try {
+            providersUnder(token)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (generation != profileUpdateGeneration) return false
+            if (generation != tokenGeneration) return@onRequests false
             throw e
+        }
+        if (generation != tokenGeneration) return@onRequests false
+        state = PlexClientState(config.copy(token = token), found, if (config.token != token) Any() else state.authSession)
+        http.defaultHeaders = config.headers
+        if (!hasServerPrefs) scope.launch { fetchServerPrefs() }
+        true
+    }
+
+    override suspend fun forProfile(token: String, profileScopeId: PlexProfileScopeId, events: PlexClientEvents): PlexServerClient =
+        onRequestsReleasingUntaken(PlexClient::close) {
+            val found = providersUnder(token)
+            val other = PlexClient(
+                config.copy(token = token), serverId, profileScopeId, serverName, httpClient, cache, environment, http.endpoints, events, appScope,
+                requests, mapping, found, networkClassOf,
+            )
+            other.transcoderVideo = transcoderVideo
+            other.mediaDeletionAllowed = mediaDeletionAllowed
+            other.serverPrefs = serverPrefs
+            if (transcoderVideo == null) other.scope.launch { other.serverSupportsVideoTranscoding() }
+            // The server can have kept its preferences from this client's user.
+            if (!hasServerPrefs) other.scope.launch { other.fetchServerPrefs() }
+            other
+        }
+
+    /**
+     * The providers read under [token], none when that fails, once the root under it answered with this server's
+     * machine identifier (else [MediaServerUrlException]).
+     */
+    private suspend fun providersUnder(token: String): PlexMediaProviders {
+        val headers = config.copy(token = token).headers
+        val response = getWithFailover("/", headers = headers, timeout = MediaServerTimeouts.PLEX_PROBE)
+        if (response.data.mediaContainer()?.get("machineIdentifier").scalarString() != serverId.value) {
+            throw MediaServerUrlException("Plex profile token resolved to an unexpected server identity")
+        }
+        return try {
+            fetchMediaProviders(headers)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Provider discovery under a new token failed; going on without providers" }
+            PlexMediaProviders()
         }
     }
 
     // Server state.
 
-    /** Reads the providers again; an answer read under a token or profile replaced meanwhile is dropped. */
+    /** Reads the providers again; an answer read under a token replaced meanwhile is dropped. */
     internal suspend fun refreshMediaProviders() {
         val session = state.authSession
         val found = fetchMediaProviders()
@@ -448,7 +471,8 @@ class PlexClient internal constructor(
             // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
             val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
             throwIfHttpError(response)
-            if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+            // Anything else is not the server: a captive portal's or a proxy's page comes with a 200 too.
+            if (response.data is JsonObject) HealthStatus.ONLINE else HealthStatus.OFFLINE
         }
     } catch (e: CancellationException) {
         throw e
@@ -520,7 +544,9 @@ class PlexClient internal constructor(
         onPage: ((List<MediaItem>) -> Unit)?,
     ): List<MediaItem> = onRequests { fetchFolderChildrenImpl(folder, libraryId, libraryTitle) }
 
-    override suspend fun fetchItem(id: String): MediaItem? = onRequests { fetchItemImpl(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = onRequests { fetchItemImpl(id, cached) }
+
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = onRequests { fetchItemsImpl(ids) }
 
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
 
@@ -584,7 +610,8 @@ class PlexClient internal constructor(
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> =
         onRequests { searchPeopleImpl(query, limit, excludedLibraryIds) }
 
-    override suspend fun markWatched(item: MediaItem) = onRequests { markWatchedImpl(item) }
+    /** Each scrobble counts one play, stamped as it arrives: Plex takes no time for it. */
+    override suspend fun markWatched(item: MediaItem, playedAt: Instant?) = onRequests { markWatchedImpl(item) }
 
     override suspend fun markUnwatched(item: MediaItem) = onRequests { markUnwatchedImpl(item) }
 

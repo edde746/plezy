@@ -47,8 +47,8 @@ data class SeerrSettingsUiState(
 /** "Disconnect Seerr?" with its body, a destructive confirm and a cancel. */
 data class SeerrDisconnectConfirm(val title: String, val message: String, val confirmLabel: String, val cancelLabel: String)
 
-/** The Seerr settings screen's store; call everything on the main thread, [release] ends it. */
-class SeerrSettingsStore internal constructor(private val accounts: SeerrAccounts, parentScope: CoroutineScope) {
+/** [profileId]'s Seerr settings screen's store; call everything on the main thread, [release] ends it. */
+class SeerrSettingsStore internal constructor(private val accounts: SeerrAccounts, private val profileId: String, parentScope: CoroutineScope) {
     private val scope = parentScope.childScope()
 
     /** The session last shown, kept so the screen keeps its content while it closes. */
@@ -85,7 +85,7 @@ class SeerrSettingsStore internal constructor(private val accounts: SeerrAccount
         if (!confirming) return
         confirming = false
         publish()
-        scope.launch { accounts.disconnect() }
+        scope.launch { accounts.disconnect(profileId) }
     }
 
     fun release() {

@@ -1,5 +1,8 @@
 package com.edde746.plezy.ui.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -108,6 +111,20 @@ class PlayerTextInputTest {
                 assertEquals(InputEvent.KeyUp(InputKey.BACKSPACE), keys[1], "$formFactor")
             }
         }
+    }
+
+    /** The next episode under the open page: its own title is in the field, and searches from there on. */
+    @Test
+    fun anotherVideoStartsTheTitleOver() = runComposeUiTest {
+        val recorder = Recorder()
+        var shown by mutableStateOf(search.copy(title = "One", item = "1"))
+        player(FormFactor.HANDHELD, onCommand = { recorder.commands += it }, onInput = recorder.onInput) {
+            testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = shown)
+        }
+        onNode(hasSetTextAction()).performTextReplacement("One edited")
+        shown = shown.copy(title = "Two", item = "2")
+        waitForIdle()
+        onNode(hasSetTextAction() and hasText("Two")).assertExists()
     }
 
     private companion object {

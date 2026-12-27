@@ -117,6 +117,24 @@ class PlexLibraryEventSocketTest {
         channel.dispose()
     }
 
+    /** What Plex 1.43 sends when a collection or an item is deleted: the item's own type, in a state of its own. */
+    @Test
+    fun `an entry in the deleted state is a removal`() = runTest {
+        val channel = socket()
+        val events = collect(channel)
+        channel.start()
+        runCurrent()
+
+        connector.connections.single().push(timeline(entry(9, type = 18)))
+        runCurrent()
+
+        val event = events.single()
+        assertTrue(event.itemsRemoved)
+        assertFalse(event.itemsAdded)
+        assertEquals(setOf("10141"), event.removedItemIds)
+        channel.dispose()
+    }
+
     @Test
     fun `a malformed frame does not kill the channel`() = runTest {
         val channel = socket()

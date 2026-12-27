@@ -152,7 +152,7 @@ fun <T> ShelfRow(
         focus.keep(items.mapTo(HashSet()) { key(it) })
         if (follow != null) focus.displaced = followed?.displaced
         if (target == null) return@SideEffect
-        if (focus.inRow) {
+        if (focus.inRow && !focus.onEnd) {
             focus.followed = target
             focus.handOff = HandOff(target)
             focusHost?.startHandOff(focus)
@@ -210,6 +210,7 @@ fun <T> ShelfRow(
                 Box(
                     Modifier.focusRequester(focus.requester(itemKey)).onFocusChanged {
                         if (!it.hasFocus) return@onFocusChanged
+                        focus.onEnd = false
                         // Focus the user moved drops the card still to follow; focus handed to its place keeps it.
                         if (itemKey != focus.followed) focus.displaced = null
                         focus.followed = null
@@ -219,7 +220,7 @@ fun <T> ShelfRow(
                     scope.itemContent(index, item)
                 }
             }
-            if (end != null) item(key = END_KEY) { end() }
+            if (end != null) item(key = END_KEY) { Box(Modifier.onFocusChanged { if (it.hasFocus) focus.onEnd = true }, propagateMinConstraints = true) { end() } }
         }
     }
     focus.handOff?.let { pending ->
@@ -246,6 +247,9 @@ fun <T> ShelfRow(
 private class ShelfFocus<T> {
     var items: List<T> = emptyList()
     var inRow = false
+
+    /** The row's focus was last on its end element, not on a card. */
+    var onEnd = false
     var key: Any? = null
     var displaced: T? = null
     var followed: Any? = null

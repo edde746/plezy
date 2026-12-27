@@ -174,6 +174,7 @@ struct PagedTab<Item: AnyObject>: View {
                     sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
                     forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                     shape: current.shape,
+                    onRefresh: store.refreshTab,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
                     onMenu: { store.menu(cardId: $0.id) }
@@ -256,6 +257,8 @@ struct LibraryPagedGrid: View {
     var onVisible: (Int, Int) -> Void = { _, _ in }
     var onScrolling: (Bool) -> Void = { _ in }
     var onMove: () -> Void = {}
+    /// iPhone and iPad: pulling the grid down (`CardCollection.onRefresh`).
+    var onRefresh: (() -> Void)?
     let onMissing: (Int) -> Void
     let onOpen: (MediaCardUi) -> Void
     let onMenu: (MediaCardUi) -> Void
@@ -337,7 +340,7 @@ struct LibraryPagedGrid: View {
                         safeArea: outside, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: underTop,
                         onMissing: onMissing, onOpen: onOpen, onMenu: onMenu, identifier: identifier,
-                        onFocus: moveFocus
+                        onRefresh: onRefresh, onFocus: moveFocus
                     )
                     // Up and down under the bars, as a scroll view reaches, its items starting below them.
                     .ignoresSafeArea(.container, edges: .vertical)

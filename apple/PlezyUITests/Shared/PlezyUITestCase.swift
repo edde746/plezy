@@ -425,6 +425,14 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    /// Search's result titled `title`. Its label is the title, then the server and the library it is in; an episode's or
+    /// a season's is its show's title, then which one it is, and then those two.
+    func searchResult(titled title: String) -> XCUIElement {
+        let label = NSRegularExpression.escapedPattern(for: title) + "(, [^,]+){0,2}"
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label MATCHES %@", label)).firstMatch
+    }
+
     #if !os(tvOS)
     /// Waits for Search's field: on iPhone the system's search field (`searchable`), docked in the tab bar while Search's
     /// tab is picked (picked again where the app started on it), elsewhere the header row's `search.field`; fails the
@@ -1215,6 +1223,9 @@ class PlezyUITestCase: XCTestCase {
     /// Moves focus with the remote until `id` has it: down first, then up; false when it never does.
     @discardableResult
     func focus(_ id: String, presses: Int = 60) -> Bool {
+        // tvOS 27 starts an app with focus in the sidebar, which the page takes a moment later; a press before keeps it
+        // there.
+        if !id.hasPrefix("nav."), sidebarFocused { _ = waitUntil(10) { !sidebarFocused } }
         for direction in [XCUIRemote.Button.down, .up] {
             for _ in 0..<presses {
                 if focused(id) { return true }
@@ -1303,7 +1314,9 @@ class PlezyUITestCase: XCTestCase {
         let target = rows.matching(identifier: id).firstMatch
         let here = { (try? rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.snapshot())?.frame }
         for _ in 0..<20 where !focused(id) {
-            guard let from = here(), target.exists else { break }
+            // A page still coming up takes focus from the sidebar: opened again.
+            if !sidebarFocused { openSidebar() }
+            guard let from = here(), target.exists else { continue }
             XCUIRemote.shared.press(target.frame.midY > from.midY ? .down : .up)
             _ = waitUntil(2) { here() != from }
         }

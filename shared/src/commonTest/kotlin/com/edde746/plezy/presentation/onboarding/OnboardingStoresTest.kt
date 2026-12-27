@@ -11,6 +11,7 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.BootRoute
 import com.edde746.plezy.profiles.LocalProfile
+import com.edde746.plezy.profiles.local
 import com.edde746.plezy.profiles.MediaBrowserAddResult
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileHarness
@@ -22,8 +23,10 @@ import com.edde746.plezy.profiles.resources
 import com.edde746.plezy.profiles.serverJson
 import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -58,19 +61,30 @@ private class FakeHost(override val tv: Boolean = false, private val opens: Set<
     override fun open(route: Route) {
         opened += route
     }
+    val left = mutableListOf<Route>()
+    var signedOuts = 0
     override fun back() {
         backs++
+    }
+    override fun replace(from: Route, route: Route) {
+        left += from
+        opened += route
+    }
+    override fun leave(from: Route) {
+        left += from
     }
     override suspend fun connectionAdded(from: Route, pickProfile: Boolean) {
         added += from to pickProfile
     }
     override suspend fun profileChosen(from: Route) = Unit
     override fun leavePicker(from: Route) = Unit
-    override fun signedOut() = Unit
+    override fun signedOut() {
+        signedOuts++
+    }
     override fun pickRequired() = Unit
     override suspend fun pickProfile(): Boolean = pickAnswer.also { picks++ }
     override suspend fun borrowInto(profileId: String): Boolean = borrowAnswer.also { borrows += profileId }
-    override fun openUrl(url: String, mode: BrowserMode): Boolean {
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean {
         urls += mode to url
         return mode in opens
     }
@@ -330,6 +344,27 @@ class AddMediaBrowserStoreTest {
     }
 
     @Test
+    fun `an address answering only without encryption is filled in and used once the user continues`() = profileTest { h ->
+        h.server(quickConnect = false)
+        val answer = h.jellyfinServer
+        h.jellyfinServer = { req -> if (req.url.protocol.name == "https") respond("<html></html>") else answer(req) }
+        val store = h.store(FakeHost())
+        advanceTimeBy(5_000)
+        store.setUrls("192.168.1.10:8096")
+
+        store.findServer()
+        advanceTimeBy(20_000)
+        assertEquals("http://192.168.1.10:8096", store.state.value.urls)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://192.168.1.10:8096"), store.state.value.error)
+        assertNull(store.state.value.server)
+
+        store.findServer()
+        advanceTimeBy(20_000)
+        assertEquals(FoundServer("Home", "Jellyfin 10.10.7"), store.state.value.server)
+        assertNull(store.state.value.error)
+    }
+
+    @Test
     fun `signing in again probes the expired server at once and focuses the password`() = profileTest { h ->
         h.server(quickConnect = false)
         val route = Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null, url = "http://192.168.1.10:8096", username = "maestro")
@@ -343,6 +378,23 @@ class AddMediaBrowserStoreTest {
         assertEquals(0, state.focusUsername)
         assertFalse(state.discovering)
         assertTrue(state.localServers.isEmpty())
+    }
+
+    @Test
+    fun `on TV Quick Connect waits for the user at a plain address nobody typed`() = profileTest { h ->
+        h.server(quickConnect = true)
+        val answer = h.jellyfinServer
+        h.jellyfinServer = { req -> if (req.url.protocol.name == "https") throw ConnectTimeoutException("down") else answer(req) }
+        val store = h.store(FakeHost(tv = true))
+        store.setUrls("192.168.1.10")
+
+        store.findServer()
+        advanceTimeBy(20_000)
+
+        assertEquals("http://192.168.1.10:8096", store.state.value.urls)
+        assertTrue(store.state.value.quickConnectAvailable)
+        assertNull(store.state.value.quickConnectCode)
+        assertEquals(1, store.state.value.focusUsername)
     }
 
     @Test
@@ -391,6 +443,27 @@ class AddMediaBrowserStoreTest {
         assertEquals(listOf<Pair<Route, Boolean>>(Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null) to false), host.added)
         assertEquals("maestro", h.services.active.value?.displayName)
         assertIs<LocalProfile>(h.services.active.value)
+    }
+
+    @Test
+    fun `a sign in finished after another profile took over adds the server to the profile it began as`() = profileTest { h ->
+        h.server(quickConnect = false)
+        for (id in listOf("local-b", "local-a")) h.data.profiles.upsert(local(id))
+        h.identity.setActiveProfileId("local-a")
+        h.startAndSettle()
+        val store = h.store(FakeHost())
+        store.setUrls("http://192.168.1.10:8096")
+        store.findServer()
+        advanceTimeBy(5_000)
+
+        h.services.switchProfile(h.services.profiles.value.single { it.id == "local-b" }, h.pinPrompt)
+        store.setUsername("maestro")
+        store.signIn()
+        advanceTimeBy(5_000)
+
+        assertEquals("local-b", h.services.active.value?.id)
+        assertEquals(1, h.bindings.listForProfile("local-a").size)
+        assertTrue(h.bindings.listForProfile("local-b").isEmpty())
     }
 
     @Test
@@ -600,6 +673,65 @@ class OnboardingNavigationTest {
         onboarding.profileChosen(Route.ProfilePicker(required = true))
         assertTrue(picked.await())
         assertEquals(Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null), navigator.current)
+    }
+
+    @Test
+    fun `a deleted profiles page leaving after the sign in took its stack leaves the sign in`() = runTest {
+        val navigator = PlezyNavigator(Route.Settings)
+        val onboarding = onboarding(navigator)
+        navigator.navigate(Route.ProfileDetail("p"))
+
+        onboarding.signedOut()
+        onboarding.leave(Route.ProfileDetail("p"))
+
+        assertEquals(listOf<Route>(Route.SignIn), navigator.backStack.value)
+
+        navigator.replaceStack(listOf(Route.Settings, Route.ProfileDetail("p"), Route.AddConnection("p")))
+        onboarding.leave(Route.ProfileDetail("p"))
+        assertEquals(listOf<Route>(Route.Settings), navigator.backStack.value)
+    }
+
+    @Test
+    fun `back on the picker a return asked for leaves the app and the pick goes on`() = runTest {
+        val navigator = PlezyNavigator(Route.Home)
+        val exits = mutableListOf<Unit>()
+        val onboarding = onboarding(navigator, exits)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        val picked = async { onboarding.pickProfileOnReturn() }
+        runCurrent()
+
+        onboarding.leavePicker(picker)
+        runCurrent()
+        assertEquals(1, exits.size)
+        assertFalse(picked.isCompleted)
+        assertEquals(listOf(Route.Home, picker), navigator.backStack.value)
+
+        onboarding.profileChosen(picker)
+        assertTrue(picked.await())
+        assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+    }
+
+    @Test
+    fun `a connection added under the picker a return asked for closes its flow and leaves the picker`() = runTest {
+        val navigator = PlezyNavigator(Route.Settings)
+        val onboarding = onboarding(navigator)
+        navigator.navigate(Route.AddConnection("p"))
+        navigator.navigate(Route.AddPlexAccount("p"))
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        val picked = async { onboarding.pickProfileOnReturn() }
+        runCurrent()
+
+        onboarding.connectionAdded(Route.AddPlexAccount("p"), pickProfile = false)
+        runCurrent()
+        assertEquals(listOf(Route.Settings, picker), navigator.backStack.value)
+        assertFalse(picked.isCompleted)
+
+        onboarding.open(Route.AddProfile)
+        onboarding.open(Route.AddConnection("q"))
+        onboarding.connectionAdded(Route.AddConnection("q"), pickProfile = false)
+        assertEquals(listOf(Route.Settings, picker), navigator.backStack.value)
+        onboarding.profileChosen(picker)
+        assertTrue(picked.await())
     }
 
     @Test
@@ -863,6 +995,36 @@ class EditConnectionStoreTest {
 
         assertEquals(1, host.backs)
     }
+
+    @Test
+    fun `a plain address nobody typed is stored only after a second save`() = profileTest { h ->
+        h.store(jellyfin())
+        val http = FakeHttp(this) { req ->
+            when {
+                req.url.protocol.name == "https" -> throw ConnectTimeoutException("down")
+                req.url.encodedPath == "/System/Info/Public" ->
+                    jsonResponse("""{"Id":"jf-machine","ServerName":"Jellyfin","Version":"10.10.7","ProductName":"Jellyfin Server"}""")
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        val host = FakeHost()
+        val store = EditConnectionStore(Route.EditConnection(jellyfin().id), h.services, h.connections, http.client, host, backgroundScope)
+        runCurrent()
+        val before = h.connections.get(jellyfin().id)
+        store.setUrls("https://away.example.com\nnas.lan")
+
+        store.save()
+        advanceTimeBy(60_000)
+        assertEquals(0, host.backs)
+        assertEquals(before, h.connections.get(jellyfin().id))
+        assertEquals("https://away.example.com\nhttp://nas.lan:8096", store.state.value.urls)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://nas.lan:8096"), store.state.value.error)
+        assertFalse(store.state.value.busy)
+
+        store.save()
+        advanceTimeBy(60_000)
+        assertEquals(1, host.backs)
+    }
 }
 
 class ProfileDetailStoreTest {
@@ -941,6 +1103,28 @@ class ProfileDetailStoreTest {
 
         assertEquals(listOf("release ${kids.id} srv-1"), h.downloads.calls)
         assertNull(h.connections.get("plex.account"))
+    }
+
+    @Test
+    fun `deleting the last profile goes to the sign in though its own page closed meanwhile`() = profileTest { h ->
+        h.services.start()
+        val kids = h.services.createLocalProfile("Kids")
+        val host = FakeHost()
+        val route = Route.ProfileDetail(kids.id)
+        // As on the main thread, a press runs at once.
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val store = ProfileDetailStore(route, h.services, h.removal, h.connections, h.bindings, PinPrompter(), host, scope)
+        advanceTimeBy(5_000)
+
+        store.delete()
+        store.confirm()
+        store.close()
+        advanceTimeBy(5_000)
+
+        assertTrue(h.data.profiles.list().isEmpty())
+        assertEquals(1, host.signedOuts)
+        assertEquals(listOf<Route>(route), host.left)
+        assertEquals(0, host.backs)
     }
 
     @Test

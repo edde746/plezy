@@ -547,29 +547,42 @@ class LibrariesStoreTest {
     }
 
     @Test
-    fun `a zero success first load during profile binding stays loading`() = runTest {
+    fun `a load during profile binding asks no server and the load after it lists the libraries`() = runTest {
         val servers = FakeLibraryServers()
-        val a = servers.add(server("A", "1" to "Movies A")).apply { error = IllegalStateException("probe timed out") }
+        servers.add(server("A", "1" to "Movies A"))
         var binding = true
         val p = store(servers, isProfileBinding = { binding })
 
         p.loadLibraries()
-        assertTrue(p.isLoading)
-        assertFalse(p.hasLoaded)
+        assertEquals(LibrariesLoadState.INITIAL, p.loadState)
+        assertEquals(emptyList(), p.titles())
 
         binding = false
-        a.error = null
         p.loadLibraries()
         assertTrue(p.hasLoaded)
         assertEquals(listOf("Movies A"), p.titles())
     }
 
     @Test
-    fun `a settled zero success first load still commits loaded empty`() = runTest {
+    fun `a settled first load that failed on every server is an error the next load clears`() = runTest {
         val servers = FakeLibraryServers()
-        servers.add(server("A")).apply { error = IllegalStateException("connection refused") }
+        val a = servers.add(server("A", "1" to "Movies A")).apply { error = IllegalStateException("connection refused") }
         val p = store(servers)
 
+        p.loadLibraries()
+        assertEquals(LibrariesLoadState.ERROR, p.loadState)
+        assertFalse(p.errorMessage.isNullOrEmpty())
+
+        a.error = null
+        p.syncToOnlineServers(ids("A"))
+        assertTrue(p.hasLoaded)
+        assertNull(p.errorMessage)
+        assertEquals(listOf("Movies A"), p.titles())
+    }
+
+    @Test
+    fun `a first load without a server to ask commits loaded empty`() = runTest {
+        val p = store(FakeLibraryServers())
         p.loadLibraries()
         assertTrue(p.hasLoaded)
         assertTrue(p.libraries.isEmpty())

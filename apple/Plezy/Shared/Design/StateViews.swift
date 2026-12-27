@@ -49,13 +49,16 @@ extension ProgressView {
 
 /// Something failed: `message` (worded by the store) under `systemImage` and, with `onRetry`, a retry button (or what
 /// the failure needs instead, `retryLabel` with `retrySystemImage`: Sign in again) that takes focus so a remote or
-/// keyboard user can act at once; without one, on a pushed tvOS screen the view holds focus (`holdsBackFocus`).
+/// keyboard user can act at once, unless `focusesRetry` is false: under a search field, which the failure comes up
+/// beneath while someone types in it. Without a button, on a pushed tvOS screen the view holds focus
+/// (`holdsBackFocus`).
 struct ErrorStateView: View {
     let message: String
     var title: String?
     var systemImage: String = "exclamationmark.circle"
     var retryLabel: String = T.shared.common.retry
     var retrySystemImage: String? = "arrow.clockwise"
+    var focusesRetry = true
     var onRetry: (() -> Void)?
 
     @FocusState private var retryFocused: Bool
@@ -74,6 +77,7 @@ struct ErrorStateView: View {
                 .accessibilityIdentifier("state.retry")
                 .focused($retryFocused)
                 .onAppear {
+                    guard focusesRetry else { return }
                     #if os(tvOS)
                     if FocusRestore.chromeHasFocus { return }
                     #endif

@@ -9,6 +9,7 @@ import com.edde746.plezy.presentation.cast.CastMediaKind
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.sun.net.httpserver.HttpServer
 import io.ktor.network.selector.SelectorManager
+import io.ktor.websocket.Frame
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -17,10 +18,12 @@ import java.net.ServerSocket
 import java.net.URI
 import java.util.Collections
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,6 +104,10 @@ class CastLoopbackTest {
 
                     override fun stopLocal() = Unit
 
+                    override fun castBegins(serverId: String, load: String) = Unit
+
+                    override fun onCast(state: CastState?) = Unit
+
                     override fun artworkUrl(serverId: String, thumb: String): String? = null
                 },
             )
@@ -110,6 +117,8 @@ class CastLoopbackTest {
             sender.choose(TV.id)
             val code = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!.code
             assertEquals(code, receiver.state.first { it.prompt != null }.prompt!!.code)
+            sender.confirmPairing()
+            delay(1.seconds)
             receiver.approve()
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 
@@ -125,6 +134,26 @@ class CastLoopbackTest {
             assertEquals("movie-1", playback.state.value?.title)
             receiver.close()
             sender.close()
+        }
+    }
+
+    @Test
+    fun `a connection that sends more than a handshake before it is let in is closed`() = runBlocking(scope.coroutineContext) {
+        withTimeout(30.seconds) {
+            val taken = CompletableDeferred<FrameTransport>()
+            val server = CastServer(selector, scope, ServerLimits(preferredPort = 0))
+            val sender = connectCast(selector, scope, "127.0.0.1", server.open { taken.complete(it) })
+            val receiver = taken.await()
+            sender.send(Frame.Binary(true, ByteArray(1_000_000)))
+            assertTrue(receiver.incoming.receiveCatching().isClosed)
+
+            val next = CompletableDeferred<FrameTransport>()
+            val known = connectCast(selector, scope, "127.0.0.1", server.open { next.complete(it) })
+            val admitted = next.await()
+            admitted.allowLargeFrames()
+            known.send(Frame.Binary(true, ByteArray(1_000_000)))
+            assertEquals(1_000_000, admitted.incoming.receive().data.size)
+            server.close()
         }
     }
 
@@ -149,8 +178,8 @@ class CastLoopbackTest {
         private val mutableState = MutableStateFlow<CastState?>(null)
         override val state: StateFlow<CastState?> = mutableState.asStateFlow()
 
-        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
-            mutableState.value = CastState(CastMediaKind.VIDEO, (item as CastItem.Video).itemId, paused = false, positionMs = 0, durationMs = 60_000, canSeek = true, from = senderName)
+        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
+            mutableState.value = CastState(CastMediaKind.VIDEO, (item as CastItem.Video).itemId, paused = false, positionMs = 0, durationMs = 60_000, canSeek = true, from = senderName, load = load)
         }
 
         override fun control(command: CastCommand) {

@@ -35,15 +35,18 @@ class OfflineWatchProvider(
         } ?: episodes.first()
     }
 
+    /** Whose a mark made now is: a mark of several copies takes each one's before it queues the first. */
+    fun owner(serverId: ServerId): OfflineWatchSyncService.ProgressOwner = syncService.owner(serverId)
+
     /** Queues a watched mark and emits its event; removes the download when the setting says so. */
-    suspend fun markAsWatched(serverId: ServerId, itemId: String) {
-        val queued = syncService.queueMarkWatched(serverId, itemId)
+    suspend fun markAsWatched(serverId: ServerId, itemId: String, owner: OfflineWatchSyncService.ProgressOwner = owner(serverId)) {
+        val queued = syncService.queueMarkWatched(serverId, itemId, owner)
         emit(serverId, itemId, watched = true, queued)
-        if (autoRemoveWatchedDownloads()) scope.launch { autoRemove(buildGlobalKey(serverId, itemId)) }
+        if (autoRemoveWatchedDownloads()) scope.launch { autoRemove(buildGlobalKey(serverId, itemId), queued.profileId) }
     }
 
-    suspend fun markAsUnwatched(serverId: ServerId, itemId: String) {
-        val queued = syncService.queueMarkUnwatched(serverId, itemId)
+    suspend fun markAsUnwatched(serverId: ServerId, itemId: String, owner: OfflineWatchSyncService.ProgressOwner = owner(serverId)) {
+        val queued = syncService.queueMarkUnwatched(serverId, itemId, owner)
         emit(serverId, itemId, watched = false, queued)
     }
 
@@ -68,9 +71,9 @@ class OfflineWatchProvider(
         )
     }
 
-    private suspend fun autoRemove(globalKey: String) {
+    private suspend fun autoRemove(globalKey: String, profileId: String?) {
         try {
-            downloads.deleteWatchedDownload(globalKey)
+            downloads.deleteWatchedDownload(globalKey, profileId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

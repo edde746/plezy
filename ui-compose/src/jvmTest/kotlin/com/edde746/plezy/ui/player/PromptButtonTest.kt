@@ -160,6 +160,49 @@ class PromptButtonTest {
     }
 
     /**
+     * On TV a button appearing while the viewer seeks on the seek bar with taps of Right (no scrub preview) leaves focus
+     * there, and the next Right seeks again; once the controls hide, the button takes focus as it does today. Brought
+     * back, the controls start at play/pause, and a button appearing then takes focus over them.
+     */
+    @Test
+    fun onTvTheButtonAppearingWhileTheViewerSeeksOnTheTimelineLeavesFocusThere() = runComposeUiTest {
+        val probe = PlayerProbe()
+        var state by mutableStateOf(testPlayerState())
+        val seeks = mutableListOf<InputKey>()
+        // The store's: Right on the focused seek bar seeks, key-up and all.
+        val onInput = { event: InputEvent ->
+            when {
+                event is InputEvent.KeyDown && event.key == InputKey.RIGHT && probe.focused == "player.scrub" -> seeks.add(event.key)
+                event is InputEvent.KeyUp && event.key == InputKey.RIGHT -> probe.focused == "player.scrub"
+                else -> false
+            }
+        }
+        player(FormFactor.TV, probe = probe, onInput = onInput) { state }
+        runOnIdle { assertEquals("player.playPause", probe.focused) }
+        press(Key.DirectionUp)
+        runOnIdle { assertEquals("player.scrub", probe.focused, "focus after Up from play/pause") }
+        repeat(3) { press(Key.DirectionRight) }
+        state = state.copy(prompt = upNext)
+        waitForIdle()
+        runOnIdle { assertEquals("player.scrub", probe.focused, "focus as the button appeared mid-seek") }
+        press(Key.DirectionRight)
+        runOnIdle {
+            assertEquals("player.scrub", probe.focused, "focus after the next Right")
+            assertEquals(4, seeks.size)
+        }
+        state = state.copy(controlsVisible = false)
+        onNodeWithContentDescription(upNext.label).assertIsFocused()
+
+        state = state.copy(prompt = null)
+        waitForIdle()
+        state = state.copy(controlsVisible = true)
+        waitForIdle()
+        runOnIdle { assertEquals("player.playPause", probe.focused) }
+        state = state.copy(prompt = intro)
+        onNodeWithContentDescription(intro.label).assertIsFocused()
+    }
+
+    /**
      * Down from the button with the controls down brings them up (the store's ShowControls) and focus lands on
      * play/pause, not back on the button; with the controls up, Down moves focus from it into the controls. Either Down
      * reaches the store first, so a move from the button counts as the viewer's input too.

@@ -256,7 +256,7 @@ class PlexCatalogSource(
             logoUrl = clearLogoWide ?: clearLogo,
             bannerUrl = metadata["banner"].trimmedText() ?: imageBanner,
             ratings = plexRatingSources(metadata),
-            nextEpisode = nextAirDate?.let { CatalogNextEpisode(airsAt = it) },
+            nextEpisode = nextAirDate?.let { CatalogNextEpisode(airsAt = it, dayOnly = true) },
             releaseDate = dateOf(metadata["originallyAvailableAt"]),
             endDate = if (isShow && continuing == false) {
                 dateOf(metadata["lastEpisodeOriginallyAvailableAt"]) ?: dateOf(metadata["lastSeasonOriginallyAvailableAt"])

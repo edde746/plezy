@@ -287,6 +287,61 @@ class BumpPhaseTest(unittest.TestCase):
         (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "2.27.0", 162), encoding="utf-8")
         self.assertIn(" M version.xcconfig", "\n".join(deploy.preflight_problems(ctx)))
 
+    def test_preflight_refuses_a_version_file_still_set_to_a_beta(self) -> None:
+        (self.root / "version.xcconfig").write_text(XCCONFIG + "VERSION_PRERELEASE = beta.13\n", encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "beta")
+        ctx = self.context(["preflight", "bump"])
+        self.assertIn("VERSION_PRERELEASE", "\n".join(deploy.preflight_problems(ctx)))
+        (self.root / "version.xcconfig").write_text(XCCONFIG + "VERSION_PRERELEASE =\n", encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "release")
+        self.assertEqual(deploy.preflight_problems(ctx), [])
+
+    def release_beta(self, build: int) -> None:
+        """A pre-release tagged on a branch of its own, on origin alone."""
+        self.git("checkout", "-q", "-b", "beta")
+        (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "3.0.0", build), encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "beta")
+        self.git("tag", "3.0.0-beta.1")
+        self.git("push", "-q", "origin", "3.0.0-beta.1")
+        self.git("checkout", "-q", "main")
+        self.git("tag", "-d", "3.0.0-beta.1")
+        self.git("branch", "-q", "-D", "beta")
+
+    def test_a_new_release_outranks_a_beta_tagged_on_another_branch(self) -> None:
+        self.release_beta(212)
+        args = SimpleNamespace(version="3.0.1", build_number=None, fresh=False, dry_run=True)
+        with mock.patch.object(deploy, "STATE_PATH", self.root / "build" / "state.json"):
+            self.assertEqual(deploy.initialize_state(args).build_number, 213)
+        self.assertEqual(self.git("tag", "--list"), "")
+
+    def test_preflight_refuses_a_build_a_released_beta_already_reached(self) -> None:
+        self.release_beta(161)
+        ctx = self.context(["preflight", "bump"])
+        self.assertIn("build 161 is not above 161", "\n".join(deploy.preflight_problems(ctx)))
+        self.state.build_number = 162
+        self.assertEqual(deploy.preflight_problems(ctx), [])
+
+    def test_the_farm_without_bump_needs_the_releases_build_committed(self) -> None:
+        committed = bump_version_text(XCCONFIG, "2.27.0", 161)
+        (self.root / "version.xcconfig").write_text(committed, encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "bump")
+        ctx = self.context(["preflight", "farm_start"])
+        self.assertNotIn("is committed as", "\n".join(deploy.preflight_problems(ctx)))
+        self.state.build_number = 213
+        # Written but not committed: the farm wouldn't build it.
+        (self.root / "version.xcconfig").write_text(bump_version_text(committed, "2.27.0", 213), encoding="utf-8")
+        self.assertIn("is committed as ('2.27.0', 161)", "\n".join(deploy.preflight_problems(ctx)))
+
+    def test_a_build_main_already_has_is_refused_for_the_farm_but_not_for_a_store_push(self) -> None:
+        self.release_beta(212)
+        (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "2.27.0", 161), encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "bump")
+        for phases in (["preflight", "bump", "farm_start"], ["preflight", "farm_start"]):
+            with self.subTest(phases=phases):
+                problems = "\n".join(deploy.preflight_problems(self.context(phases)))
+                self.assertIn("build 161 is not above 212", problems)
+        self.assertNotIn("is not above", "\n".join(deploy.preflight_problems(self.context(["preflight", "bump", "asc"]))))
+
 
 class AndroidBuildTest(unittest.TestCase):
     def test_play_builds_the_store_bundle(self) -> None:
@@ -624,6 +679,79 @@ class BuildFarmTest(unittest.TestCase):
         self.assertEqual(state.data["farm_run_id"], 11)
         self.assertNotIn("farm_dispatch", state.data)
 
+    @staticmethod
+    def _farm_state() -> State:
+        """A release whose run 11, of commit abc123, was started."""
+        return State(
+            version="2.15.0", build_number=131, done=["farm_start"], data={"release_sha": "abc123", "farm_run_id": 11}
+        )
+
+    def _failed_wait(
+        self, state: State, head: str, *later: object, version_file: str = "", save: object = None
+    ) -> mock.Mock:
+        """farm_wait on [state]'s run, which failed, with [head] and its [version_file] checked out."""
+        version_file = version_file or "MARKETING_VERSION = 2.15.0\nCURRENT_PROJECT_VERSION = 131\nVERSION_PRERELEASE =\n"
+        failed = SimpleNamespace(returncode=0, stdout=json.dumps({"status": "completed", "conclusion": "failure"}))
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(deploy, "ARTIFACTS_DIR", Path(tmp) / "artifacts"),
+            mock.patch.object(deploy, "git_output", return_value=head),
+            mock.patch.object(deploy, "head_text", return_value=version_file),
+            mock.patch.object(deploy, "run", side_effect=[failed, *later]) as run_command,
+            mock.patch.object(deploy.time, "sleep"),
+            mock.patch.object(state, "save", side_effect=save),
+        ):
+            deploy.phase_farm_wait(self._context(state))
+        return run_command
+
+    def test_wait_on_a_failed_run_of_the_release_commit_stops(self) -> None:
+        with self.assertRaisesRegex(DeployError, "run 11 concluded 'failure'"):
+            self._failed_wait(self._farm_state(), "abc123")
+
+    def test_wait_on_a_failed_run_builds_the_commit_that_fixes_it(self) -> None:
+        new_run = {"databaseId": 12, "displayTitle": "Release 2.15.0", "headSha": "def456"}
+        state = self._farm_state()
+        run_command = self._failed_wait(
+            state,
+            "def456",
+            SimpleNamespace(returncode=0, stdout=json.dumps([{"databaseId": 11}])),
+            SimpleNamespace(returncode=0, stdout=""),
+            SimpleNamespace(returncode=0, stdout=json.dumps([new_run])),
+            SimpleNamespace(returncode=0, stdout=json.dumps({"status": "completed", "conclusion": "success"})),
+            SimpleNamespace(returncode=0, stdout=""),
+        )
+        self.assertEqual((state.data["farm_run_id"], state.data["release_sha"]), (12, "def456"))
+        self.assertEqual(state.done, ["farm_start"])
+        self.assertEqual(run_command.call_args_list[-1].args[0][:4], ["gh", "run", "download", "12"])
+
+    def test_a_restart_interrupted_at_its_dispatch_is_looked_for_on_resume(self) -> None:
+        state = self._farm_state()
+        saved: list[str] = []
+        with self.assertRaises(KeyboardInterrupt):
+            self._failed_wait(
+                state,
+                "def456",
+                SimpleNamespace(returncode=0, stdout=json.dumps([{"databaseId": 11}])),
+                KeyboardInterrupt(),
+                save=lambda: saved.append(json.dumps({"done": state.done, "data": state.data})),
+            )
+        # Every checkpoint since the restart began has farm_start open and the failed run forgotten.
+        for checkpoint in map(json.loads, saved):
+            self.assertEqual(checkpoint["done"], [])
+            self.assertNotIn("farm_run_id", checkpoint["data"])
+        self.assertEqual(json.loads(saved[-1])["data"]["farm_dispatch"]["headSha"], "def456")
+
+    def test_a_restart_refuses_a_commit_of_another_build_or_a_beta(self) -> None:
+        for version_file in (
+            "MARKETING_VERSION = 2.15.0\nCURRENT_PROJECT_VERSION = 132\n",
+            "MARKETING_VERSION = 2.15.0\nCURRENT_PROJECT_VERSION = 131\nVERSION_PRERELEASE = beta.1\n",
+        ):
+            with self.subTest(version_file=version_file):
+                state = self._farm_state()
+                with self.assertRaisesRegex(DeployError, "the stores have that build"):
+                    self._failed_wait(state, "def456", version_file=version_file)
+                self.assertEqual(state, self._farm_state())
+
     def test_wait_downloads_only_the_store_artifact(self) -> None:
         state = State(version="2.15.0", build_number=131)
         state.data["farm_run_id"] = 11
@@ -763,6 +891,9 @@ class InitializeStateTest(unittest.TestCase):
         (deploy.ROOT / "version.xcconfig").write_text(
             "MARKETING_VERSION = 2.14.0\nCURRENT_PROJECT_VERSION = 130\n", encoding="utf-8"
         )
+        released = mock.patch.object(deploy, "highest_released_build", return_value=130)
+        released.start()
+        self.addCleanup(released.stop)
 
     def tearDown(self) -> None:
         deploy.ROOT = self._original_root
@@ -794,6 +925,16 @@ class InitializeStateTest(unittest.TestCase):
         self.assertEqual((state.version, state.build_number), ("2.15.0", 131))
         self.assertFalse(old_note.exists())
         self.assertEqual(State.load(), state)
+
+    def test_a_fresh_release_keeps_the_previous_one_until_its_number_is_known(self) -> None:
+        old_note = self._write_previous_release()
+        with (
+            mock.patch.object(deploy, "highest_released_build", side_effect=DeployError("offline")),
+            self.assertRaises(DeployError),
+        ):
+            deploy.initialize_state(self._args(dry_run=False))
+        self.assertTrue(old_note.exists())
+        self.assertEqual(State.load().version, "2.14.0")
 
     def test_dry_run_fresh_release_preserves_existing_outputs(self) -> None:
         old_note = self._write_previous_release()

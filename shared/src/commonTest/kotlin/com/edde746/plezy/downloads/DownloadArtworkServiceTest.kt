@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -30,7 +31,8 @@ import kotlin.test.assertTrue
 class DownloadArtworkServiceTest {
     private val data = testData()
     private val root = StorageRoot()
-    private val storage = DownloadStorageService(root.platform(), data.deviceSettings)
+    private var addresses = listOf<String>()
+    private val storage = DownloadStorageService(root.platform(), data.deviceSettings, serverAddresses = { addresses })
     private val server = ServerId("srv")
 
     @AfterTest
@@ -93,6 +95,23 @@ class DownloadArtworkServiceTest {
     }
 
     @Test
+    fun artworkSavedAtOneAddressOfAServerIsFoundAtItsOthers() = runTest {
+        storage.initialize()
+        addresses = listOf("http://192.168.0.15:8096", "https://JF.example:443/jellyfin")
+        val server = MockServer(this) { respond("image", HttpStatusCode.OK) }
+        val service = service(server)
+        val image = "/Items/1/Images/Primary?tag=p&api_key=secret"
+        val saved = service.localPath(this@DownloadArtworkServiceTest.server, addresses[0] + image)
+        writeFile(saved, "image")
+
+        val away = addresses[1] + image
+        assertEquals(saved, service.localPathSync(this@DownloadArtworkServiceTest.server, away))
+        assertTrue(service.downloadSingleArtwork(this@DownloadArtworkServiceTest.server, DownloadArtworkSpec(artworkStorageKey(away), away)))
+        assertEquals(0, server.requests.size, "the image is saved already")
+        assertNull(service.localPathSync(this@DownloadArtworkServiceTest.server, addresses[1] + image.replace("tag=p", "tag=q")), "another image")
+    }
+
+    @Test
     fun downloadSingleArtworkReplacesUnusableExistingFiles() = runTest {
         storage.initialize()
         val service = service(body = "valid image bytes")
@@ -146,5 +165,21 @@ class DownloadArtworkServiceTest {
         assertEquals(listOf(true, true), listOf(first, second).awaitAll())
         assertEquals(1, mock.requests.size)
         assertContentEquals("valid image bytes".encodeToByteArray(), read(service.localPath(server, raw)))
+    }
+
+    @Test
+    fun aDownloadCancelledDuringASharedImageLeavesTheOneWaitingForItRunning() = runTest {
+        storage.initialize()
+        val service = service(MockServer(this) { awaitCancellation() })
+        val spec = DownloadArtworkSpec("/shared.jpg", "https://example.test/shared.jpg")
+        val first = async { service.downloadSingleArtwork(server, spec) }
+        runCurrent()
+        val second = async { service.downloadSingleArtwork(server, spec) }
+        runCurrent()
+
+        first.cancel()
+        runCurrent()
+
+        assertFalse(second.await(), "it goes on without the image, which a repair fetches")
     }
 }

@@ -99,6 +99,7 @@ struct BorrowConnectionScreen: View {
 /// A Jellyfin or Emby connection's URLs (`EditConnectionStore`), one per line, and Save.
 struct EditConnectionScreen: View {
     @State private var model: StoreModel<EditConnectionStore, EditConnectionUiState>?
+    @FocusState private var saveFocused: Bool
 
     init(app: AppModel, route: any Route) {
         _model = State(initialValue: StoreModel(app.session.editConnection(route: route)) { $0.state })
@@ -127,6 +128,7 @@ struct EditConnectionScreen: View {
                     } else {
                         Button(T.shared.common.save) { model.store.save() }
                             .formRowButtonStyle()
+                            .focused($saveFocused)
                             .accessibilityIdentifier("editconnection.save")
                     }
                 }
@@ -135,6 +137,10 @@ struct EditConnectionScreen: View {
             .pageTitle(state.title)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("editconnection.screen")
+            #if os(tvOS)
+            // Save was gone while it ran, and the remote's focus with it.
+            .onChange(of: state.busy) { if !state.busy { saveFocused = true } }
+            #endif
             .task { await model.state.observe() }
         }
     }
@@ -163,6 +169,7 @@ private struct UrlsField: View {
             .submitLabel(.go)
             .onSubmit(onSubmit)
             .accessibilityIdentifier(id)
+            .keepsTypedQuotes()
             .formFieldRow()
     }
 }
@@ -172,14 +179,15 @@ private struct UrlsField: View {
 /// runs, then the servers, or "No results found" in the line's place. After it: the server's card with Change,
 /// username, password, Sign in and, where the server has it, Use Quick Connect. While Quick Connect waits, its code
 /// replaces the form, with Cancel focused. A TV starts on the URLs field; the form moves focus where the store says
-/// (`focusUsername`, `focusPassword` when signing in again, `focusCancel`).
+/// (`focusUsername`, `focusPassword` when signing in again, `focusCancel`), and on a TV back to Find server after a probe
+/// that found none.
 struct AddMediaBrowserScreen: View {
     @State private var model: StoreModel<AddMediaBrowserStore, AddMediaBrowserUiState>?
     /// The form looks for servers on the LAN: not when signing in again, which starts on the server's address.
     @State private var searches: Bool
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case urls, username, password, cancel }
+    private enum Field: Hashable { case urls, find, username, password, cancel }
 
     init(app: AppModel, route: any Route) {
         let model = StoreModel(app.session.addMediaBrowser(route: route)) { $0.state }
@@ -202,6 +210,9 @@ struct AddMediaBrowserScreen: View {
             .onChange(of: state.focusUsername) { focus = .username }
             .onChange(of: state.focusPassword) { focus = .password }
             .onChange(of: state.focusCancel) { focus = .cancel }
+            #if os(tvOS)
+            .onChange(of: state.busy) { if !state.busy, state.server == nil { focus = .find } }
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("addserver.screen")
             .task { await model.state.observe() }
@@ -259,6 +270,7 @@ struct AddMediaBrowserScreen: View {
                     StoreText(value: state.username, send: { store.setUsername(text: $0) }) { text in
                         TextField(add.username, text: text, prompt: Text(add.username))
                             .labelsHidden()
+                            .textContentType(.username)
                             .autocorrectionDisabled()
                             #if !os(macOS)
                             .textInputAutocapitalization(.never)
@@ -269,6 +281,7 @@ struct AddMediaBrowserScreen: View {
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.username")
                             .accessibilityHint(usernameError ?? "")
+                            .keepsTypedQuotes()
                             .formFieldRow()
                     }
                     if let usernameError {
@@ -277,6 +290,7 @@ struct AddMediaBrowserScreen: View {
                     StoreText(value: state.password, send: { store.setPassword(text: $0) }) { text in
                         SecureField(add.password, text: text, prompt: Text(add.password))
                             .labelsHidden()
+                            .textContentType(.password)
                             .submitLabel(.go)
                             .onSubmit { store.signIn() }
                             .focused($focus, equals: .password)
@@ -297,6 +311,7 @@ struct AddMediaBrowserScreen: View {
                         Label(add.findServer, systemImage: "magnifyingglass")
                     }
                     .formRowButtonStyle()
+                    .focused($focus, equals: .find)
                     .accessibilityIdentifier("addserver.find")
                 } else {
                     Button { store.signIn() } label: {
@@ -332,7 +347,12 @@ struct AddMediaBrowserScreen: View {
                             detail: state.addedServerIds.contains(server.id) ? add.alreadyAdded : nil,
                             enabled: !state.busy, id: "addserver.local.\(index)"
                         ) {
+                            #if os(tvOS)
+                            // The backends' marks' size: tvOS's title font drew it against the row's text.
+                            Image(systemName: "server.rack").resizable().scaledToFit().frame(width: 28, height: 28)
+                            #else
                             Image(systemName: "server.rack").font(.title3)
+                            #endif
                         } action: {
                             store.useLocalServer(server: server)
                         }

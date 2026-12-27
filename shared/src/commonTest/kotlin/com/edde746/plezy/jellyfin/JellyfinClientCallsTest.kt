@@ -184,6 +184,7 @@ class JellyfinClientCallsTest {
             call("fetchSeasonEpisodesPage") { client.fetchSeasonEpisodesPage("1", "2") }
             call("resolveTranscodedDownload") { client.resolveTranscodedDownload(film, 0, null, TranscodeQualityPreset.P720_2MBPS) }
             call("stopDownloadTranscode") { client.stopDownloadTranscode("https://jf.local/Videos/1/stream?PlaySessionId=session") }
+            call("stopTranscode") { client.stopTranscode("session") }
             call("fetchPlayableFolderDescendants") { client.fetchPlayableFolderDescendants("1") }
             call("fetchRandomLibraryVideos") { client.fetchRandomLibraryVideos("1", 10) }
             call("fetchAccountPreferences") { client.fetchAccountPreferences() }

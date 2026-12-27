@@ -41,8 +41,8 @@ enum class InstantMixOutcome { STARTED, EMPTY, SUPERSEDED }
  * @param duration the current track's, null while unknown.
  * @param sleepTimerDuration the timed sleep timer's armed length (to mark the chosen preset); null when off or in
  *   end-of-track mode.
- * @param canGoPrevious the queue has an entry before the current one, or the last under repeat-all (Previous is
- *   enabled only then).
+ * @param canGoPrevious a track is loaded: Previous restarts it, past its first seconds or as the first of the queue,
+ *   else plays the entry before.
  * @param canGoNext a manual next exists: an entry after the current one, or the first under repeat-all (Next is enabled
  *   only then).
  * @param volume 0–100, the music volume, independent of the video player's.
@@ -152,11 +152,14 @@ interface MusicPlayback {
     fun removeAt(index: Int)
     fun reorder(from: Int, to: Int)
 
-    /** Inserts after the current entry; while idle, starts a session parked paused on the first track. */
-    fun addNext(tracks: List<MediaItem>)
+    /**
+     * Inserts after the current entry; while idle, starts a session parked paused on the first track. The queue may
+     * stream from then on unless [offline]: the tracks play from downloaded copies only, as [playFromList]'s.
+     */
+    fun addNext(tracks: List<MediaItem>, offline: Boolean = false)
 
-    /** Appends; while idle, starts a session parked paused on the first track. */
-    fun addToEnd(tracks: List<MediaItem>)
+    /** Appends; otherwise as [addNext]. */
+    fun addToEnd(tracks: List<MediaItem>, offline: Boolean = false)
 
     /** Drops every entry after the current one. */
     fun clearUpcoming()

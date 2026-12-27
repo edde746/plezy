@@ -50,6 +50,23 @@ class ErrorFlowTest {
         assertEquals(listOf(ErrorAction.RETRY to true, ErrorAction.CLOSE to false), state.errorButtons)
     }
 
+    /** Play from the keyboard, a headset or the system's controls over the error is its Retry; the system's own play isn't. */
+    @Test
+    fun aPlayOverTheErrorTriesAgain() = playerTest {
+        playing()
+        sessionInfo { it.copy(failure = PlaybackFailure.Engine(EngineError("loading failed", httpStatus = 403))) }
+        dispatch(PlayerCommand.Play)
+        assertEquals(1, session.retries)
+        dispatch(PlayerCommand.TogglePause)
+        assertEquals(2, session.retries)
+        dispatch(PlayerCommand.SystemResume)
+        dispatch(PlayerCommand.Pause)
+        assertEquals(2, session.retries)
+        host.playbackAllowed = false
+        dispatch(PlayerCommand.Play)
+        assertEquals(2, session.retries, "a car that forbids video")
+    }
+
     /** mpv's error text is English: the player words an engine error in the interface language; mpv's goes to the log. */
     @Test
     fun anEngineErrorIsWordedInTheInterfaceLanguage() = playerTest {

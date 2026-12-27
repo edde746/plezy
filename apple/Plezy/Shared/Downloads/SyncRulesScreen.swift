@@ -91,6 +91,11 @@ private struct SyncRuleRowView: View {
     let removeLabel: String
     let store: SyncRulesStore
 
+    /// What the menu's and the swipe's switch does to the rule.
+    private var switchLabel: some View {
+        Label(rule.enabled ? T.shared.common.pause : T.shared.common.resume, systemImage: rule.enabled ? "pause.fill" : "play.fill")
+    }
+
     var body: some View {
         let id = "syncRules.row.\(rule.globalKey)"
         let enabled = Binding(get: { rule.enabled }, set: { store.setEnabled(globalKey: rule.globalKey, enabled: $0) })
@@ -131,17 +136,15 @@ private struct SyncRuleRowView: View {
         .contextMenu {
             Button { store.edit(globalKey: rule.globalKey) } label: { Label(T.shared.downloads.editSyncRule, systemImage: "pencil") }
                 .accessibilityIdentifier("\(id).menu.edit")
-            Toggle(isOn: enabled) { Label(rule.title, systemImage: "arrow.triangle.2.circlepath") }
+            Button { store.setEnabled(globalKey: rule.globalKey, enabled: !rule.enabled) } label: { switchLabel }
                 .accessibilityIdentifier("\(id).menu.enabled")
             Button(role: .destructive) { store.remove(globalKey: rule.globalKey) } label: { Label(removeLabel, systemImage: "trash") }
                 .accessibilityIdentifier("\(id).menu.remove")
         }
         #if os(iOS)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button { store.setEnabled(globalKey: rule.globalKey, enabled: !rule.enabled) } label: {
-                Label(rule.title, systemImage: rule.enabled ? "pause.fill" : "play.fill")
-            }
-            .tint(Palette.primary)
+            Button { store.setEnabled(globalKey: rule.globalKey, enabled: !rule.enabled) } label: { switchLabel }
+                .tint(Palette.primary)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // Red, not the destructive role: a list takes that role's row away at once, before the question is answered.

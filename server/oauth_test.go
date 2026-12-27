@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -305,6 +306,33 @@ func TestOAuthSessionLimitCountsLogicalSessions(t *testing.T) {
 	}
 }
 
+func TestOAuthOneAddressCannotTakeEverySession(t *testing.T) {
+	h := newOAuthHarness(t)
+	const ip = "5.5.5.6"
+	h.proxy.mu.Lock()
+	for i := range oauthMaxSessionsPerIP - 1 {
+		h.proxy.addSessionLocked(&oauthSession{
+			browserState: fmt.Sprintf("state-%d", i),
+			pollDigest:   digestPollSecret(fmt.Sprintf("poll-%d", i)),
+			ip:           ip,
+		})
+	}
+	h.proxy.mu.Unlock()
+
+	h.startSession(t, "mal", ip)
+	denied := postOAuthStart(t, h, "mal", ip)
+	denied.Body.Close()
+	if denied.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("session past the limit: status=%d want 429", denied.StatusCode)
+	}
+	h.startSession(t, "mal", "5.5.5.7")
+
+	h.proxy.mu.Lock()
+	h.proxy.removeSessionLocked(h.proxy.browserStates["state-0"])
+	h.proxy.mu.Unlock()
+	h.startSession(t, "mal", ip)
+}
+
 func TestOAuthStartUsesTrustedCanonicalClientIdentity(t *testing.T) {
 	t.Run("untrusted spoof rotation shares direct peer bucket", func(t *testing.T) {
 		h := newOAuthHarnessWithResolver(t, newClientIPResolver(nil))
@@ -483,6 +511,45 @@ func requestOAuthResult(rawURL string) oauthResultResponse {
 	return out
 }
 
+// requireResultAgainThenGone asks for a delivered result again, as a device
+// whose connection dropped with it does, then past the time it is kept.
+func (h *oauthHarness) requireResultAgainThenGone(t *testing.T, pollSecret, field, want string) {
+	t.Helper()
+	resultURL := h.base + "/auth/result?session=" + url.QueryEscape(pollSecret)
+	if again := requestOAuthResult(resultURL); again.err != nil || again.status != http.StatusOK || again.body[field] != want {
+		t.Fatalf("result asked for again=%+v want %s %q", again, field, want)
+	}
+	digest := digestPollSecret(pollSecret)
+	h.proxy.mu.Lock()
+	sess := h.proxy.pollDigests[digest]
+	h.proxy.mu.Unlock()
+	h.proxy.forgetResult(digest, sess)
+	if late := requestOAuthResult(resultURL); late.err != nil || late.status != http.StatusGone {
+		t.Fatalf("result past its time=%+v want 410", late)
+	}
+}
+
+func TestOAuthDeliveredResultIsForgotten(t *testing.T) {
+	h := newOAuthHarness(t)
+	h.proxy.resultKept = time.Millisecond
+	pollSecret, browserState, _ := h.startSession(t, "mal", "2.2.2.5")
+	h.redirectBack(t, "mal", "CODE", browserState).post()
+	if result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret)); result.status != http.StatusOK {
+		t.Fatalf("result=%+v", result)
+	}
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		h.proxy.mu.Lock()
+		kept := len(h.proxy.pollDigests)
+		h.proxy.mu.Unlock()
+		if kept == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the delivered result was never forgotten")
+		}
+	}
+}
+
 func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 	for _, service := range []string{"mal", "anilist"} {
 		t.Run(service, func(t *testing.T) {
@@ -497,11 +564,9 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 				t.Fatalf("browser-state result status=%d want 410", browserClaim.status)
 			}
 
-			callback := fmt.Sprintf("%s/auth/%s/callback?code=CODE123&state=%s", h.base, service, url.QueryEscape(browserState))
-			resp := httpGet(t, callback)
-			resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("callback status=%d", resp.StatusCode)
+			callback := h.redirectBack(t, service, "CODE123", browserState)
+			if got := callback.post(); got.err != nil || got.status != http.StatusOK {
+				t.Fatalf("callback=%+v", got)
 			}
 
 			result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
@@ -518,13 +583,7 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 				t.Fatalf("unexpected result: %v", result.body)
 			}
 
-			second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-			if second.err != nil {
-				t.Fatalf("second result request: %v", second.err)
-			}
-			if second.status != http.StatusGone {
-				t.Fatalf("second result status=%d want 410", second.status)
-			}
+			h.requireResultAgainThenGone(t, pollSecret, "accessToken", "tok-abc")
 
 			form := h.upstream.form()
 			if form.Get("code") != "CODE123" {
@@ -540,7 +599,7 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 	}
 }
 
-func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
+func TestOAuthConcurrentPollsGetTheSameResult(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		result oauthTokenResult
@@ -578,8 +637,6 @@ func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
 				t.Fatal("could not complete current session")
 			}
 
-			statuses := map[int]int{}
-			var winningBody map[string]any
 			for range 2 {
 				select {
 				case got := <-results:
@@ -589,39 +646,31 @@ func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
 					if got.cacheControl != "no-store, private" {
 						t.Errorf("result Cache-Control=%q", got.cacheControl)
 					}
-					statuses[got.status]++
-					if got.status == http.StatusOK {
-						winningBody = got.body
+					if got.status != http.StatusOK {
+						t.Fatalf("result status=%d want 200", got.status)
+					}
+					if tc.result.Error != "" && got.body["error"] != tc.result.Error {
+						t.Fatalf("error result=%v", got.body)
+					}
+					if tc.result.AccessToken != "" && got.body["accessToken"] != tc.result.AccessToken {
+						t.Fatalf("token result=%v", got.body)
 					}
 				case <-time.After(3 * time.Second):
 					t.Fatal("result request did not return")
 				}
 			}
-			if statuses[http.StatusOK] != 1 || statuses[http.StatusGone] != 1 {
-				t.Fatalf("statuses=%v want one 200 and one 410", statuses)
-			}
-			if tc.result.Error != "" && winningBody["error"] != tc.result.Error {
-				t.Fatalf("winning error result=%v", winningBody)
-			}
-			if tc.result.AccessToken != "" && winningBody["accessToken"] != tc.result.AccessToken {
-				t.Fatalf("winning token result=%v", winningBody)
-			}
 
 			h.proxy.mu.Lock()
 			_, hasBrowserState := h.proxy.browserStates[browserState]
-			_, hasPollDigest := h.proxy.pollDigests[digest]
 			h.proxy.mu.Unlock()
-			sess.mu.Lock()
-			storedResult := sess.result
-			sess.mu.Unlock()
-			if hasBrowserState || hasPollDigest || storedResult != nil {
-				t.Fatalf("claim left state: browser=%v poll=%v result=%v", hasBrowserState, hasPollDigest, storedResult)
+			if hasBrowserState {
+				t.Fatal("a delivered sign-in still takes the browser")
 			}
 		})
 	}
 }
 
-func TestOAuthCallbackErrorsAreGenericAndOneShot(t *testing.T) {
+func TestOAuthCallbackErrorsAreGeneric(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		callback    func(base, state string) string
@@ -663,23 +712,18 @@ func TestOAuthCallbackErrorsAreGenericAndOneShot(t *testing.T) {
 			if result.cacheControl != "no-store, private" {
 				t.Fatalf("result Cache-Control=%q", result.cacheControl)
 			}
-			second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-			if second.status != http.StatusGone {
-				t.Fatalf("second result status=%d want 410", second.status)
-			}
+			h.requireResultAgainThenGone(t, pollSecret, "error", tc.wantError)
 		})
 	}
 }
 
-func TestOAuthCallbackExchangeFailureIsOneShot(t *testing.T) {
+func TestOAuthCallbackExchangeFailureIsReported(t *testing.T) {
 	h := newOAuthHarness(t)
 	h.upstream.setReply(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 	pollSecret, browserState, _ := h.startSession(t, "mal", "2.2.2.4")
 
-	resp := httpGet(t, fmt.Sprintf("%s/auth/mal/callback?code=CODE&state=%s", h.base, url.QueryEscape(browserState)))
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Fatalf("callback status=%d want 502", resp.StatusCode)
+	if got := h.redirectBack(t, "mal", "CODE", browserState).post(); got.err != nil || got.status != http.StatusBadGateway {
+		t.Fatalf("callback=%+v want 502", got)
 	}
 	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
 	if result.status != http.StatusOK || result.body["error"] != "exchange_failed" {
@@ -688,10 +732,7 @@ func TestOAuthCallbackExchangeFailureIsOneShot(t *testing.T) {
 	if result.cacheControl != "no-store, private" {
 		t.Fatalf("result Cache-Control=%q", result.cacheControl)
 	}
-	second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-	if second.status != http.StatusGone {
-		t.Fatalf("second result status=%d want 410", second.status)
-	}
+	h.requireResultAgainThenGone(t, pollSecret, "error", "exchange_failed")
 }
 
 func TestOAuthCallbackUnknownSessionIgnored(t *testing.T) {
@@ -709,14 +750,95 @@ type oauthCallbackResponse struct {
 	err    error
 }
 
-func requestOAuthCallback(rawURL string) oauthCallbackResponse {
-	resp, err := http.Get(rawURL)
+// oauthConfirmPage is the page the provider's redirect ended on.
+type oauthConfirmPage struct {
+	action string
+	form   url.Values
+}
+
+// redirectBack plays the provider's redirect with code and reads the page's form.
+func (h *oauthHarness) redirectBack(t *testing.T, service, code, state string) oauthConfirmPage {
+	t.Helper()
+	resp := httpGet(t, fmt.Sprintf("%s/auth/%s/callback?code=%s&state=%s", h.base, service, code, url.QueryEscape(state)))
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("redirect status=%d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'none'") {
+		t.Fatalf("Content-Security-Policy=%q lets other pages frame the button", got)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store, private" {
+		t.Fatalf("Cache-Control=%q", got)
+	}
+	form := url.Values{}
+	for _, field := range regexp.MustCompile(`name="(\w+)" value="([^"]*)"`).FindAllStringSubmatch(string(body), -1) {
+		form.Set(field[1], field[2])
+	}
+	return oauthConfirmPage{action: fmt.Sprintf("%s/auth/%s/callback", h.base, service), form: form}
+}
+
+// post presses the page's button.
+func (c oauthConfirmPage) post() oauthCallbackResponse {
+	resp, err := http.PostForm(c.action, c.form)
 	if err != nil {
 		return oauthCallbackResponse{err: err}
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	return oauthCallbackResponse{status: resp.StatusCode, body: string(body)}
+}
+
+// Every pending session keeps its code until the user confirms, so what a
+// redirect can make the server keep is bounded.
+func TestOAuthCallbackKeepsNoOversizedCode(t *testing.T) {
+	h := newOAuthHarness(t)
+	_, browserState, _ := h.startSession(t, "anilist", "3.3.3.0")
+	resp := httpGet(t, fmt.Sprintf("%s/auth/anilist/callback?code=%s&state=%s",
+		h.base, strings.Repeat("c", oauthMaxCodeBytes+1), url.QueryEscape(browserState)))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("oversized code status=%d want 400", resp.StatusCode)
+	}
+
+	longest := strings.Repeat("c", oauthMaxCodeBytes)
+	if got := h.redirectBack(t, "anilist", longest, browserState).post(); got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("longest code=%+v want 200", got)
+	}
+}
+
+// Whoever started a sign-in receives its tokens, and a provider that knows the
+// app redirects at once: opening a link somebody sent must not be enough.
+func TestOAuthCallbackAsksTheUserBeforeTheExchange(t *testing.T) {
+	h := newOAuthHarness(t)
+	pollSecret, browserState, _ := h.startSession(t, "anilist", "3.3.3.0")
+	page := h.redirectBack(t, "anilist", "CODE123", browserState)
+	if got := h.upstream.exchangeCalls(); got != 0 {
+		t.Fatalf("the redirect alone made %d exchanges", got)
+	}
+
+	// The state is in the link, so whoever sent it knows it.
+	forged := page
+	forged.form = url.Values{"state": {browserState}, "confirm": {browserState}}
+	if got := forged.post(); got.err != nil || got.status != http.StatusNotFound {
+		t.Fatalf("forged confirmation=%+v want 404", got)
+	}
+	forged.form.Del("confirm")
+	if got := forged.post(); got.err != nil || got.status != http.StatusNotFound {
+		t.Fatalf("confirmation without a value=%+v want 404", got)
+	}
+	if got := h.upstream.exchangeCalls(); got != 0 {
+		t.Fatalf("forged confirmations made %d exchanges", got)
+	}
+
+	// The page reloaded, then its button pressed.
+	if got := h.redirectBack(t, "anilist", "CODE123", browserState).post(); got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("confirmation=%+v want 200", got)
+	}
+	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
+	if result.err != nil || result.status != http.StatusOK || result.body["accessToken"] != "tok-abc" {
+		t.Fatalf("result=%+v", result)
+	}
 }
 
 // A callback that arrives while the first one is still mid-exchange must be
@@ -735,10 +857,10 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 		<-releaseExchange
 	})
 	pollSecret, browserState, _ := h.startSession(t, "mal", "3.3.3.1")
-	callbackURL := fmt.Sprintf("%s/auth/mal/callback?code=CODE123&state=%s", h.base, url.QueryEscape(browserState))
+	callback := h.redirectBack(t, "mal", "CODE123", browserState)
 
 	first := make(chan oauthCallbackResponse, 1)
-	go func() { first <- requestOAuthCallback(callbackURL) }()
+	go func() { first <- callback.post() }()
 	select {
 	case <-exchangeStarted:
 	case <-time.After(3 * time.Second):
@@ -746,7 +868,7 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 	}
 
 	second := make(chan oauthCallbackResponse, 1)
-	go func() { second <- requestOAuthCallback(callbackURL) }()
+	go func() { second <- callback.post() }()
 	var replay oauthCallbackResponse
 	select {
 	case replay = <-second:
@@ -790,10 +912,43 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 	}
 }
 
+func TestOAuthBrowserClosedDuringTheExchangeStillSignsIn(t *testing.T) {
+	h := newOAuthHarness(t)
+	exchanging := make(chan struct{})
+	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	defer releaseOnce()
+	h.upstream.setTokenBarrier(func() {
+		close(exchanging)
+		<-release
+	})
+	pollSecret, browserState, _ := h.startSession(t, "mal", "3.3.3.3")
+	page := h.redirectBack(t, "mal", "CODE123", browserState)
+
+	browser, closeBrowser := context.WithCancel(context.Background())
+	defer closeBrowser()
+	req := httptest.NewRequestWithContext(browser, http.MethodPost, page.action, strings.NewReader(page.form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handled := make(chan struct{})
+	go func() {
+		h.proxy.handleCallback(httptest.NewRecorder(), req, "mal")
+		close(handled)
+	}()
+	<-exchanging
+	closeBrowser()
+	releaseOnce()
+	<-handled
+
+	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
+	if result.err != nil || result.body["accessToken"] != "tok-abc" {
+		t.Fatalf("result=%+v want the tokens", result)
+	}
+}
+
 func TestOAuthCallbackConcurrentDuplicatesExchangeOnce(t *testing.T) {
 	h := newOAuthHarness(t)
 	_, browserState, _ := h.startSession(t, "mal", "3.3.3.2")
-	callbackURL := fmt.Sprintf("%s/auth/mal/callback?code=CODE123&state=%s", h.base, url.QueryEscape(browserState))
+	callback := h.redirectBack(t, "mal", "CODE123", browserState)
 
 	const callbacks = 8
 	results := make(chan oauthCallbackResponse, callbacks)
@@ -802,7 +957,7 @@ func TestOAuthCallbackConcurrentDuplicatesExchangeOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results <- requestOAuthCallback(callbackURL)
+			results <- callback.post()
 		}()
 	}
 	wg.Wait()
@@ -876,6 +1031,18 @@ func TestOAuthRoutesReturn503WhenDisabled(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("status=%d want 503", resp.StatusCode)
+	}
+}
+
+func TestOAuthOffersAniListOnlyWithItsSecret(t *testing.T) {
+	t.Setenv("OAUTH_BASE_URL", "https://relay.invalid")
+	t.Setenv("ANILIST_CLIENT_ID", "id")
+	for secret, want := range map[string]bool{"": false, "secret": true} {
+		t.Setenv("ANILIST_CLIENT_SECRET", secret)
+		proxy, _ := oauthConfigFromEnv(newClientIPResolver(nil))
+		if _, offered := proxy.services["anilist"]; offered != want {
+			t.Fatalf("secret %q: offered=%v want %v", secret, offered, want)
+		}
 	}
 }
 

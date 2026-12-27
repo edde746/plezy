@@ -32,11 +32,14 @@ class TrackSelectorSubtitleTest {
     }
 
     @Test
-    fun `Jellyfin rows with none selected fall to the default track`() {
+    fun `Jellyfin and Emby naming no default subtitle mean off in every subtitle mode`() {
         val info = sourceInfo(subs = listOf(sourceSub(10, language = "eng"), sourceSub(11, language = "fre")))
-        val result = selector(jellyfin, info).selectSubtitleTrack(listOf(sub("1", lang = "eng"), sub("2", lang = "fre", isDefault = true)), null, null)!!
-        assertEquals(DEFAULT_TRACK, result.priority)
-        assertEquals("2", result.track.id)
+        val tracks = listOf(sub("1", lang = "eng"), sub("2", lang = "fre", isDefault = true))
+        for (backend in listOf(jellyfin, BackendKind.EMBY)) for (mode in SubtitlePlaybackMode.entries) {
+            val result = selector(backend, info, profile(defaultSubtitleLanguage = "eng", subtitleMode = mode)).selectSubtitleTrack(tracks, null, null)!!
+            assertEquals(SERVER_SELECTED, result.priority, "$backend $mode")
+            assertEquals("no", result.track.id, "$backend $mode")
+        }
     }
 
     @Test
@@ -124,7 +127,10 @@ class TrackSelectorSubtitleTest {
 
     @Test
     fun `a deadline pass turns an empty player catalog into an explicit off`() {
-        val info = sourceInfo(subs = listOf(sourceSub(3, index = 3, languageCode = "eng", codec = "srt", key = "/Subtitles/3")))
+        val info = sourceInfo(
+            defaultSubtitleStreamIndex = 3,
+            subs = listOf(sourceSub(3, index = 3, languageCode = "eng", codec = "srt", key = "/Subtitles/3")),
+        )
         val s = selector(jellyfin, info)
         assertNull(s.selectSubtitleTrack(emptyList(), null, null))
         assertEquals("no", s.selectSubtitleTrack(emptyList(), null, null, waitForPendingSource = false)?.track?.id)

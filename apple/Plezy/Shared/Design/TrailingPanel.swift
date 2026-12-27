@@ -45,11 +45,12 @@ extension View {
     /// sets it false. `onDismiss` runs once it has gone.
     func trailingPanel<Content: View>(
         isPresented: Binding<Bool>,
+        turn: @escaping () -> Int = { 0 },
         id: String,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        statePresentation(isPresented) { base, shown in
+        statePresentation(isPresented, turn: turn) { base, shown in
             base.fullScreenCover(isPresented: shown, onDismiss: onDismiss) {
                 TrailingPanel(id: id, content: content)
             }

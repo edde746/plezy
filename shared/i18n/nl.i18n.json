@@ -8,7 +8,7 @@
       "database": "Database openen…",
       "migration": "Database bijwerken…"
     },
-    "localNetworkUsage": "Plezy maakt verbinding met je mediaservers op je lokale netwerk."
+    "localNetworkUsage": "Plezy maakt verbinding met je mediaservers en cast-apparaten op je lokale netwerk."
   },
   "appIcon": {
     "title": "App-icoon",
@@ -214,7 +214,7 @@
     "viewMode": "Weergavemodus",
     "gridView": "Raster",
     "listView": "Lijst",
-    "continueWatchingAction": "Actie voor 'Doorgaan met kijken'",
+    "continueWatchingAction": "Actie voor 'Verder kijken'",
     "continueWatchingPlay": "Afspelen",
     "continueWatchingDetails": "Details openen",
     "episodeAction": "Afleveringsactie",
@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Toon de poster van elk seizoen boven het tabblad",
     "visualEffects": "Visuele effecten",
     "visualEffectsAuto": "Automatisch",
-    "visualEffectsAutoDescription": "Effecten automatisch verminderen op apparaten met laag vermogen",
+    "visualEffectsAutoDescription": "Effecten automatisch verminderen op tragere apparaten",
     "visualEffectsFull": "Volledig",
     "visualEffectsReduced": "Verminderd",
     "visualEffectsReducedDescription": "Minder animaties en illustraties met lagere resolutie",
@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Gebruik de pijltjestoetsen om door de videospelerbediening te navigeren",
     "watchTogetherRelay": "Relay voor Samen kijken",
     "watchTogetherRelayPublic": "Openbare relay",
-    "watchTogetherRelayHint": "https://mijn-relay.voorbeeld.nl",
+    "watchTogetherRelayHint": "https://mijn-relay.example.com",
     "watchTogetherRelayInvalid": "Voer een geldige HTTP- of HTTPS-basis-URL voor de relay in.",
     "crashReporting": "Crashrapportage",
     "crashReportingDescription": "Stuurt crashes en fouten naar Plezy met de appversie, het apparaatmodel en het besturingssysteem. Bestandspaden, adressen en tokens worden verwijderd.",
@@ -451,10 +451,10 @@
     "showNavBarLabels": "Labels op navigatiebalk tonen",
     "showNavBarLabelsDescription": "Tekstlabels onder de pictogrammen op de navigatiebalk weergeven",
     "startupSection": "Opstartsectie",
-    "showExploreTab": "Tabblad Ontdekken tonen",
-    "showExploreTabDescription": "Toon het tabblad Ontdekken met Plex Discover en trackers",
+    "showExploreTab": "Tabblad Verkennen tonen",
+    "showExploreTabDescription": "Toon het tabblad Verkennen met Plex Discover en trackers",
     "liveTvDefaultFavorites": "Standaard favoriete zenders",
-    "liveTvDefaultFavoritesDescription": "Toon alleen favoriete zenders bij het openen van Live TV",
+    "liveTvDefaultFavoritesDescription": "Toon alleen favoriete zenders bij het openen van Live-tv",
     "general": "Algemeen",
     "generalDescription": "Taal, opstart- en venstergedrag",
     "generalDescriptionNoWindow": "Taal en opstart",
@@ -703,12 +703,11 @@
     "markAsUnwatched": "Als ongekeken markeren",
     "markAsPlayed": "Als afgespeeld markeren",
     "markAsUnplayed": "Als niet afgespeeld markeren",
-    "removeFromContinueWatching": "Uit 'Doorgaan met kijken' verwijderen",
+    "removeFromContinueWatching": "Uit 'Verder kijken' verwijderen",
     "viewDetails": "Details bekijken",
     "showMenu": "Menu tonen",
     "goToSeries": "Ga naar serie",
     "shufflePlay": "Willekeurig afspelen",
-    "shuffleNotAvailableOffline": "Willekeurig afspelen is offline niet beschikbaar",
     "fileInfo": "Bestandsinformatie",
     "deleteEpisodeFromServer": "Aflevering verwijderen van server",
     "deleteSeasonFromServer": "Seizoen verwijderen van server",
@@ -727,7 +726,7 @@
     "confirmDeleteTarget": "${title} definitief van je server verwijderen?",
     "deleteMultipleWarning": "Dit omvat alle afleveringen en hun bestanden.",
     "deleteEpisodeCountWarning": {
-      "one": "Hiermee wordt de ${n} aflevering erin verwijderd, inclusief het bestand.",
+      "one": "Hiermee wordt de enige aflevering erin verwijderd, inclusief het bestand.",
       "other": "Hiermee worden alle ${n} afleveringen erin verwijderd, inclusief hun bestanden."
     },
     "deleteMultiPartWarning": {
@@ -866,7 +865,7 @@
       "one": "Automatisch ${n} bekeken download verwijderd",
       "other": "Automatisch ${n} bekeken downloads verwijderd"
     },
-    "removedFromContinueWatching": "Verwijderd uit 'Doorgaan met kijken'",
+    "removedFromContinueWatching": "Verwijderd uit 'Verder kijken'",
     "errorLoading": "Fout: ${error}",
     "searchPartialResults": "Sommige mediaservers konden niet worden doorzocht. Beschikbare resultaten worden getoond.",
     "liveStreamInterrupted": "De livestream is onderbroken. Druk op afspelen om het opnieuw te proberen.",
@@ -906,7 +905,7 @@
     "sleepTimerSet": "Slaaptimer ingesteld op ${label}",
     "noItemsAvailable": "Geen items beschikbaar",
     "failedToCreatePlayQueueNoItems": "Afspeelwachtrij maken mislukt — geen items",
-    "failedPlayback": "Afspelen van ${action} mislukt: ${error}",
+    "failedPlayback": "Het afspelen kon niet worden gestart: ${error}",
     "serverLimitTitle": "Afspelen mislukt",
     "serverLimitBody": "Serverfout (HTTP 500). Waarschijnlijk weigerde een bandbreedte-/transcodeerlimiet deze sessie. Vraag de eigenaar dit aan te passen.",
     "serverLimitTranscode": "Probeer transcoderen",
@@ -976,7 +975,7 @@
     "presetLoaded": "Voorinstelling geladen",
     "presetDeleted": "Voorinstelling verwijderd",
     "confirmDeletePreset": "Weet je zeker dat je deze voorinstelling wilt verwijderen?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Regel toevoegen",
     "removeLine": "Regel verwijderen",
@@ -1150,7 +1149,6 @@
     }
   },
   "discover": {
-    "title": "Ontdekken",
     "noContentAvailable": "Geen inhoud beschikbaar",
     "addMediaToLibraries": "Voeg wat media toe aan je bibliotheken",
     "continueWatching": "Verder kijken",
@@ -1170,7 +1168,6 @@
     "cast": "Acteurs",
     "extras": "Trailers en extra's",
     "studio": "Studio",
-    "rating": "Beoordeling",
     "director": "Regisseur",
     "directors": "Regisseurs",
     "movie": "Film",
@@ -1309,7 +1306,6 @@
       "playCount": "Aantal afspelingen",
       "productionYear": "Productiejaar",
       "runtime": "Speelduur",
-      "officialRating": "Officiële beoordeling",
       "premiereDate": "Premièredatum",
       "airTime": "Uitzendtijd",
       "studio": "Studio",
@@ -1390,6 +1386,7 @@
   },
   "startup": {
     "failedTitle": "Plezy kon niet starten",
+    "windowFailed": "Plezy kon zijn venster niet openen. Het heeft een Wayland-sessie nodig op Linux, of een videokaart met Direct3D 12 op Windows.",
     "failedBody": "Er is iets misgegaan tijdens het opstarten. De onderstaande details laten zien wat er misging.",
     "phaseLabel": "Stap",
     "copyDetails": "Details kopiëren",
@@ -1401,7 +1398,10 @@
     "resetData": "Appgegevens resetten",
     "resetConfirmTitle": "Appgegevens resetten?",
     "resetExplanation": "Bij het resetten worden je aangemelde servers en profielen, je instellingen en je downloads met hun bestanden verwijderd. Bestanden in een downloadmap die je zelf hebt gekozen, blijven behouden. Daarna meld je je opnieuw aan.",
-    "resetFailed": "De appgegevens konden niet worden gereset."
+    "resetFailed": "De appgegevens konden niet worden gereset.",
+    "skipImport": "Starten zonder de oude gegevens",
+    "skipImportConfirmTitle": "Starten zonder de oude gegevens?",
+    "skipImportExplanation": "Plezy kon de servers, profielen, instellingen en downloads van de vorige versie niet overnemen. Je kunt opnieuw beginnen en je opnieuw aanmelden; later probeert Plezy ze niet meer over te nemen. De oude bestanden blijven op dit apparaat staan."
   },
   "navigation": {
     "libraries": "Media",
@@ -1448,6 +1448,7 @@
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
     "alreadyOnList": "Staat al op je lijst",
+    "entryInUse": "Niet verwijderd: het item bevat voortgang of een beoordeling die ermee zou worden verwijderd.",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
     "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",
@@ -1484,6 +1485,7 @@
       "seasonsAvailable": "${available}/${total} seizoenen",
       "nextEpisodeIn": "Afl. ${episode} over ${duration}",
       "nextAiringIn": "Volgende over ${duration}",
+      "nextAiringOn": "Volgende op ${date}",
       "episodesShort": {
         "one": "${n} afl.",
         "other": "${n} afl."
@@ -1639,7 +1641,6 @@
     "serverUnavailable": "De live-tv-server is niet beschikbaar.",
     "serverNotConnected": "De live-tv-server is niet verbonden.",
     "noPrograms": "Geen programmagegevens beschikbaar",
-    "liveStreamFailed": "Livestream mislukt",
     "unknownProgram": "Onbekend programma",
     "unknownHub": "Onbekend",
     "channelNumber": "Kanaal ${number}",
@@ -2059,6 +2060,7 @@
     "keepSynced": "Gesynchroniseerd houden",
     "downloadOnce": "Eenmalig downloaden",
     "keepNUnwatched": {
+      "one": "${n} ongekeken aflevering behouden",
       "other": "${n} ongekeken afleveringen behouden"
     },
     "editSyncRule": "Synchronisatieregel bewerken",
@@ -2157,6 +2159,7 @@
       "other": "${completed}/${n} afleveringen"
     },
     "errorFileNotFound": "Bestand niet gevonden (404)",
+    "errorFileGone": "Het bestand staat niet meer op dit apparaat. Probeer het opnieuw om het nogmaals te downloaden.",
     "errorDownloadNotAllowed": "Downloaden niet toegestaan door de server (403)",
     "errorDownloadFailed": "Download mislukt",
     "errorDownloadFailedWithReason": "Download mislukt: ${reason}",
@@ -2415,6 +2418,7 @@
     "requestFailed": "Aanvraag mislukt: ${error}",
     "requestsLoadFailed": "Aanvraagopties konden niet worden geladen",
     "nothingToRequest": "Alles is al beschikbaar of aangevraagd.",
+    "seriesUnknown": "Seerr kan niet bepalen om welke serie het gaat. Vraag de serie aan op je Seerr-website.",
     "statusAvailable": "Beschikbaar",
     "statusPartiallyAvailable": "Gedeeltelijk beschikbaar",
     "statusRequested": "Aangevraagd",
@@ -2529,6 +2533,7 @@
     "quickConnectPollRejected": "Quick Connect-polling is door de server geweigerd",
     "serverTimedOut": "De server heeft niet op tijd gereageerd",
     "untrustedCertificate": "${url} heeft een certificaat dat dit apparaat niet vertrouwt. Corrigeer het certificaat of typ http:// aan het begin van het adres om zonder versleuteling verbinding te maken.",
+    "onlyUnencrypted": "Deze server antwoordt alleen zonder versleuteling, op ${url}. Probeer het opnieuw om dat adres te gebruiken.",
     "responseNotJson": "Het serverantwoord was geen geldige JSON",
     "responseMissingIdentity": "In het antwoord ontbreekt een ID of servernaam — is dit een ${product}-server?",
     "probeFailed": "Kon de server niet bereiken: ${error}",
@@ -2725,7 +2730,7 @@
       }
     },
     "options": {
-      "title": "Meer regelaars",
+      "title": "Opties",
       "videoFit": "Beeldverhouding",
       "fit": {
         "contain": "Letterbox",

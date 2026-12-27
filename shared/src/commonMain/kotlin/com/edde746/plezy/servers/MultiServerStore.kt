@@ -9,7 +9,10 @@ import com.edde746.plezy.model.ServerId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -167,37 +170,39 @@ class MultiServerStore(
     suspend fun checkLiveTvAvailability() {
         if (disposed) return
         val generation = ++liveTvGeneration
-        val found = mutableListOf<LiveTvServerEntry>()
-        val probes = HashMap<ServerId, LiveTvProbe>()
+        val probes = LinkedHashMap<ServerId, LiveTvProbe>()
         val asked = visibleOnlineServerIds()
         for (serverId in asked) {
             val client = manager.client(serverId) ?: continue
-            val probe = LiveTvProbe(client, client.authenticationSessionId)
-            probes[serverId] = probe
-            try {
-                val entries = liveTvAvailability(client)
-                if (client.authenticationSessionId !== probe.authentication) continue
-                found += entries
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d(TAG, e) { "Live TV check failed for $serverId" }
-                val previous = liveTvProbes[serverId]
-                if (isTransientLiveTvFailure(e) &&
-                    client.authenticationSessionId === probe.authentication &&
-                    previous != null &&
-                    previous.client === client &&
-                    previous.authentication === probe.authentication
-                ) {
-                    found += liveTvServers.filter { it.serverId == serverId }
-                }
-            }
+            probes[serverId] = LiveTvProbe(client, client.authenticationSessionId)
+        }
+        // In parallel, so that a slow server holds up no other's answer longer than its own; found in the servers' order.
+        val found = coroutineScope {
+            probes.map { (serverId, probe) -> async(start = CoroutineStart.UNDISPATCHED) { liveTvEntries(serverId, probe) } }.awaitAll().flatten()
         }
         if (disposed || generation != liveTvGeneration) return
         liveTvServers = found.filter { manager.isServerVisible(it.serverId) }
         liveTvProbes = probes
         liveTvCheckedIds = asked.toSet()
         publish()
+    }
+
+    private suspend fun liveTvEntries(serverId: ServerId, probe: LiveTvProbe): List<LiveTvServerEntry> {
+        val client = probe.client
+        return try {
+            liveTvAvailability(client).takeIf { client.authenticationSessionId === probe.authentication }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, e) { "Live TV check failed for $serverId" }
+            val previous = liveTvProbes[serverId]
+            val keeps = isTransientLiveTvFailure(e) &&
+                client.authenticationSessionId === probe.authentication &&
+                previous != null &&
+                previous.client === client &&
+                previous.authentication === probe.authentication
+            if (keeps) liveTvServers.filter { it.serverId == serverId } else emptyList()
+        }
     }
 
     /** Stops following the manager and discards Live TV checks in flight. */

@@ -174,6 +174,18 @@ class PersonStoreTest {
     }
 
     @Test
+    fun `a blank card far down loads every page up to it`() = runTest {
+        titles = (1..900).map { MediaItem(id = "t$it", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = "Title $it") }
+        val store = store()
+        runCurrent()
+        // Two of the cards a fling stopped at, one after the other.
+        store.ensureLoaded(610)
+        store.ensureLoaded(650)
+        runCurrent()
+        assertEquals(800, store.state.value.grid.items.size)
+    }
+
+    @Test
     fun `a failed later page shows Retry keeps the loaded cards and Retry loads it`() = runTest {
         val store = store()
         runCurrent()

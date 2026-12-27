@@ -31,6 +31,13 @@ internal interface GamepadSource : AutoCloseable {
     override fun close() = pause()
 }
 
+/** [sources] read as one. */
+internal class GamepadSources(private vararg val sources: GamepadSource) : GamepadSource {
+    override fun resume() = sources.forEach { it.resume() }
+
+    override fun pause() = sources.forEach { it.pause() }
+}
+
 /** What a [GamepadSource] reads, called on its thread. */
 internal interface GamepadEvents {
     fun button(button: GamepadButton, down: Boolean)

@@ -51,16 +51,22 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the run's
-    /// `PLEX_SERVER` behind a proxy that holds each request): never the offline shell, which opens on Downloads.
+    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the test's
+    /// proxy holds each request for 2 s): never the offline shell, which opens on Downloads.
     func testPlexSignInShowsHome() {
-        signInToPlex()
+        guard let upstream = URL(string: Self.testPlex), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testPlex)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.delayAll(by: 2)
+        signInToPlex(proxy.url)
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         let offline = element("downloads.screen")
         _ = waitUntil(90) { hub.exists || offline.exists }
         shot("plex sign-in")
         if offline.exists { fail("the Plex sign-in ended offline, on Downloads") }
         if !hub.exists { fail("Home shows none of the Plex server's hubs") }
+        XCTAssertFalse(proxy.log.isEmpty, "the Plex server was reached without the proxy")
     }
 
     /// Signed in through Plex's QR code, an episode row's menu on Maestro Show's page offers Edit..., which opens the
@@ -72,8 +78,7 @@ final class OnboardingTests: PlezyUITestCase {
         let field = requireSearchField()
         field.tap()
         field.typeText("Maestro Show")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
+        let result = searchResult(titled: "Maestro Show")
         if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
         _ = waitUntil(5) { result.isHittable }
         result.tap()
@@ -122,8 +127,7 @@ final class OnboardingTests: PlezyUITestCase {
         let field = requireSearchField()
         field.tap()
         field.typeText(title)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         result.tap()
@@ -214,6 +218,31 @@ final class OnboardingTests: PlezyUITestCase {
         _ = waitUntil(5) { !element("signin.error").exists }
         require("signin.error", timeout: 30, "the expiry again after Retry's new code expires")
         XCTAssertFalse(element("signin.qr").exists, "still the QR page after Retry")
+    }
+
+    /// A profile's name changed in its detail shows Save under it, which saves it: the detail's title and the picker's
+    /// tile have it. Unchanged, it shows none.
+    func testProfileNameSavedWithItsButton() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.tile.0.manage", "the profile's Manage")
+        require("profile.name", "the profile's name")
+        XCTAssertFalse(element("profile.name.save").exists, "Save shows with the name unchanged")
+        type("X", into: "profile.name", "the profile's name")
+        shot("profile name changed")
+        activate("profile.name.save", "the name's Save")
+        requireGone("profile.name.save", "Save goes once the name is saved")
+        shot("profile name saved")
+        #if os(tvOS)
+        pressAndSettle(.menu)
+        #elseif os(macOS)
+        app.buttons.matching(identifier: "chevron.backward").firstMatch.click()
+        #else
+        backButton.tap()
+        #endif
+        let tile = require("picker.tile.0", "the picker again")
+        XCTAssertTrue(waitUntil(10) { tile.label.contains("X") }, "the picker's tile has no new name: \(tile.label)")
     }
 
     #if os(iOS)
@@ -471,6 +500,86 @@ final class OnboardingTests: PlezyUITestCase {
     }
     #endif
 
+    #if !os(tvOS)
+    #if os(macOS)
+    /// A server's address keeps its hyphens and quotes as typed; a name typed after it in the same window (one field
+    /// editor for both) reads as one typed before it.
+    func testAnAddressStaysAsTypedAndANameAsBefore() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        let typed = "it's--it "
+        func goBack() {
+            // Lets the page before come in, whose Back answers only then.
+            sleep(1)
+            app.buttons.matching(identifier: "chevron.backward").firstMatch.click()
+        }
+        let nameTyped = { () -> String in
+            self.openProfiles()
+            self.activate("picker.add", "Add profile")
+            self.type(typed, into: "addprofile.name", "the new profile's name")
+            let name = self.element("addprofile.name").value as? String ?? "nothing"
+            self.activate("addprofile.cancel", "Cancel")
+            self.requireGone("addprofile.screen", "the new profile's page closes")
+            goBack()
+            self.require("settings.screen", "Settings again")
+            return name
+        }
+        let before = nameTyped()
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        type(typed, into: "addserver.url", "the server's URL")
+        XCTAssertEqual(element("addserver.url").value as? String, typed, "the address as typed")
+        goBack()
+        requireGone("addserver.url", "Back leaves the server's page")
+        goBack()
+        require("settings.screen", "Settings after Add connection")
+        XCTAssertEqual(nameTyped(), before, "a name typed after the address")
+    }
+    #endif
+
+    /// The PIN's pad takes a keyboard's digits with nothing clicked first, twice to confirm it, and on the Mac Delete and
+    /// Escape, which closes it. Digits typed at once, as the pad comes in, never go into the name being typed before.
+    func testPinTypedOnAKeyboard() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.add", "Add profile")
+        type("Kid", into: "addprofile.name", "the new profile's name")
+        let name = element("addprofile.name")
+        activate("profile.pin.set", "Set PIN")
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
+        require("pin.dialog", "the PIN dialog")
+        #if os(macOS)
+        // XCUITest sends no Escape or Delete press on iPhone and iPad.
+        app.typeKey(.escape, modifierFlags: [])
+        #else
+        activate("pin.cancel", "the pad's Cancel")
+        #endif
+        requireGone("pin.dialog", "the PIN dialog closes")
+        XCTAssertEqual(name.value as? String, "Kid", "digits typed as the pad came in went into the name")
+
+        activate("profile.pin.set", "Set PIN again")
+        require("pin.dialog", "the PIN dialog again")
+        let entered = require("pin.entered", "the PIN's dots")
+        // Lets the pad come in, which takes no key before.
+        sleep(1)
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
+        if !waitUntil(5, { entered.label == "3/4" }) { fail("after 1, 2 and 3 typed the pad holds \(entered.label)") }
+        shot("pin typed")
+        #if os(macOS)
+        app.typeKey(.delete, modifierFlags: [])
+        if !waitUntil(5, { entered.label == "2/4" }) { fail("after Delete the pad holds \(entered.label)") }
+        app.typeKey("3", modifierFlags: [])
+        #endif
+        app.typeKey("4", modifierFlags: [])
+        if !waitUntil(5, { entered.label == "0/4" }) { fail("four digits typed ask for no confirmation: \(entered.label)") }
+        for digit in ["1", "2", "3", "4"] { app.typeKey(digit, modifierFlags: []) }
+        requireGone("pin.dialog", "the PIN confirmed closes the dialog")
+        require("profile.pin.change", "the PIN set")
+        XCTAssertEqual(name.value as? String, "Kid", "the confirmation's digits went into the name")
+    }
+    #endif
+
     #if os(tvOS)
     /// Set PIN on a new profile opens the PIN's keypad, focus on its 1, which shows it; Menu closes it.
     func testPinKeypad() {
@@ -486,6 +595,42 @@ final class OnboardingTests: PlezyUITestCase {
         shot("pin keypad")
         pressAndSettle(.menu)
         requireGone("pin.dialog", "Menu closes the PIN dialog")
+    }
+
+    /// Menu goes back from a pushed page that has nothing to focus, a server being looked for whose answer the test's proxy
+    /// holds, instead of leaving the app: from the sign-in and from Settings.
+    func testMenuGoesBackWhileAServerIsLookedFor() {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.hold(path: "/System/Info/Public")
+
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "signin.jellyfin")
+
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "addconnection.option.1")
+    }
+
+    /// On Connect to Jellyfin: Find server at `url`, whose answer is held, then Menu while it looks shows `previous`
+    /// again, the app still in front.
+    private func requireMenuGoesBackWhileSearching(_ url: String, to previous: String) {
+        type(url, into: "addserver.url", "the server's URL")
+        activate("addserver.find", "Find server")
+        require("addserver.busy", timeout: 5, "the search under way")
+        // Focus settles where it goes once the pressed row has gone.
+        sleep(1)
+        shot("looking for a server, focus on \(focusedId)")
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5) { element(previous).exists || app.state != .runningForeground }
+        if app.state != .runningForeground { return fail("Menu while a server is looked for left the app") }
+        require(previous, timeout: 5, "the page before, once Menu went back")
     }
 
     /// A new profile's PIN set with the remote, twice to confirm it: once the pad closes, focus is on the PIN row's
@@ -593,17 +738,7 @@ final class OnboardingTests: PlezyUITestCase {
     /// picture, and a video that stayed in sight asks for no profile). The video is `PLEZY_MEDIA_URL`, else the test
     /// Jellyfin's `testVideo`.
     func testProfilePickerOverTheOpenPlayer() throws {
-        let data = ["--dev-data", "pickerhold\(Int(Date().timeIntervalSince1970))"]
-        launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
-        require("settings.screen", timeout: 60, "Settings")
-        openProfiles()
-        activate("picker.add", "Add profile")
-        type("Guest", into: "addprofile.name", "the new profile's name")
-        activate("addprofile.continue", "Continue")
-        activate("addconnection.option.3", "Borrow from another profile")
-        activate("borrow.option.0", "the first profile's connection")
-        require("picker.tile.1", timeout: 30, "the picker's second profile")
-        app.terminate()
+        let data = launchDevWithTwoProfiles()
 
         let media = ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
         launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--url", media])
@@ -657,6 +792,65 @@ final class OnboardingTests: PlezyUITestCase {
         sleep(2)
         if state() != "paused" { fail("the pick started the video: \(nowPlaying.value ?? "")") }
         shot("player paused after the pick")
+    }
+
+    /// A question and a sheet open as the app is left are gone under the picker a return asks for, and there again,
+    /// unanswered, once the same profile is picked.
+    func testProfilePickerClosesWhatWasOpen() {
+        let data = launchDevWithTwoProfiles()
+        launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        activate("settings.row.logout", "Log out")
+        let cancel = app.alerts.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.exists(within: 10), "Log out asks first")
+        returnToThePicker()
+        XCTAssertFalse(cancel.exists, "the question is still up over the picker")
+        shot("picker over a question")
+        activate("picker.tile.0", "the profile")
+        requireGone("picker.tile.0", "the picker once the profile is picked")
+        XCTAssertTrue(cancel.exists(within: 10), "the question is back")
+        // Apple TV's picker takes the shell's place, a screen's sheet with it: only the question is worth a look there.
+        #if !os(tvOS)
+        cancel.tap()
+
+        activate("settings.row.playback", "Settings → Video Playback")
+        activate("settings.row.play_next_countdown", "Play Next Countdown")
+        let field = require("settings.number.field", "the countdown's sheet")
+        returnToThePicker()
+        XCTAssertFalse(field.exists, "the countdown's sheet is still up over the picker")
+        shot("picker over a sheet")
+        activate("picker.tile.0", "the profile")
+        requireGone("picker.tile.0", "the picker once the profile is picked")
+        require("settings.number.field", "the countdown's sheet again")
+        #endif
+    }
+
+    /// Leaves the development data with a second profile; the arguments that open it again.
+    private func launchDevWithTwoProfiles() -> [String] {
+        let data = ["--dev-data", "pickerhold\(Int(Date().timeIntervalSince1970))"]
+        launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.add", "Add profile")
+        type("Guest", into: "addprofile.name", "the new profile's name")
+        activate("addprofile.continue", "Continue")
+        activate("addconnection.option.3", "Borrow from another profile")
+        activate("borrow.option.0", "the first profile's connection")
+        require("picker.tile.1", timeout: 30, "the picker's second profile")
+        app.terminate()
+        return data
+    }
+
+    private func returnToThePicker() {
+        #if os(tvOS)
+        XCUIRemote.shared.press(.home)
+        #else
+        XCUIDevice.shared.press(.home)
+        #endif
+        // The app stays away a while, so its return counts as one.
+        sleep(3)
+        app.activate()
+        require("picker.tile.0", timeout: 30, "the picker on the return")
     }
 
     /// The Now Playing probe's `<name>=<value>` field (`title=…; state=…; rate=…; …`).
@@ -815,9 +1009,8 @@ final class OnboardingTests: PlezyUITestCase {
 
     #if os(iOS)
     /// From the sign-in through Plex's QR code, as the account that owns the test Plex server (`--dev-plex <server
-    /// url>`; the run's `PLEX_SERVER` when set).
-    private func signInToPlex() {
-        let plex = Self.testPlex
+    /// url>`), reached at `plex`.
+    private func signInToPlex(_ plex: String = testPlex) {
         launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }

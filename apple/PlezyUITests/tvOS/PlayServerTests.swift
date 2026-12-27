@@ -15,14 +15,25 @@ final class PlayServerTests: PlezyUITestCase {
         // It plays for 32 s before the pause.
         sleep(32)
         shot("playing")
+        let engine = require("player.engine", "the player's engine probe")
+        XCTAssertGreaterThan(position(engine), 10, "the item plays: \(reading(engine))")
         XCUIRemote.shared.press(.playPause)
         // The pause lands before the shot; nothing on screen signals it.
         sleep(2)
         shot("paused")
+        let paused = position(engine)
+        sleep(3)
+        XCTAssertEqual(position(engine), paused, accuracy: 0.5, "play/pause pauses it: \(reading(engine))")
         XCUIRemote.shared.press(.menu)
         if !element("player.video").waitForNonExistence(timeout: 5) { XCUIRemote.shared.press(.menu) }
         _ = element("player.video").waitForNonExistence(timeout: 10)
         shot("closed")
         XCTAssertFalse(element("player.video").exists, "the player is left")
+    }
+
+    /// The engine's position, from `player.engine`'s `position=<s>`.
+    private func position(_ engine: XCUIElement) -> Double {
+        let field = reading(engine).split(separator: " ").first { $0.hasPrefix("position=") }
+        return field.flatMap { Double($0.dropFirst("position=".count)) } ?? -1
     }
 }

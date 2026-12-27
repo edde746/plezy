@@ -6,13 +6,20 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.PlexProfileScopeId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -61,6 +68,10 @@ class DownloadsControllerOwnershipTest {
         }
 
         override fun resolveDownloadArtwork(item: MediaItem) = emptyList<com.edde746.plezy.backend.DownloadArtworkSpec>()
+
+        override suspend fun stampLibrary(item: MediaItem) = item
+
+        override suspend fun fetchPlaybackExtrasFromCacheOnly(itemId: String, introPattern: String?, creditsPattern: String?, forceChapterFallback: Boolean) = null
 
         override suspend fun fetchCollectionMemberships(itemIds: Set<String>) = emptyList<com.edde746.plezy.model.CollectionMembership>()
     }
@@ -304,7 +315,161 @@ class DownloadsControllerOwnershipTest {
         h.idle()
     }
 
+    @Test
+    fun aRuleStillBeingPinnedAsAnotherProfileTakesOverStaysWithItsOwn() = runTest {
+        val h = harness(profile = "profile-a")
+        val show = testMediaItem("show-1", MediaKind.SHOW, "srv", title = "Show")
+        val pinning = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val client = ClaimOnlyBackend(scopeId = PlexProfileScopeId.of(srv, "profile-a").value).apply {
+            items = { pinning.complete(Unit); release.await(); null }
+            playableDescendants = { listOf(testMediaItem("e1", MediaKind.EPISODE, "srv", grandparentId = "show-1")) }
+        }
+        h.servers.register(client)
+
+        val keptSynced = async {
+            runCatching {
+                h.controller.whileQueueing(show.globalKey) {
+                    h.controller.createSyncRule(srv, show.id, SyncRuleTarget.SHOW, 0, targetMetadata = show)
+                    h.controller.queueDownload(show, client)
+                }
+            }
+        }
+        pinning.await()
+        h.controller.setActiveProfileId("profile-b")
+        release.complete(Unit)
+
+        assertTrue(keptSynced.await().exceptionOrNull() is CancellationException)
+        h.idle()
+        assertEquals(listOf("show-1"), h.dms.data.syncRules.rules("profile-a").map { it.ratingKey }, "it runs once its profile is back")
+        assertTrue(h.dms.data.syncRules.rules("profile-b").isEmpty())
+        assertTrue(h.controller.syncRules.isEmpty())
+        assertNull(h.controller.getMetadata(show.globalKey))
+        assertTrue(h.dms.library.getDownloadOwnerKeysForProfile("profile-b").isEmpty())
+        assertTrue(h.dms.library.getAllDownloads().isEmpty())
+    }
+
     // Deletion
+
+    /** Three downloaded tracks of one album, each with its file; the files' paths by key. */
+    private suspend fun ControllerHarness.seedAlbumFiles(): Map<String, String> {
+        val tracks = listOf("t1", "t2", "t3").map(::track)
+        seed(
+            downloads = tracks.associate { it.globalKey to progress(it.globalKey) },
+            metadata = tracks.associateBy { it.globalKey } + ("srv:album-1" to testMediaItem("album-1", MediaKind.ALBUM, "srv", title = "Album")),
+        )
+        return tracks.associate { track ->
+            val path = LocalPath.join(dms.root.support, "downloads", "srv", "${track.id}.mp3")
+            writeFile(path, "audio")
+            dms.library.updateVideoFilePath(track.globalKey, path)
+            dms.putPlexMetadata("srv", track.id, plexFields("ratingKey" to track.id, "type" to "track", "title" to track.id))
+            track.globalKey to path
+        }
+    }
+
+    @Test
+    fun aDeletionAnotherProfileInterruptsLeavesEachDownloadWholeOrGone() = runTest {
+        val h = harness()
+        val files = h.seedAlbumFiles()
+        val switching = h.dms.scope.launch(Dispatchers.Unconfined) {
+            h.deletionNotifier.events.first()
+            h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        }
+
+        h.controller.deleteDownload("srv:album-1")
+        switching.join()
+        h.idle()
+
+        val kept = files.filter { (_, path) -> exists(path) }.keys
+        assertEquals(2, kept.size)
+        assertEquals(kept, h.dms.library.getAllDownloads().map { it.global_key }.toSet())
+        assertEquals(kept, h.dms.library.getDownloadOwnerKeysForProfile("test-profile"))
+    }
+
+    @Test
+    fun aDownloadQueuedWhileAnotherProfilesDeletionRunsIsMadeAnew() = runTest {
+        val dms = DmsHarness.create()
+        val held = CompletableDeferred<Unit>()
+        // The deletion holds at its document's storage grant, its first progress out.
+        val documents = DocumentTreeFake(resolveOverride = { held.await(); null })
+        val h = harness(dms, managerOf = { servers ->
+            dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = FakeNativeDownloader(), safStorage = documents, queueProcessorOverride = {})
+        })
+        val key = ownedMovie.globalKey
+        val client = ClaimOnlyBackend().apply { cacheHandle = dms.plexCache }
+        h.servers.register(client)
+        dms.putPlexMetadata("srv", ownedMovie.id, plexFields("ratingKey" to ownedMovie.id, "type" to "movie", "title" to "Owned Movie"))
+        h.seed(downloads = mapOf(key to progress(key)), metadata = mapOf(key to ownedMovie))
+        dms.library.updateVideoFilePath(key, "content://movie.mkv")
+        val deleting = async { h.controller.deleteDownload(key) }
+        until { key in h.controller.deletionProgress.value }
+
+        h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        val queueing = async(start = CoroutineStart.UNDISPATCHED) {
+            h.controller.queueDownload(ownedMovie, client)
+        }
+        until { h.controller.isQueueing(key) }
+        held.complete(Unit)
+        deleting.await()
+
+        assertEquals(1, queueing.await())
+        assertNull(dms.library.getDownloadOwner("test-profile", key))
+        assertNotNull(dms.library.getDownloadOwner(ControllerHarness.OTHER_PROFILE, key))
+        assertEquals(DownloadedMediaStatus.QUEUED.code, dms.library.getDownloadedMedia(key)?.status)
+        assertEquals(DownloadedMediaStatus.QUEUED, h.controller.downloads[key]?.status)
+    }
+
+    @Test
+    fun aRulePassEndsWithItsProfileAsksNothingAsTheNextAndRunsAgainLater() = runTest {
+        val h = harness()
+        h.seed(downloads = mapOf(ownedMovie.globalKey to progress(ownedMovie.globalKey)), metadata = mapOf(ownedMovie.globalKey to ownedMovie))
+        val listing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        class Lists(val user: String) : FakeMediaBackend("srv") {
+            init {
+                items = { null }
+            }
+
+            override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
+                asked += user
+                listing.complete(Unit)
+                release.await()
+                return LibraryPage(listOf(ownedMovie), 1, 0)
+            }
+        }
+        for (list in listOf("list-1", "list-2")) h.controller.createSyncRule(srv, list, SyncRuleTarget.PLAYLIST, 0)
+        h.servers.register(Lists("test-profile"))
+        val pass = async { h.controller.executeSyncRules(force = true) }
+        listing.await()
+
+        h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        h.servers.register(Lists("other"))
+        release.complete(Unit)
+
+        assertEquals(emptyList(), pass.await())
+        assertEquals(listOf("test-profile"), asked)
+        assertEquals(listOf(false, false), h.dms.data.syncRules.rules("test-profile").map { it.downloadLinksInitialized })
+    }
+
+    @Test
+    fun aDeletionCancelledMidwayTakesTheDownloadItBeganWhole() = runTest {
+        val h = harness()
+        val files = h.seedAlbumFiles()
+        lateinit var deleting: Job
+        h.dms.scope.launch(Dispatchers.Unconfined) {
+            h.manager.deletionProgressStream.first { it.globalKey in files }
+            deleting.cancel()
+        }
+
+        deleting = launch(start = CoroutineStart.LAZY) { h.controller.deleteDownload("srv:album-1") }
+        deleting.join()
+
+        val kept = files.filter { (_, path) -> exists(path) }.keys
+        assertEquals(2, kept.size)
+        assertEquals(kept, h.dms.library.getAllDownloads().map { it.global_key }.toSet())
+        assertEquals(kept, h.dms.library.getDownloadOwnerKeysForProfile("test-profile"))
+    }
 
     @Test
     fun deletingAnAlbumNotifiesOnceAndEmitsADeletionEventPerTrackAndTheAlbum() = runTest {

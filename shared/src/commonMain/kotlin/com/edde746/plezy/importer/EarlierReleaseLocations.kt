@@ -1,5 +1,9 @@
 package com.edde746.plezy.importer
 
+import com.edde746.plezy.log.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemPathSeparator
@@ -60,3 +64,25 @@ sealed interface EarlierReleasePreferencesLocation {
 
 /** Reads the preference store at [location]; null when there is none (nothing to import). */
 expect fun readEarlierReleasePrefs(location: EarlierReleasePreferencesLocation): EarlierReleasePrefs?
+
+/**
+ * Takes the credentials ([isCredentialKey]) out of the store at [location]: without the vault key those in the database
+ * can't be read either. The settings stay.
+ */
+internal expect fun forgetEarlierReleaseCredentials(location: EarlierReleasePreferencesLocation)
+
+/**
+ * Forgets the sign-ins the earlier releases left at [locations], once the user logged out of everything or reset the
+ * app's data. A store that can't be changed is logged.
+ */
+internal suspend fun forgetEarlierReleaseCredentials(locations: EarlierReleaseLocations) = withContext(Dispatchers.IO) {
+    val orphaned = locations.orphanedSupportDirectory
+        ?.let { EarlierReleasePreferencesLocation.JsonFile(it.trimEnd(SystemPathSeparator) + SystemPathSeparator + DESKTOP_PREFERENCES_FILE_NAME) }
+    for (location in listOfNotNull(locations.preferences, orphaned)) {
+        try {
+            forgetEarlierReleaseCredentials(location)
+        } catch (e: Exception) {
+            Log.w("import", e) { "the earlier release's credentials couldn't be removed" }
+        }
+    }
+}

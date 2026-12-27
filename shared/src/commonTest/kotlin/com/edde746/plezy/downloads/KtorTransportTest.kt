@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -201,6 +202,39 @@ class KtorTransportTest {
         assertEquals(listOf<TransferResult>(TransferResult.Stopped), listener.results, "the new run stops, once")
     }
 
+    /** A Wi-Fi's sign-in page answers 200 for every address. */
+    @Test
+    fun aWebPageInPlaceOfTheFileCountsAsNoAnswerAndLeavesThePart() = runTest {
+        val page = "<html>Sign in</html>".encodeToByteArray()
+        val html = "text/html; charset=utf-8"
+        write(file.copyOf(100_000))
+        val http = FakeHttp(this) { respond(page, HttpStatusCode.OK, headers(HttpHeaders.ContentType to html, HttpHeaders.ContentLength to "${page.size}")) }
+
+        assertIs<TransferResult.Network>(transport(http).transfer(request(offset = 100_000), RecordingListener()))
+        assertContentEquals(file.copyOf(100_000), read())
+
+        val incoming = Path(directory, "video.mkv.part.incoming")
+        writeTo(incoming, page)
+        val adopted = TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 200, null, page.size.toLong(), html, null, null)
+        assertIs<TransferResult.Network>(adopted)
+        assertContentEquals(file.copyOf(100_000), read())
+        assertFalse(SystemFileSystem.exists(incoming))
+    }
+
+    /** `If-Range` with a weak tag never matches: the server would send the whole file at every resume. */
+    @Test
+    fun aWeakETagIsNoValidatorForAResume() = runTest {
+        val modified = "Mon, 01 Jan 2024 00:00:00 GMT"
+        val http = FakeHttp(this) {
+            respond(file, HttpStatusCode.OK, headers(HttpHeaders.ContentLength to "${file.size}", HttpHeaders.ETag to "W/\"abc\"", HttpHeaders.LastModified to modified))
+        }
+        val listener = RecordingListener()
+
+        assertEquals(TransferResult.Completed(file.size.toLong(), modified), transport(http).transfer(request(offset = 0), listener))
+        assertEquals(listOf<String?>(modified), listener.validators)
+        assertNull(TransferFiles.validator("W/\"abc\"", null))
+    }
+
     @Test
     fun adoptAppendsAContinuingBodyAndReplacesAWholeOne() {
         SystemFileSystem.createDirectories(directory)
@@ -209,14 +243,14 @@ class KtorTransportTest {
         writeTo(incoming, file.copyOfRange(100_000, file.size))
 
         val range = "bytes 100000-${file.size - 1}/${file.size}"
-        val appended = TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 206, range, file.size - 100_000L, "\"e\"", null)
+        val appended = TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 206, range, file.size - 100_000L, null, "\"e\"", null)
 
         assertEquals(TransferResult.Completed(file.size.toLong(), "\"e\""), appended)
         assertContentEquals(file, read())
         assertFalse(SystemFileSystem.exists(incoming))
 
         writeTo(incoming, file)
-        val replaced = TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 200, null, file.size.toLong(), null, "Mon, 01 Jan 2024 00:00:00 GMT")
+        val replaced = TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 200, null, file.size.toLong(), "video/x-matroska", null, "Mon, 01 Jan 2024 00:00:00 GMT")
         assertEquals(TransferResult.Completed(file.size.toLong(), "Mon, 01 Jan 2024 00:00:00 GMT"), replaced)
         assertContentEquals(file, read())
         assertFalse(SystemFileSystem.exists(incoming))
@@ -229,12 +263,12 @@ class KtorTransportTest {
         write(file.copyOf(100_000))
         writeTo(incoming, file)
 
-        assertEquals(TransferResult.Changed, TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 200, null, file.size.toLong(), null, null))
+        assertEquals(TransferResult.Changed, TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 200, null, file.size.toLong(), null, null, null))
         assertEquals(0, read().size)
         assertFalse(SystemFileSystem.exists(incoming))
 
         writeTo(incoming, ByteArray(0))
-        assertEquals(TransferResult.Http(410), TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 410, null, null, null, null))
+        assertEquals(TransferResult.Http(410), TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 410, null, null, null, null, null))
         assertFalse(SystemFileSystem.exists(incoming))
     }
 
@@ -246,12 +280,12 @@ class KtorTransportTest {
         writeTo(incoming, file.copyOfRange(100_000, 200_000))
         val range = "bytes 100000-199999/${file.size}"
 
-        val resumed = TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 206, range, 100_000L, "\"e\"", null)
+        val resumed = TransferFiles.adopt(request(offset = 100_000), null, incoming.toString(), 206, range, 100_000L, null, "\"e\"", null)
         assertEquals(TransferResult.Network("Truncated"), resumed)
 
         write(file.copyOf(100_000))
         writeTo(incoming, file.copyOfRange(100_000, 200_000))
-        val chunk = TransferFiles.adopt(request(offset = 100_000), 199_999L, incoming.toString(), 206, range, 100_000L, "\"e\"", null)
+        val chunk = TransferFiles.adopt(request(offset = 100_000), 199_999L, incoming.toString(), 206, range, 100_000L, null, "\"e\"", null)
         assertEquals(TransferResult.Completed(200_000L, "\"e\""), chunk)
         assertContentEquals(file.copyOf(200_000), read())
     }
@@ -264,7 +298,7 @@ class KtorTransportTest {
         val other = file.copyOf(file.size - 1_000)
         writeTo(incoming, other)
 
-        val adopted = TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 200, null, other.size.toLong(), "\"v2\"", null)
+        val adopted = TransferFiles.adopt(request(offset = 0), null, incoming.toString(), 200, null, other.size.toLong(), null, "\"v2\"", null)
 
         assertEquals(TransferResult.Changed, adopted)
         assertFalse(SystemFileSystem.exists(part) && read().isNotEmpty())

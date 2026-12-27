@@ -65,8 +65,9 @@ class AnimeMappingIndexTest {
         assertEquals(5, lists.lookupEpisode(tvdbId = 278626, tmdbId = null, season = 1, episode = 4)?.anidbEpisode)
         // TMDB when TVDB doesn't say: One Piece's TMDB season 2 starts at AniDB episode 62.
         assertEquals(70, lists.lookupEpisode(tvdbId = null, tmdbId = 37854, season = 2, episode = 9)?.anidbEpisode)
-        // Two cours in one TVDB season, both by default mapping: ambiguous, so no answer.
-        assertNull(lists.lookupEpisode(tvdbId = 79604, tmdbId = null, season = 1, episode = 15))
+        // Black Lagoon's two cours in one TVDB season, both by default mapping: the first has 12 episodes.
+        val secondCour = lists.lookupEpisode(tvdbId = 79604, tmdbId = null, season = 1, episode = 15)
+        assertEquals(4597 to 3, secondCour?.anidbId to secondCour?.anidbEpisode)
         assertNull(lists.lookupEpisode(tvdbId = 305074, tmdbId = null, season = 2, episode = 0))
         assertNull(lists.lookupEpisode(tvdbId = 305074, tmdbId = null, season = null, episode = 5))
     }

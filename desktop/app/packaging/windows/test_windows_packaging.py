@@ -243,6 +243,14 @@ class InstallerTest(unittest.TestCase):
         )
         self.assertIn({"Type": "files", "Name": r"{app}\.winget"}, self.iss.entries("UninstallDelete"))
 
+    def test_winget_manifest_fits_the_installer(self) -> None:
+        manifest = (HERE / "winget/edde746.Plezy.installer.yaml").read_text(encoding="utf-8")
+        (switches,) = re.findall(r"^  Custom: (.*)$", manifest, re.M)
+        self.assertEqual(switches.split(), ["/ALLUSERS", "/WINGET=1", "/NORUN=1"])
+        for parameter in ("WINGET", "NORUN"):
+            self.assertIn(f"{{param:{parameter}|0}}", self.code)
+        self.assertEqual(set(re.findall(r'ProductCode: "(.*)"', manifest)), {f"{{{APP_GUID}}}_is1"})
+
     def test_launches_after_install_unless_norun(self) -> None:
         (run,) = self.iss.entries("Run")
         self.assertEqual(self.iss.expand(run["Filename"]), r"{app}\Plezy.exe")
@@ -352,7 +360,7 @@ class MsixTest(unittest.TestCase):
         self.assertEqual(application.get("EntryPoint"), "Windows.FullTrustApplication")
         visual = self.find("f:Applications/f:Application/uap:VisualElements")
         self.assertEqual(visual.get("DisplayName"), "Plezy")
-        self.assertEqual(visual.get("Description"), "A modern client for Plex and Jellyfin")
+        self.assertEqual(visual.get("Description"), "A modern client for Plex, Jellyfin and Emby")
         self.assertEqual(visual.get("BackgroundColor"), "transparent")
         protocol = self.find("f:Applications/f:Application/f:Extensions/uap3:Extension/uap3:Protocol")
         self.assertEqual((protocol.get("Name"), protocol.get("Parameters")), ("plezy", '"%1"'))

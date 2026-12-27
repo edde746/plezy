@@ -224,7 +224,7 @@ struct DetailActionRow: View {
         if actions.resume, kind == .show {
             extras.append(MenuExtra(id: "detail_play_from_beginning", label: T.shared.mediaMenu.playFromBeginning, icon: .replay, leading: true, run: store.playFromStart))
         }
-        menu.open(item: item, place: store.menuPlace, extras: extras, playTrailer: actions.trailer ? store.playTrailer : nil, onRow: onRow(level))
+        menu.open(item: item, place: store.menuPlace(), extras: extras, playTrailer: actions.trailer ? store.playTrailer : nil, onRow: onRow(level))
     }
 }
 
@@ -261,21 +261,16 @@ private extension View {
 }
 
 extension MediaDetailStore {
-    /// Where the detail's menus open: on its show's own screen, so they offer no Go to series to it.
-    var menuPlace: MenuPlace {
-        MenuPlace(continueWatching: false, collectionId: nil, seriesId: seriesId(), albumId: nil, artistId: nil)
-    }
-
     /// Opens the menu of the episode row `episodeId` (`MediaDetailStore.episodeItem`), offline too.
     func openEpisodeMenu(_ episodeId: String, in menu: MediaMenu) {
         guard let item = episodeItem(episodeId: episodeId) else { return }
-        menu.open(item: item, place: menuPlace)
+        menu.open(item: item, place: menuPlace())
     }
 
     /// Opens the menu of the season `seasonId` (`MediaDetailStore.seasonItem`); nothing offline.
     func openSeasonMenu(_ seasonId: String, in menu: MediaMenu) {
         guard let item = seasonItem(seasonId: seasonId) else { return }
-        menu.open(item: item, place: menuPlace)
+        menu.open(item: item, place: menuPlace())
     }
 }
 

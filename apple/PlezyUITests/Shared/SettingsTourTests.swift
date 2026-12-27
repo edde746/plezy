@@ -197,17 +197,24 @@ final class SettingsTourTests: PlezyUITestCase {
         let top = try XCTUnwrap(loaded["settings.profile.switch"], "the profile card once loaded").frame.minY
         func placed(_ frame: CGRect, from origin: CGFloat) -> CGRect { frame.offsetBy(dx: 0, dy: -origin) }
         let moved = first.keys.filter { id in
-            loaded[id].map { placed($0.frame, from: top) } != placed(first[id]!.frame, from: profile.frame.minY)
+            guard let row = loaded[id] else { return true }
+            let now = placed(row.frame, from: top), then = placed(first[id]!.frame, from: profile.frame.minY)
+            #if os(tvOS)
+            // By the rows' middles: focus arriving on one lifts it, in place, a few points larger (tvOS 27).
+            return abs(now.midX - then.midX) > 0.5 || abs(now.midY - then.midY) > 0.5
+            #else
+            return now != then
+            #endif
         }.sorted()
         XCTAssertTrue(moved.isEmpty, "moved within the page as the session loaded: \(moved.map { "\($0) \(first[$0]!.frame) → \(loaded[$0]?.frame ?? .null)" }); first frame had \(first.keys.sorted())")
     }
 
-    /// The frames and labels of the elements of `snapshot` named by `ids`.
+    /// The frames and labels of the elements of `snapshot` named by `ids`, one not laid out yet (no frame) left out.
     private static func find(_ ids: Set<String>, in snapshot: any XCUIElementSnapshot) -> [String: (frame: CGRect, label: String)] {
         var found: [String: (frame: CGRect, label: String)] = [:]
         var stack = [snapshot]
         while let next = stack.popLast() {
-            if ids.contains(next.identifier), found[next.identifier] == nil { found[next.identifier] = (next.frame, next.label) }
+            if ids.contains(next.identifier), !next.frame.isEmpty, found[next.identifier] == nil { found[next.identifier] = (next.frame, next.label) }
             stack.append(contentsOf: next.children)
         }
         return found
@@ -353,6 +360,43 @@ final class SettingsTourTests: PlezyUITestCase {
     }
     #endif
 
+    /// Audio Channels' values say what each does under its name, as their menu (Apple TV: their list) opens.
+    func testAudioChannelsExplainTheirValues() {
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "the settings screen")
+        let id = "settings.row.audio_channel_limit"
+        #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
+        XCUIRemote.shared.press(.select)
+        require("settings.page.video_playback", "the Video Playback page")
+        XCTAssertTrue(focus(id), "Audio Channels focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        press(reveal(id))
+        #endif
+        #if os(macOS)
+        // A menu item tells accessibility its title alone: with a second line it is taller than the 24 points of one.
+        let value = app.menuItems["Up to 5.1"].firstMatch
+        let shown = value.exists(within: 10) && value.frame.height > 30
+        #else
+        let explained = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Mixes 7.1 down")).firstMatch
+        let shown = explained.exists(within: 10)
+        #endif
+        shotOfMenu("audio channels explained", settled: true)
+        XCTAssertTrue(shown, "no value of Audio Channels says what it does")
+        #if !os(tvOS)
+        // The value picked is taken, its name alone in the row.
+        let stereo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stereo' OR title BEGINSWITH 'Stereo'")).firstMatch
+        press(stereo)
+        let row = element(id)
+        let reads = { "\(row.label) \(row.value as? String ?? "")" }
+        XCTAssertTrue(waitUntil(5) { reads().contains("Stereo") }, "Audio Channels reads \(reads()) with Stereo picked")
+        XCTAssertFalse(reads().contains("passthrough off"), "the row shows the value's explanation: \(reads())")
+        shot("audio channels picked", settled: true)
+        #endif
+    }
+
     #if !os(macOS)
     /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size, and on a
     /// device of 2 GB (`--dev-memory`) warns that 1024 MB may be too large; Auto picked again puts it back, without the
@@ -428,12 +472,14 @@ final class SettingsTourTests: PlezyUITestCase {
             return fail("no proxy in front of the server")
         }
         addTeardownBlock { proxy.stop() }
-        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: Self.testServer)])
+        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))", "--dev-server", proxy.server(for: Self.testServer)]
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries"])
         // Its sign-in made the profile and stored its connection.
         require("libraries.grid", timeout: 90, "the first launch's library")
         app.terminate()
         proxy.hold(everyPathContaining: "Views")
+        // A development session keeps no tokens, so the relaunch signs in again; without that the server refuses it and
+        // no library list is ever asked for.
         launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
         require("settings.screen", timeout: 90, "Settings")
         #if os(tvOS)
@@ -461,6 +507,52 @@ final class SettingsTourTests: PlezyUITestCase {
         editor.typeText(typed)
         _ = waitUntil(5) { editor.value as? String == typed }
         XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
+    }
+
+    #if os(iOS)
+    /// A swipe from the edge goes back from mpv.conf, and what was typed just before it is there again.
+    func testSwipeBackOutOfMpvConfKeepsItsText() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        editor.typeText("gpu-api=metal")
+        let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 1, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: app.windows.firstMatch.frame.width * 0.8, dy: 0)))
+        require("settings.page.video_playback", "the swipe goes back to Video Playback")
+        XCTAssertTrue(waitUntil(5) { !editor.exists }, "mpv.conf has gone")
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config again", back: false)
+        XCTAssertTrue(waitUntil(10) { editor.value as? String == "gpu-api=metal" }, "mpv.conf holds \(editor.value ?? "nothing")")
+    }
+    #endif
+
+    /// mpv.conf's editor keeps straight quotes and double hyphens as typed, which mpv alone reads as such.
+    func testMpvEditorKeepsQuotesAndHyphens() throws {
+        #if os(iOS)
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .pad, "an iPhone's keyboard shows neither key among its letters")
+        #endif
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        // The text view, not the empty editor's placeholder, which has its identifier.
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        #if os(iOS)
+        // The on-screen keyboard's keys, tapped: the text XCUITest types goes in past what the keyboard makes of it.
+        let keys = app.keyboards.keys
+        if !keys["'"].firstMatch.exists(within: 5) { return fail("no on-screen keyboard") }
+        let typed = "it's--it"
+        for key in typed { keys[String(key)].firstMatch.tap() }
+        #else
+        let typed = "sub-font=\"Arial Black\" # it's -- plain "
+        editor.typeText(typed)
+        #endif
+        _ = waitUntil(5) { (editor.value as? String)?.count == typed.count }
+        shot("mpv config quotes")
+        XCTAssertEqual(editor.value as? String, typed, "the editor keeps the quotes and hyphens typed")
     }
 
     #if os(macOS)
@@ -1065,14 +1157,12 @@ final class SettingsTourTests: PlezyUITestCase {
         return pages.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width > 0 })?.identifier
     }
 
-    /// Back one page, to `page`: the system's back button, or mpv.conf's own (the Mac's toolbar has Show Sidebar before
-    /// it).
+    /// Back one page, to `page`: the system's back button (the Mac's toolbar has Show Sidebar before it).
     private func backOne(to page: String) {
         #if os(iOS)
-        let back = element("settings.mpv.back").exists ? element("settings.mpv.back") : backButton
-        if back.exists { back.tap() }
+        if backButton.exists { backButton.tap() }
         #else
-        let back = element("settings.mpv.back").exists ? element("settings.mpv.back") : app.toolbars.buttons["chevron.backward"]
+        let back = app.toolbars.buttons["chevron.backward"]
         if back.exists { back.click() }
         #endif
         if !element(page).exists(within: 10) {

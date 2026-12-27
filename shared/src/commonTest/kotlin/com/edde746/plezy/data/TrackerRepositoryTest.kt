@@ -1,5 +1,6 @@
 package com.edde746.plezy.data
 
+import com.edde746.plezy.data.tracker.AppliedTrackerWrite
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
 import com.edde746.plezy.trackers.TrackedItem
 import com.edde746.plezy.trackers.trackerContext
@@ -128,13 +129,13 @@ class TrackerRepositoryTest {
     @Test
     fun invalidateDropsOnlyCoveredWrites() = runTest {
         enqueue(anilist, "anime:1", true, claim = 8)
-        queue.invalidate(p, anilist, mapOf("anime:1" to 7L))
+        queue.invalidate(p, anilist, mapOf("anime:1" to AppliedTrackerWrite(progress = 7)))
         assertEquals(1, queue.pending(p).size)
-        queue.invalidate(p, anilist, mapOf("anime:1" to 8L))
+        queue.invalidate(p, anilist, mapOf("anime:1" to AppliedTrackerWrite(progress = 8)))
         assertEquals(emptyList(), queue.pending(p))
 
         enqueue(trakt, "movie:tt1", true)
-        queue.invalidate(p, trakt, mapOf("movie:tt1" to null))
+        queue.invalidate(p, trakt, mapOf("movie:tt1" to AppliedTrackerWrite()))
         assertEquals(emptyList(), queue.pending(p))
     }
 }

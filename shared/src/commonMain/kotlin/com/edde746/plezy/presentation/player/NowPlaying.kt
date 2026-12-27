@@ -32,7 +32,8 @@ import kotlin.time.TimeSource
  * @param canSkipNext the OS may offer next ([MediaCommand.Next]), exactly while there is an entry after the one playing
  *   that this device may start: a video's next button ([PlayerUiState.episodes]), live the next channel, music the
  *   queue's next track (the first under repeat-all).
- * @param canSkipPrevious the OS may offer previous ([MediaCommand.Previous]), as [canSkipNext] for the entry before.
+ * @param canSkipPrevious the OS may offer previous ([MediaCommand.Previous]), as [canSkipNext] for the entry before;
+ *   always for music, whose first track it restarts.
  * @param live the playback is live, with a rewind window or without ([PlayerUiState.mode]): the OS shows a live stream,
  *   with no seek bar.
  * @param posterUrl an absolute http(s) image of the title's poster (an episode's series poster), or null: the image

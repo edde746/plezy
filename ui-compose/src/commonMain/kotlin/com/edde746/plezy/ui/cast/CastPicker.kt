@@ -64,7 +64,7 @@ fun CastPicker(picker: CastPickerUiState, intents: CastIntents, notice: String? 
         probe = "cast.picker",
     ) {
         if (pairing != null) {
-            PairingCodeView(pairing, intents.closePicker, initial)
+            PairingCodeView(pairing, intents.closePicker, intents.confirmPairing, initial)
         } else {
             notice?.let { InlineError(it, Modifier.padding(horizontal = 16.dp).layoutProbe("cast.picker.notice", reportsFocus = false)) }
             DeviceList(picker, intents, initial, Modifier.weight(1f, fill = false))
@@ -134,11 +134,12 @@ private fun DeviceList(picker: CastPickerUiState, intents: CastIntents, initial:
 
 /**
  * The pairing step of the picker: "Confirm on <device>", the 6-digit code the receiver shows too, what to check, and
- * Cancel ([onCancel]: the picker's close, which cancels the pairing), focused. Harness names `cast.pairing`,
- * `cast.pairing.code`, `cast.pairing.cancel`.
+ * Cancel ([onCancel]: the picker's close, which cancels the pairing), focused, beside Continue ([onConfirm]: the receiver
+ * shows the code), without which nothing is linked. Harness names `cast.pairing`, `cast.pairing.code`,
+ * `cast.pairing.cancel`, `cast.pairing.confirm`.
  */
 @Composable
-internal fun PairingCodeView(pairing: CastPairingCode, onCancel: () -> Unit, cancelFocus: FocusRequester) {
+internal fun PairingCodeView(pairing: CastPairingCode, onCancel: () -> Unit, onConfirm: () -> Unit, cancelFocus: FocusRequester) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).layoutProbe("cast.pairing", reportsFocus = false),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -147,7 +148,10 @@ internal fun PairingCodeView(pairing: CastPairingCode, onCancel: () -> Unit, can
         Text(pairing.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         PairingCode(pairing.code, Modifier.layoutProbe("cast.pairing.code", reportsFocus = false))
         Text(pairing.message, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, textAlign = TextAlign.Center)
-        PlezyButton(T.common.cancel, onCancel, Modifier.focusRequester(cancelFocus).layoutProbe("cast.pairing.cancel"), style = ButtonStyle.SECONDARY)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlezyButton(T.common.cancel, onCancel, Modifier.focusRequester(cancelFocus).layoutProbe("cast.pairing.cancel"), style = ButtonStyle.SECONDARY)
+            PlezyButton(T.profiles.continueButton, onConfirm, Modifier.layoutProbe("cast.pairing.confirm"), style = ButtonStyle.PRIMARY)
+        }
     }
 }
 

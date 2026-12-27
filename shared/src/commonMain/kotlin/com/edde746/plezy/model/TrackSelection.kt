@@ -62,7 +62,8 @@ private fun matchSubtitleIntent(intent: SubtitlePreference.Track, rows: List<Med
 
 /**
  * The candidate with the strongest evidence, compared strongest first: declared-language parity, the title match,
- * codec parity, then [extraScore]. Each tier only breaks ties the tiers above left; a tie at the top declines.
+ * codec parity, [extraScore], then the language's region. Each tier only breaks ties the tiers above left; a tie at the
+ * top declines.
  */
 internal fun <T> findByEvidence(
     candidates: List<T>,
@@ -92,6 +93,7 @@ internal fun <T> findByEvidence(
             candidateTitleScore,
             if (codecMatches(candidate)) 1 else 0,
             extraScore(candidate),
+            if (hasLanguageParity) languageMatch(intentLanguage, candidateLanguage) else 0,
         )
         val comparison = bestKey?.let { compareKeys(key, it) } ?: 1
         if (comparison > 0) {
@@ -110,14 +112,25 @@ private fun compareKeys(a: IntArray, b: IntArray): Int {
     return 0
 }
 
-/** Whether two language codes name the same language, across ISO 639-1, 639-2/T and 639-2/B, ignoring regions. */
-internal fun languagesMatch(a: String, b: String): Boolean {
-    val left = a.lowercase().substringBefore('-')
-    val right = b.lowercase().substringBefore('-')
-    if (left == right) return true
-    val canonical = LanguageTags.canonical(left) ?: return false
-    return canonical == LanguageTags.canonical(right)
+/** Whether two language codes name the same language ([languageMatch]). */
+internal fun languagesMatch(a: String, b: String): Boolean = languageMatch(a, b) > 0
+
+/**
+ * How well two language codes match across ISO 639-1, 639-2/T, 639-2/B and the subtitle sites' own: 2 for the same
+ * language and region, 1 for the same language with another or no region (`pob`, which is `pt-BR`, and `por`), 0 for
+ * another language. Bokmål and Norwegian are one language: tracks are tagged with either.
+ */
+internal fun languageMatch(a: String, b: String): Int {
+    if (a.equals(b, ignoreCase = true)) return 2
+    val left = LanguageTags.canonical(a)
+    val right = LanguageTags.canonical(b)
+    if (left == null || right == null) return if (primaryCode(a) == primaryCode(b)) 1 else 0
+    return maxOf(LanguageTags.match(left, right), if (norwegian(left) == norwegian(right)) 1 else 0)
 }
+
+private fun primaryCode(code: String) = code.lowercase().substringBefore('-')
+
+private fun norwegian(tag: String) = LanguageTags.primary(tag).let { if (it == "nb") "no" else it }
 
 internal const val TITLE_MATCH = 3
 
@@ -142,18 +155,15 @@ private fun codecsMatch(wanted: String?, row: String?, aliases: Map<String, List
     return left == right || aliases[left]?.contains(right) == true
 }
 
-private val SUBTITLE_CODEC_ALIASES = mapOf(
-    "subrip" to listOf("srt", "subrip"),
-    "srt" to listOf("srt", "subrip"),
-    "ass" to listOf("ass", "ssa"),
-    "ssa" to listOf("ass", "ssa"),
-    "pgs" to listOf("pgs", "hdmv_pgs_subtitle"),
-    "hdmv_pgs_subtitle" to listOf("pgs", "hdmv_pgs_subtitle"),
-    "vobsub" to listOf("vobsub", "dvd_subtitle"),
-    "dvd_subtitle" to listOf("vobsub", "dvd_subtitle"),
-    "webvtt" to listOf("webvtt", "vtt"),
-    "vtt" to listOf("webvtt", "vtt"),
-)
+/** Each subtitle codec's names: FFmpeg's, the servers' (`pgssub`, `dvdsub` and `dvbsub` are Jellyfin's) and the files'. */
+private val SUBTITLE_CODEC_ALIASES = listOf(
+    listOf("srt", "subrip"),
+    listOf("ass", "ssa"),
+    listOf("pgs", "pgssub", "hdmv_pgs_subtitle"),
+    listOf("vobsub", "dvdsub", "dvd_subtitle"),
+    listOf("dvbsub", "dvb_sub", "dvb_subtitle"),
+    listOf("webvtt", "vtt"),
+).flatMap { names -> names.map { it to names } }.toMap()
 
 private val AUDIO_CODEC_ALIASES = mapOf(
     "ac3" to listOf("ac3", "a52", "eac3", "dolby digital"),

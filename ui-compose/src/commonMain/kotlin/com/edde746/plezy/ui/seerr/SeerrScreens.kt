@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -151,24 +152,36 @@ private fun SignIn(step: SeerrConnectStep.SignIn, intents: SeerrConnectIntents, 
     step.plexLabel?.let {
         BusyButton(it, intents.signInWithPlex, busy, "seerr.connect.plex", Modifier.focusRequester(first))
     }
-    step.form?.let { Form(it, intents, busy, if (step.plexLabel == null) first else null) }
-    for (method in step.methods) {
-        PlezyButton(method.label, { intents.chooseForm(method.kind) }, Modifier.fillMaxWidth().layoutProbe("seerr.connect.method.${method.kind.name.lowercase()}"), enabled = !busy)
+    // The form whose identifier took the focus last, or that was there as the step opened.
+    val shownKind = remember { mutableStateOf(step.form?.kind) }
+    step.form?.let { Form(it, intents, busy, if (step.plexLabel == null) first else null, shownKind) }
+    step.methods.forEachIndexed { index, method ->
+        // Keyed: the button of the method just opened must not hand its focus to the next one.
+        key(method.kind) {
+            PlezyButton(
+                method.label,
+                { intents.chooseForm(method.kind) },
+                Modifier.fillMaxWidth()
+                    .then(if (index == 0 && step.plexLabel == null && step.form == null) Modifier.focusRequester(first) else Modifier)
+                    .layoutProbe("seerr.connect.method.${method.kind.name.lowercase()}"),
+                enabled = !busy,
+            )
+        }
     }
     step.noMethodsMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.Error) }
 }
 
 /**
- * The open credential form; another form starts with empty fields, its identifier focused, as the store empties them.
+ * The open credential form; one opened later than the step ([shownKind]) starts with empty fields, its identifier
+ * focused, as the store empties them.
  * While [busy] the fields can't be edited or submitted.
  */
 @Composable
-private fun Form(form: SeerrCredentialForm, intents: SeerrConnectIntents, busy: Boolean, first: FocusRequester?) {
+private fun Form(form: SeerrCredentialForm, intents: SeerrConnectIntents, busy: Boolean, first: FocusRequester?, shownKind: MutableState<SeerrCredentialKind?>) {
     val identifier = remember { FocusRequester() }
-    var shownKind by remember { mutableStateOf(form.kind) }
     LaunchedEffect(form.kind) {
-        if (form.kind == shownKind) return@LaunchedEffect
-        shownKind = form.kind
+        if (form.kind == shownKind.value) return@LaunchedEffect
+        shownKind.value = form.kind
         identifier.requestFocus()
     }
     // Keyed by the form: the fields keep their own text, which another form must not inherit.
@@ -202,11 +215,11 @@ private fun Form(form: SeerrCredentialForm, intents: SeerrConnectIntents, busy: 
     }
 }
 
-/** The step's main button, a spinner in place of its icon while [busy]. */
+/** The step's main button, a spinner beside it while [busy]. It stays enabled, so a remote's focus stays on it; the store ignores a second press. */
 @Composable
 private fun BusyButton(label: String, onClick: () -> Unit, busy: Boolean, probe: String, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PlezyButton(label, onClick, modifier.weight(1f).layoutProbe(probe), style = ButtonStyle.PRIMARY, enabled = !busy)
+        PlezyButton(label, onClick, modifier.weight(1f).layoutProbe(probe), style = ButtonStyle.PRIMARY)
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 }

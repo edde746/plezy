@@ -1,3 +1,5 @@
+import Nuke
+import NukeUI
 import SwiftUI
 import PlezyKit
 
@@ -147,16 +149,31 @@ struct ScrubThumbnail: View {
         case .sheetTile(let tile):
             if let url = URL(string: tile.sheetUrl) {
                 let scale = width / CGFloat(tile.tileWidth)
-                AsyncImage(url: url) { image in
-                    image.resizable()
-                        .frame(width: CGFloat(tile.sheetColumns * tile.tileWidth) * scale, height: CGFloat(tile.sheetRows * tile.tileHeight) * scale)
-                        .offset(x: -CGFloat(tile.tileColumn * tile.tileWidth) * scale, y: -CGFloat(tile.tileRow * tile.tileHeight) * scale)
-                        .frame(width: width, height: height, alignment: .topLeading)
-                } placeholder: {
-                    Color.clear
+                LazyImage(request: Self.request(url)) { state in
+                    if let image = state.image {
+                        image.resizable()
+                            .frame(width: CGFloat(tile.sheetColumns * tile.tileWidth) * scale, height: CGFloat(tile.sheetRows * tile.tileHeight) * scale)
+                            .offset(x: -CGFloat(tile.tileColumn * tile.tileWidth) * scale, y: -CGFloat(tile.tileRow * tile.tileHeight) * scale)
+                            .frame(width: width, height: height, alignment: .topLeading)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .onChange(of: tile.nextSheetUrl, initial: true) { _, next in
+                    if let next = next.flatMap(URL.init(string:)) { Self.sheets.startPrefetching(with: [Self.request(next)]) }
                 }
             }
         }
+    }
+
+    /// Loads the sheet a scrub goes to next into the pipeline's disk cache, undecoded.
+    private static let sheets = ImagePrefetcher(destination: .diskCache)
+
+    /// A sheet's request to the artwork pipeline, which keeps it as other artwork: whole, its tile cut out as it is drawn.
+    private static func request(_ url: URL) -> ImageRequest {
+        var request = ImageRequest(url: url)
+        request.imageID = ArtworkPipeline.key(url)
+        return request
     }
 
     /// The frame's encoded image (JPEG from the server's BIF).

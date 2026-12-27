@@ -3,6 +3,9 @@ package com.edde746.plezy.presentation.livetv
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,14 +69,26 @@ class LiveTvServersTest {
     }
 
     @Test
-    fun aLoadThatIsNoLongerCurrentStopsBeforeTheNextServer() = runTest {
-        var current = true
-        val visited = mutableListOf<String>()
-        servers.forEachLiveTvServer(dedupeByServerId = false, isCurrent = { current }) { _, entry ->
-            visited += entry.dvrKey
-            current = false
+    fun aLoadAsksEveryServerAtOnceAndKeepsTheirOrder() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        val loads = async {
+            servers.loadFromEachLiveTvServer(
+                dedupeByServerId = false,
+                onError = { _, entry, e -> errors += "${entry.dvrKey}: ${e.message}" },
+            ) { _, entry ->
+                asked += entry.dvrKey
+                if (entry.dvrKey == "dvr-1") slow.await()
+                if (entry.dvrKey == "dvr-2") error("boom")
+                entry.dvrKey
+            }
         }
+        runCurrent()
+        assertEquals(listOf("dvr-1", "dvr-2", "dvr-4"), asked, "a slow server holds up none of the others")
 
-        assertEquals(listOf("dvr-1"), visited)
+        slow.complete(Unit)
+        assertEquals(listOf("dvr-1", "dvr-4"), loads.await())
+        assertEquals(listOf("dvr-2: boom"), errors)
     }
 }

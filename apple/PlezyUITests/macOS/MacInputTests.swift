@@ -16,6 +16,7 @@ import XCTest
 ///   goes no further; at Home's root it only takes the window out of full screen and never arms the exit; after the
 ///   player closes, Escape goes back from the detail under it.
 /// - A diagonal scroll over a row of cards moves the page or the row, not both.
+/// - The link pointer over a card's title goes as the click opens the title's detail over it, the mouse at rest.
 final class MacInputTests: PlezyUITestCase {
 
     func testGamepadGoesBack() throws {
@@ -246,6 +247,31 @@ final class MacInputTests: PlezyUITestCase {
         guard header.exists else { return "no library" }
         return [header.label, header.title, (header.value as? String) ?? ""].joined(separator: " ")
     }
+
+    func testACardsLinkLeavesNoLinkPointerBehind() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "Home")
+        let card = rowCard()
+        let blank = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.015))
+        // The title's line under the artwork, which is the card's button.
+        let link = card.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1)).withOffset(CGVector(dx: 14, dy: 14))
+        blank.hover()
+        sleep(1)
+        let arrow = pointer
+        link.hover()
+        if !waitUntil(5, { self.pointer != arrow }) { return fail("the title under \(card.identifier) shows no link pointer") }
+        link.click()
+        require("detail.screen", timeout: 30, "the title's detail")
+        shot("detail from a title")
+        _ = waitUntil(5) { self.pointer == arrow }
+        XCTAssertEqual(pointer, arrow, "the pointer at rest over the detail")
+        blank.hover()
+        sleep(1)
+        XCTAssertEqual(pointer, arrow, "the pointer moved away")
+    }
+
+    /// The picture of the pointer the system shows.
+    private var pointer: Data? { NSCursor.currentSystem?.image.tiffRepresentation }
 
     func testDiagonalScrollMovesOneAxis() throws {
         launchDev(arguments: ["--dev-server", Self.testServer])

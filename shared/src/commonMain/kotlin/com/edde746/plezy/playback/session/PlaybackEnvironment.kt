@@ -30,6 +30,8 @@ import kotlin.time.Clock
  *   a server back online while the video buffers reconnects the stream.
  * @param reportScope a scope that outlives each playback: the last stopped report and watched mark finish in it after
  *   the player closed.
+ * @param trackerMarks the active profile's tracker marks, read as each item's reports start: a mark made after its
+ *   server answered goes to that profile's trackers, though another is active by then. Null: none.
  * @param sidecars has each sidecar subtitle's local file, which the engine adds ([SidecarFetcher]).
  * @param profile the active profile's server-side preferences (track languages, subtitle mode), when known.
  * @param awaitProfile waits, briefly, for [profile] to be known: a local file's open waits for it before choosing tracks.
@@ -57,7 +59,7 @@ class PlaybackEnvironment(
     val offlineQueue: OfflineProgressQueue?,
     val history: LocalPlaybackHistory,
     val trackers: TrackedPlayback?,
-    val trackerMarks: TrackerWatchMarks?,
+    val trackerMarks: () -> TrackerWatchMarks?,
     val videoSessions: VideoSessions,
     val reportScope: CoroutineScope,
     val sidecars: SidecarFetcher,

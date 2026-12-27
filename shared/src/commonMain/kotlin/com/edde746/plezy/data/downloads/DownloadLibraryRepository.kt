@@ -200,6 +200,15 @@ internal class DownloadLibraryRepository(private val db: Db) {
         }
     }
 
+    /** Records which files of a download are stored: its first file's path and each further one's, null while it isn't. */
+    suspend fun updateDownloadParts(globalKey: String, paths: List<String?>) {
+        db.write {
+            val m = q.downloadedMediaQueries
+            m.resetParts(encodeAdditionalPartPaths(paths.drop(1)), globalKey)
+            paths.first()?.let { m.setVideoFilePath(it, globalKey) }
+        }
+    }
+
     /**
      * Records the stored path of file [partIndex] (from 1) of a stacked download; [stampDownloadedAt] sets the
      * completion time, for the last file. Throws IllegalStateException when the download has no such file.
@@ -358,6 +367,18 @@ internal class DownloadLibraryRepository(private val db: Db) {
     suspend fun getDownloadOwnersForProfile(profileId: String): List<Download_owners> {
         if (profileId.isEmpty()) return emptyList()
         return db.read { downloadedMediaQueries.selectOwnersForProfile(profileId).executeAsList() }
+    }
+
+    /**
+     * The backend (`plex`, `jellyfin`, `emby`) [profileId] claimed its downloads of [serverId] through; null when none
+     * names one, or when the profile has no connection of that kind any more.
+     */
+    suspend fun ownerBackendForServer(profileId: String, serverId: String): String? = db.read {
+        val m = downloadedMediaQueries
+        val backend = m.selectOwnerBackendForServer(profileId, serverId).executeAsOneOrNull() ?: return@read null
+        val reached = m.selectBindings().executeAsList().filter { it.profile_id == profileId }.mapTo(mutableSetOf()) { it.connection_id }
+        parsePlexHomeProfileId(profileId)?.let { reached += it.accountConnectionId }
+        backend.takeIf { m.selectConnectionIdentities().executeAsList().any { it.kind == backend && it.id in reached } }
     }
 
     suspend fun getValidDownloadOwnersForKey(globalKey: String): List<Download_owners> = db.write { validOwners(globalKey, null) }

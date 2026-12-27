@@ -130,7 +130,7 @@
 
 {#snippet rating(review: Review)}
   {#if review.upvotes}
-    <span class="votes" aria-label="{review.upvotes} upvotes"><ArrowUpIcon />{review.upvotes}</span>
+    <span class="votes" role="img" aria-label="{review.upvotes} upvotes"><ArrowUpIcon aria-hidden="true" />{review.upvotes}</span>
   {:else}
     <span class="stars" role="img" aria-label="5 out of 5 stars">
       {#each [1, 2, 3, 4, 5] as _}<StarIcon aria-hidden="true" />{/each}
@@ -163,7 +163,7 @@
       {/each}
     </div>
   </div>
-  <div class="wall" aria-live="polite">
+  <div class="wall">
     {#each expanded ? filtered : filtered.slice(0, 6) as review (review.name)}
       <article class="card">
         <div class="byline">

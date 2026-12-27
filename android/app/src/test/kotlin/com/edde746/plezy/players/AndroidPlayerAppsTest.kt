@@ -42,7 +42,7 @@ class AndroidPlayerAppsTest {
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals("video/*", intent.type)
         assertTrue(intent.getBooleanExtra("from_start", false))
-        assertFalse(intent.hasExtra("position"))
+        assertEquals(1, intent.getIntExtra("position", -1))
         assertFalse(intent.hasExtra("startfrom"))
         assertTrue(intent.getBooleanExtra("return_result", false))
         assertEquals("Episode", intent.getStringExtra("title"))

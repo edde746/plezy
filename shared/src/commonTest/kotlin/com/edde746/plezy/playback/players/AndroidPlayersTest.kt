@@ -17,12 +17,12 @@ class AndroidPlayersTest {
         val extras = AndroidPlayers.extras(video, 0, "Episode", emptyList())
         assertEquals(
             listOf(
-                Flag("from_start", true), Flag("return_result", true), Flag("secure_uri", true), Flag("forceresume", false),
+                IntValue("position", 1), Flag("from_start", true), Flag("return_result", true), Flag("secure_uri", true), Flag("forceresume", false),
                 Text("title", "Episode"), Text("forcename", "Episode"), Text("filename", "file.mkv"),
             ),
             extras,
         )
-        assertFalse(extras.any { it.key == "position" || it.key == "startfrom" })
+        assertFalse(extras.any { it.key == "startfrom" })
     }
 
     @Test

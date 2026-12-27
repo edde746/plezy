@@ -58,6 +58,17 @@ class UserDefaultsEarlierReleasePrefsTest {
     }
 
     @Test
+    fun forgettingTheCredentialsKeepsEverythingElse() {
+        val before = readUserDefaultsEarlierReleasePrefs(defaults, suite)!!
+        assertIs<StringValue>(before[EarlierReleasePrefs.VAULT_KEY])
+
+        forgetUserDefaultsCredentials(defaults, suite)
+
+        fun kept(values: Map<String, EarlierReleasePrefValue>) = values.filterKeys { !isCredentialKey(it) }
+        assertEquals(EarlierReleasePrefs(kept(before.values), kept(before.legacyStore)), readUserDefaultsEarlierReleasePrefs(defaults, suite))
+    }
+
+    @Test
     fun aMissingDomainIsNothingToImport() {
         assertNull(readUserDefaultsEarlierReleasePrefs(defaults, "$suite.absent"))
     }

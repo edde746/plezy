@@ -14,6 +14,7 @@ import com.edde746.plezy.data.db.PlezyDatabase
 import com.edde746.plezy.downloads.BaseDirectory
 import com.edde746.plezy.downloads.DownloadStoragePlatform
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -105,6 +106,12 @@ class DatabaseFaultTest {
             assertNull(DataFault.of(unreadableOrItself(RuntimeException(text))), text)
         }
         assertEquals(DataFault.NEWER, DataFault.of(RuntimeException(DatabaseNewerThanAppException(2, 1))))
+    }
+
+    @Test
+    fun aFullDiskIsNamedForTheUserAndAnyOtherFailureByItsType() {
+        assertEquals(T.downloads.reasonDeviceStorageFull, record(RuntimeException("the import failed", IllegalStateException("No space left on device"))).reason)
+        assertEquals("RuntimeException", record(RuntimeException("broken")).reason)
     }
 
     @Test

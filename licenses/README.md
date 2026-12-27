@@ -17,15 +17,15 @@ Each app takes the groups `apps.json` gives it:
 
 | Group | Apps | What |
 |---|---|---|
-| `common` | all | the shared core's libraries, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K) |
-| `compose` | Android, Windows, Linux | Compose Multiplatform, AndroidX and the JVM libraries |
+| `common` | all | the shared core's libraries, the Unicode data its sorting is made from, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K), the databases the anime mappings are made from |
+| `compose` | Android, Windows, Linux | Compose Multiplatform, Google's Material Icons, AndroidX and the JVM libraries |
 | `android` | Android | the Android app's own libraries |
 | `desktop` | Windows, Linux | Skiko's native library with the libraries Skia builds in, the desktop app's JVM libraries and the bundled OpenJDK |
-| `windows` | Windows | Skia's Direct3D libraries and PartitionAlloc |
+| `windows` | Windows | Skia's Direct3D libraries and PartitionAlloc, SDL (the game controllers) |
 | `linux` | Linux | Skia's FreeType, piex, DNG SDK and Vulkan Memory Allocator, dbus-java, wayland-protocols (compose-dcomp's window), the Ubuntu libraries libmpv links (in every Linux package) and the Flatpak's Noto Sans |
 | `apple` | iPhone and iPad, Mac, Apple TV | SKIE, SQLiter, Stately, Sentry's Cocoa SDK, Mozilla's root certificates (curl's `cacert.pem`, the player's trusted roots) |
 | `macos` | Mac | Sparkle |
-| `subtitle-font` | Android, the Apple apps | Go Noto Current, libass's last-resort subtitle font |
+| `subtitle-font` | all | Go Noto Current, libass's last-resort subtitle font |
 
 An app ships each of its groups' folders as `licenses/<folder>/` in its bundled resources: the APK's assets
 (`android/app/build.gradle.kts`, next to the folders mpv-android's AAR brings), the desktop app image's
@@ -78,19 +78,24 @@ or Swift package update, a Compose Multiplatform update that moves Skiko, an Ubu
 `.github/workflows/build.yml`), after updating the entry's version and URLs.
 
 Where a project publishes no licence file of its own, the folder holds the nearest text it is under:
-SQLite's public-domain statement (`LICENSE.md` of its source), and for Go Noto Current (and its Hangul companion on
-Android) the licences of the Noto fonts it is built from: Noto Sans' `OFL.txt` and Noto CJK's `Sans/LICENSE`.
+SQLite's public-domain statement (`LICENSE.md` of its source), and for Go Noto Current (and its Hangul
+companion) the licences of the Noto fonts it is built from: Noto Sans' `OFL.txt` and Noto CJK's `Sans/LICENSE`.
 kotlinx-atomicfu's licence file is a header naming Apache-2.0, so the Apache text the header points to sits beside it
 (`LICENSE-2.0.txt`, apache.org's, from the pinned apache/www-site commit).
 
 The player's video shaders ship as GLSL files (`android/app/src/main/assets/shaders/`, which Android's assets, the
 desktop app's resources and the Apple apps' bundles take), each with its licence as a comment at its top. NVIDIA Image
 Scaling's mpv port is a gist without a licence file: its folder holds NVIDIA's MIT notice from the top of
-`NVScaler.glsl` at the pinned gist revision. The shipped `NVScaler.glsl` is that revision with one change, which its
-header states: its two coefficient tables are declared rgba16f rather than rgba32f (the same 32-bit float data, kept
+`NVScaler.glsl` at the pinned gist revision. The shipped `NVScaler.glsl` is that revision with two changes, which its
+header states: its `kEps` is 1/255, as in NVIDIA's own v1.0.2, rather than 1.0, and its two coefficient tables are declared rgba16f rather than rgba32f (the same 32-bit float data, kept
 as half floats on the GPU), as mpv's OpenGL ES renderer (Android's GPU output) has no rgba32f textures. ArtCNN's and Anime4K's folders hold their repository's `LICENSE` and the
 comments whose copyright lines differ from it (ArtCNN's names a second author, Anime4K's carry later years), and for
 Anime4K's downscale step, `Anime4K_AutoDownscalePre_x2.glsl`, its Unlicense dedication.
+
+The app downloads its anime mappings (edde746/anime-mappings) instead of shipping them, but uses the databases they are
+made from. manami's and Fribb's are under the ODbL, which asks for a notice naming the database and its licence and for
+adapted versions under the same licence: each folder's `NOTICE.txt`, written here, says so and where the adapted tables
+are, beside the licence. Anime-Lists states no licence, so its folder only credits it.
 
 Skiko's native library (`skiko-windows-x64.dll` with `icudtl.dat`, `libskiko-linux-*.so`) links Skia and the libraries
 Skia builds in: Skiko 0.156.1 (Compose Multiplatform 1.13.0's) builds on JetBrains' Skia release `m156-6416302ae5`

@@ -32,4 +32,12 @@ class StorageFullTest {
         assertFalse(isStorageFullError(RuntimeException("the write failed", IllegalStateException("database is locked"))))
         assertFalse(isStorageFullError(null))
     }
+
+    @Test
+    fun aFullDiskOrAFileHeldForNowPassesAndDamageDoesNot() {
+        for (message in listOf("No space left on device", "[SQLITE_BUSY] The database file is locked (database is locked)", "the file is being used by another process", "Operation not permitted")) {
+            assertTrue(isPassingStorageError(RuntimeException("the import failed", IllegalStateException(message))), message)
+        }
+        assertFalse(isPassingStorageError(IllegalStateException("database disk image is malformed")))
+    }
 }

@@ -135,8 +135,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
             _ = waitUntil(2, hasFocus)
         }
         field.typeText(show)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", show)).firstMatch
+        let result = searchResult(titled: show)
         if !result.exists(within: 30) { return fail("typing \(show) lists no \(show)") }
         _ = waitUntil(5) { result.isHittable }
         result.tap()

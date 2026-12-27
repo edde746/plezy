@@ -6,6 +6,7 @@ import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.RoutePresentation
+import com.edde746.plezy.presentation.navigation.cover
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +29,7 @@ import kotlin.time.Duration
  * @param visible the bar shows: a track or a pending play, not a TV, not dismissed, and neither Now Playing nor the
  *   player on top nor a sheet open.
  * @param railItem the TV rail shows Now Playing (a TV, online, a track or a pending play).
- * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
+ * @param canGoPrevious Previous is enabled ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
 data class MiniPlayerUiState(
@@ -52,14 +53,15 @@ internal fun MusicPendingPlay.toTrackUi(backend: MediaBackend?): MusicTrackUi = 
 )
 
 /**
- * Hides the mini-player for [backStack]'s top: a sheet open, or Now Playing or the player as the top screen.
+ * Hides the mini-player for [backStack]'s top: a sheet open, or Now Playing or the player as the top screen, or the
+ * profile picker a return to the app asked for over it.
  * Returns (hidden by a sheet, hidden by the screen).
  */
 internal fun miniPlayerSuppression(backStack: List<Route>): Pair<Boolean, Boolean> {
     val top = backStack.lastOrNull() ?: return false to false
     val sheet = backStack.size > 1 && top.presentation == RoutePresentation.SHEET
     val screen = if (sheet) backStack[backStack.size - 2] else top
-    return sheet to (screen == Route.NowPlaying || screen == Route.Player)
+    return sheet to (screen == Route.NowPlaying || screen == Route.Player || backStack.cover.isNotEmpty())
 }
 
 /**
@@ -90,7 +92,9 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
         scope.launch {
             combine(playback.state, screens.backStack, screens.offline, dismissedKey) { music, backStack, offline, dismissedKey ->
                 val current = music.currentTrack
-                if (current?.globalKey != track?.globalKey) mutableProgress.value = 0f
+                // Another track starts at 0; a session that comes back (a restore, a profile switched back) stands where
+                // its playhead already is.
+                if (current?.globalKey != track?.globalKey) mutableProgress.value = if (track == null) fraction(playback.position.value, music.duration) else 0f
                 track = current
                 val failed = music.pending == null && music.status == MusicPlaybackStatus.ERROR
                 val shown = current?.toTrackUi(screens.backend(current.serverId))?.let { if (failed) it.copy(artist = T.music.trackFailed) else it }
@@ -114,11 +118,14 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
         }
         scope.launch {
             playback.position.collect { position ->
-                val duration = playback.state.value.duration ?: Duration.ZERO
-                if (track != null) mutableProgress.value = if (duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
+                val music = playback.state.value
+                if (music.currentTrack != null) mutableProgress.value = fraction(position, music.duration)
             }
         }
     }
+
+    private fun fraction(position: Duration, duration: Duration?): Float =
+        if (duration == null || duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
 
     /** The card tapped: Now Playing opens. */
     fun open() = screens.openNowPlaying()

@@ -39,6 +39,7 @@ class SyncRuleExecutorTest {
         connectivity = { links },
         cellularBlocked = { it.isCellularOnly && wifiOnly },
         ordering = { SpecialsOrdering.SPECIALS_LAST },
+        removesWatched = { false },
         clock = { clock.now },
     )
 

@@ -1,6 +1,7 @@
 package com.edde746.plezy.catalog.mal
 
 import com.edde746.plezy.catalog.AlreadyOnListException
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogBroadcast
@@ -30,6 +31,7 @@ import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.catalog.bodyObject
+import com.edde746.plezy.catalog.flexibleInt
 import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.string
@@ -46,6 +48,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The Explore catalog of the user's MyAnimeList account. MAL is anime-only with no movie/show split, so it serves the
@@ -94,11 +97,11 @@ internal class MalCatalogSource(
         )
     }
 
-    /** MAL rejects queries under 3 characters (`invalid q`): empty instead of a 400 while the user is still typing. */
+    /** MAL rejects queries under 3 characters and over 64 (`invalid q`): empty while the user is still typing, else cut. */
     override suspend fun search(query: String, limit: Int): List<CatalogItem> {
         val trimmed = query.trim()
         if (trimmed.length < 3) return emptyList()
-        return toCatalogItems(animePage("/anime", listOf("q" to trimmed), 1, limit).items)
+        return toCatalogItems(animePage("/anime", listOf("q" to trimmed.take(64)), 1, limit).items)
     }
 
     /** The detail body and the characters, concurrently, each failing alone. */
@@ -171,11 +174,13 @@ internal class MalCatalogSource(
             return
         }
         // MAL can only delete the whole list entry (progress, score, dates and rewatches with it), so remove it only
-        // while it is still Plan to Watch. One that has moved on is already off the watchlist.
-        if (listEntry(malId)?.get("status").string != PLAN_TO_WATCH) {
+        // while it is still Plan to Watch and holds none. One that has moved on is already off the watchlist.
+        val entry = listEntry(malId)
+        if (entry?.get("status").string != PLAN_TO_WATCH) {
             reloadWatchlistSnapshot()
             return
         }
+        if (USE_COUNTS.any { (entry?.get(it).flexibleInt ?: 0) > 0 } || (entry?.get("is_rewatching") as? JsonPrimitive)?.content == "true") throw EntryInUseException()
         try {
             api.delete("/anime/$malId/my_list_status")
         } catch (e: TrackerException.Api) {
@@ -222,7 +227,7 @@ internal class MalCatalogSource(
 
     /** The viewer's list entry of [malId] (its `status` `plan_to_watch`, `watching`, ...), null when it is not on their list. */
     private suspend fun listEntry(malId: Int): JsonObject? =
-        getOrNull("/anime/$malId", "fields=my_list_status")?.bodyObject(TrackerService.MYANIMELIST)?.get("my_list_status").obj
+        getOrNull("/anime/$malId", "fields=my_list_status%7Bstatus,${USE_COUNTS.joinToString(",")},is_rewatching%7D")?.bodyObject(TrackerService.MYANIMELIST)?.get("my_list_status").obj
 
     /** `GET` that answers `null` for a 404 (an id MyAnimeList doesn't know). */
     private suspend fun getOrNull(path: String, query: String): ApiResponse? = try {
@@ -325,6 +330,9 @@ internal class MalCatalogSource(
     internal companion object {
         private const val TAG = "catalog"
         private const val PLAN_TO_WATCH = "plan_to_watch"
+
+        /** What of a list entry a removal would take with it, beside a rewatch under way. */
+        private val USE_COUNTS = listOf("score", "num_episodes_watched", "num_times_rewatched")
 
         /** Anime summary fields shared by every Explore list and nested detail node. */
         const val CATALOG_FIELDS = "id,title,main_picture,alternative_titles,start_date,synopsis,mean," +

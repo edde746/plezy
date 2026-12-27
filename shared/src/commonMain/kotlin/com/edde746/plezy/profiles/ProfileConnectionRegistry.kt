@@ -70,6 +70,17 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
 
     suspend fun listAll(): List<ProfileConnection> = db.read { profileQueries.selectAllBindings().executeAsList() }.map { it.withToken() }
 
+    /** [listForProfile] without the tokens, for removals: no secret is read. */
+    internal suspend fun bindingsForProfile(profileId: String): List<ProfileConnection> =
+        db.read { profileQueries.selectBindingsForProfile(profileId).executeAsList() }.map { it.withoutToken() }
+
+    /** [listForConnection] without the tokens, for removals: no secret is read. */
+    internal suspend fun bindingsForConnection(connectionId: String): List<ProfileConnection> =
+        db.read { profileQueries.selectBindingsForConnection(connectionId).executeAsList() }.map { it.withoutToken() }
+
+    /** [listAll] without the tokens, for removals: no secret is read. */
+    internal suspend fun allBindings(): List<ProfileConnection> = db.read { profileQueries.selectAllBindings().executeAsList() }.map { it.withoutToken() }
+
     /** Every binding now and after every change. */
     fun observeAll(): Flow<List<ProfileConnection>> =
         db.observeList(db.database.profileQueries.selectAllBindings()).map { rows -> rows.map { it.withToken() } }
@@ -170,10 +181,12 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
         }
     }
 
-    private suspend fun Profile_connections.withToken() = ProfileConnection(
+    private suspend fun Profile_connections.withToken() = withoutToken().copy(userToken = secrets.get(secretKey())?.decodeToString()?.ifEmpty { null })
+
+    private fun Profile_connections.withoutToken() = ProfileConnection(
         profileId = profile_id,
         connectionId = connection_id,
-        userToken = secrets.get(secretKey())?.decodeToString()?.ifEmpty { null },
+        userToken = null,
         userIdentifier = user_identifier,
         isDefault = is_default,
         tokenAcquiredAt = token_acquired_at,

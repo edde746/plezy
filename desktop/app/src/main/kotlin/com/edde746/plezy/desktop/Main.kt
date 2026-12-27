@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -35,6 +36,8 @@ import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
+import com.edde746.plezy.desktop.windows.SdlGamepads
+import com.edde746.plezy.desktop.windows.SdlLibrary
 import com.edde746.plezy.desktop.windows.WindowsAccessibility
 import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
@@ -53,6 +56,7 @@ import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.HdrToneMapping
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.supporter.SupporterPlatform
 import com.edde746.plezy.ui.app.PlezyApp
 import com.edde746.plezy.ui.app.PlezyPlatform
@@ -65,12 +69,14 @@ import com.edde746.plezy.ui.app.shownAppearance
 import com.edde746.plezy.ui.crash.SentryReports
 import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
+import com.edde746.plezy.ui.components.LocalDesktopClock24
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
 import dev.composedcomp.DirectCompositionCloseReason
 import dev.composedcomp.Win32PointerIcons
 import dev.composedcomp.WindowPlacementMode
 import dev.edde746.desktop.DesktopNetwork
+import dev.edde746.desktop.DialogParent
 import dev.edde746.desktop.DisplayAwake
 import dev.edde746.desktop.SingleInstance
 import dev.edde746.desktop.linux.LinuxDisplayAwake
@@ -98,6 +104,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sun.misc.Signal
 import java.io.IOException
@@ -211,6 +218,8 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         // No window (no Wayland compositor, no Direct3D 12 device): no app.
         System.err.println("plezy: the window couldn't open: ${e.message}")
         e.printStackTrace()
+        // Started from a menu, stderr is seen by no one. A test launch's report has the failure, and nobody to close a box.
+        if (test == null) systemMessage(T.startup.failedTitle, T.startup.windowFailed)
         exitProcess(1)
     }
     when {
@@ -273,7 +282,11 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
+    // Each report is another network: heard online twice in a row, the computer moved without a gap. The one it starts on
+    // has a name too, or the first move would only name it.
+    var networks = 0
+    uiThread.execute { boot.onNetworkChanged(online = true, metered = false, network = "0") }
+    val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false, network = "${++networks}") } }, desktopLog)
     network.start()
 
     // The product's root prepares the app holding the UI thread step by step ([HeldUiThread]), and a step may read the
@@ -353,15 +366,19 @@ private class DesktopApp(
         isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = window::raise, uiThread, desktopLog)
         else -> null
     }?.let { session ->
-        DesktopMediaControls(session) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
+        DesktopMediaControls(session, getsMediaKeys = isWindows) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
     }
 
     /**
-     * The game controllers ([DesktopGamepad]): XInput's on Windows, the joystick devices on Linux, a test launch's
-     * stand-ins instead where it has them. Read from [show] on, while the window has focus.
+     * The game controllers ([DesktopGamepad]): on Windows XInput's, and the others through the SDL in the app's
+     * resources; the joystick devices on Linux; a test launch's stand-ins instead where it has them. Read from [show]
+     * on, while the window has focus.
      */
     private val gamepad: DesktopGamepad? = test?.gamepadStates?.let { states -> DesktopGamepad(window) { XInputGamepads(it, states) } } ?: when {
-        isWindows -> DesktopGamepad(window) { XInputGamepads(it) }
+        isWindows -> {
+            val sdl = System.getProperty("compose.application.resources.dir")?.let { Path.of(it, "sdl", "SDL3.dll") }
+            DesktopGamepad(window) { events -> GamepadSources(XInputGamepads(events), SdlGamepads(events) { sdl?.let(SdlLibrary::load) }) }
+        }
         isLinux -> DesktopGamepad(window) { LinuxJoysticks(it) }
         else -> null
     }
@@ -516,7 +533,7 @@ private class DesktopApp(
         }
 
         /** The system browser ([browse]); false where it doesn't take [url], and the app offers it to a phone instead. */
-        override fun openUrl(url: String): Boolean = browse(url)
+        override suspend fun openUrl(url: String): Boolean = withContext(Dispatchers.IO) { browse(url) }
 
         // The window's clipboard has no sensitive flag: a secret is copied as any other text (AppPlatform.setClipboardText).
         // A clipboard the OS refuses (another app holds it) is left as it is, as the earlier releases left it.
@@ -576,7 +593,7 @@ private class DesktopApp(
     private val displayMatching = if (isWindows) WindowsDisplayMatching({ window.hwnd }) { name, detail -> test?.event(name, detail) } else null
     private val displayAwake: DisplayAwake? = when {
         isWindows -> WindowsDisplayAwake(desktopLog)
-        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", desktopLog)
+        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", window.dialogParent as DialogParent.Wayland, desktopLog)
         else -> null
     }
 
@@ -658,12 +675,17 @@ private class DesktopApp(
         window.setContent {
             if (test != null) LaunchedEffect(test) { test.watchStartup() }
             val palette = framePalette(appearance(), platform.formFactor, isSystemInDarkTheme())
-            // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once.
-            window.Frame(palette, Modifier.onPreviewKeyEvent { gamepad?.systemKey(it); false }) {
+            // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once,
+            // and a play/pause press the OS's controls also got acts once.
+            val keys = Modifier
+                .onPreviewKeyEvent { gamepad?.systemKey(it); mediaControls?.leavesKey(it) == true }
+                .onKeyEvent { mediaControls?.unhandled(it); false }
+            window.Frame(palette, keys) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     // The OS's text size over the desktop's.
                     LocalDensity provides Density(base.density, base.fontScale * accessibility.textScale),
+                    LocalDesktopClock24 provides accessibility.clock24,
                     LocalLayoutProbe provides test?.layoutProbe,
                     LocalHiddenPointerIcon provides Win32PointerIcons.None,
                 ) {
@@ -672,12 +694,14 @@ private class DesktopApp(
             }
         }
         test?.mark("contentSet")
+        // Windows ending the session (a sign-out, a shutdown): the window raises TERM and waits for the process to end.
+        if (isWindows) Signal.handle(Signal("TERM")) { closeWithSession() }
         gamepad?.start()
         cli.link?.let(::openLink)
-        instance?.receive { link ->
+        instance?.receiveStarts { start ->
             uiThread.execute {
-                window.raise()
-                link?.let(::openLink)
+                window.raise(start.activationToken)
+                start.link?.let(::openLink)
             }
         }
     }
@@ -767,6 +791,25 @@ private class DesktopApp(
         }, "shutdown").start()
     }
 
+    /**
+     * Exits as Windows ends the session, which ends the process about five seconds after it asked: only the playback's
+     * last reports and the trackers' stop go out, and the process's shutdown hooks put the display back. The window
+     * stays, as the UI thread doesn't return to it from here (it runs its tasks until the process ends). On the
+     * signal's thread.
+     */
+    private fun closeWithSession() {
+        if (!closing.compareAndSet(false, true)) return
+        test?.event("sessionEnd")
+        runBlocking {
+            withTimeoutOrNull(SESSION_END_BUDGET) {
+                root?.shutdown()
+                app?.shutdownForExit()
+            }
+        }
+        test?.finish("ok")
+        exitProcess(0)
+    }
+
     companion object {
         /** How long the exit's teardown may take before the process ends regardless ([close]). */
         private val EXIT_DEADLINE = 15.seconds
@@ -774,5 +817,8 @@ private class DesktopApp(
         /** The exit's share of [EXIT_DEADLINE] for the playback's last reports, then for mpv's termination. */
         private val REPORTS_BUDGET = 6.seconds
         private val TERMINATE_BUDGET = 6.seconds
+
+        /** What the last reports may take of the five seconds Windows gives at the session's end ([closeWithSession]). */
+        private val SESSION_END_BUDGET = 3.seconds
     }
 }

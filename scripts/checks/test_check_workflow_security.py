@@ -126,6 +126,21 @@ jobs:
         )
         self.assertTrue(any("must not reference repository secrets" in error for error in errors))
 
+    def test_rejects_all_secrets_at_once_in_pull_request_workflow(self) -> None:
+        for step in (
+            "steps:\n      - run: echo '${{ toJSON(secrets) }}'\n",
+            "steps:\n      - run: echo ok\n        env:\n          TOKEN: ${{ secrets['TOKEN'] }}\n",
+            f"uses: owner/repo/.github/workflows/build.yml@{SAFE_SHA}\n    secrets: inherit\n",
+        ):
+            with self.subTest(step=step):
+                errors = self.check(f"on:\n  pull_request:\njobs:\n  test:\n    {step}")
+                self.assertTrue(any("must not reference repository secrets" in error for error in errors))
+
+    def test_accepts_the_word_secrets_outside_an_expression(self) -> None:
+        self.assertEqual(
+            self.check("on:\n  pull_request:\njobs:\n  test:\n    steps:\n      - run: scan --for secrets\n"), []
+        )
+
     def test_rejects_block_or_flow_write_permission_on_pull_requests(self) -> None:
         block_errors = self.check(
             "on:\n  pull_request:\njobs:\n  test:\n    permissions:\n      contents: write\n"
@@ -135,6 +150,12 @@ jobs:
         )
         self.assertTrue(any("must not request write permissions" in error for error in block_errors))
         self.assertTrue(any("must not request write permissions" in error for error in flow_errors))
+
+    def test_rejects_every_permission_at_once_on_pull_requests(self) -> None:
+        for permissions in ("permissions: write-all\n", "permissions: 'write-all' # all\n"):
+            with self.subTest(permissions=permissions):
+                errors = self.check(f"on:\n  pull_request:\n{permissions}")
+                self.assertTrue(any("must not request write permissions" in error for error in errors))
 
     def test_rejects_privileged_untrusted_triggers(self) -> None:
         target_errors = self.check("on:\n  pull_request_target:\n")

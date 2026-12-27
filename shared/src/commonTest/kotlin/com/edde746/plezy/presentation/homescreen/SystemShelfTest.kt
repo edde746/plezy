@@ -35,7 +35,7 @@ class SystemShelfTest {
     @BeforeTest
     fun english() = InterfaceLocale.setSystemLanguages(listOf("en"))
 
-    private fun shelf(home: FakeHomeScreen?) = SystemShelf(home) { NOW }
+    private fun shelf(home: FakeHomeScreen?) = SystemShelf(home)
 
     private fun SystemShelf.sync(profileId: String, items: List<MediaItem>, client: ShelfClient, hideSpoilers: Boolean = false, mode: EpisodePosterMode = EpisodePosterMode.SERIES_POSTER) =
         sync(profileId, items, { if (it == client.serverId) client else null }, hideSpoilers, mode)
@@ -116,7 +116,7 @@ class SystemShelfTest {
         assertEquals("Private summary", item.description)
         assertEquals(7_200_000, item.durationMillis)
         assertEquals(60_000, item.positionMillis)
-        assertEquals(NOW, item.lastEngagedMillis)
+        assertEquals(0, item.lastEngagedMillis)
         assertEquals("https://media.invalid/poster?token=transient", item.posterSource)
         assertEquals(Triple("/poster", 640, 360), client.thumbnailRequests.single())
 
@@ -125,6 +125,15 @@ class SystemShelfTest {
         assertEquals("Private title", fallback.title)
         assertNull(fallback.posterSource)
         assertEquals(1_700_000_000_000, fallback.lastEngagedMillis)
+    }
+
+    @Test
+    fun anItemNeverWatchedKeepsTheTimeItWasAdded() {
+        val home = FakeHomeScreen()
+        val shelf = shelf(home)
+        shelf.beginProfileSession("owner-a", mayPublish = true)
+        shelf.sync("owner-a", listOf(episode().copy(addedAt = 1_600_000_000)), ShelfClient())
+        assertEquals(1_600_000_000_000, home.published.single().items.single().lastEngagedMillis)
     }
 
     @Test
@@ -165,14 +174,16 @@ class SystemShelfTest {
 
     @Test
     fun watchNextKeeps640x360EpisodeThumbnailsAndTheSpoilerSafeOverride() {
-        val shelf = shelf(FakeHomeScreen(HomeScreenArtwork.LANDSCAPE))
+        val home = FakeHomeScreen(HomeScreenArtwork.LANDSCAPE)
+        val shelf = shelf(home)
         shelf.beginProfileSession("owner-a", mayPublish = true)
         val client = ShelfClient()
-        val episode = episode(parentThumbPath = "/season-poster", grandparentThumbPath = "/series-poster")
+        val episode = episode(parentThumbPath = "/season-poster", grandparentThumbPath = "/series-poster").copy(summary = "What happens")
 
         assertTrue(shelf.sync("owner-a", listOf(episode), client, hideSpoilers = true))
         assertTrue(shelf.sync("owner-a", listOf(episode), client))
         assertEquals(listOf("/spoiler-safe-art", "/episode-still"), client.thumbnailRequests.map { it.first })
+        assertEquals(listOf(null, "What happens"), home.published.takeLast(2).map { it.items.single().description })
         assertTrue(client.thumbnailRequests.all { it.second == 640 && it.third == 360 })
     }
 
@@ -218,8 +229,4 @@ class SystemShelfTest {
         serverId = "server-a",
         serverName = "Server",
     )
-
-    private companion object {
-        const val NOW = 1_234_567L
-    }
 }

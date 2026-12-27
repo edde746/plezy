@@ -7,6 +7,7 @@ import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.edde746.plezy.data.recovery.PurgeableDatabase
 import com.edde746.plezy.data.recovery.UserDefaultsRecoveryStore
 import com.edde746.plezy.data.recovery.keychainHoldsSecrets
+import com.edde746.plezy.secrets.SecretStore
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.io.files.Path
 import platform.Foundation.NSApplicationSupportDirectory
@@ -73,6 +74,14 @@ actual class DatabaseFactory private constructor(private val directory: String?,
 
     internal actual fun filesDirectory(): String =
         if (inMemory) "${NSTemporaryDirectory().trimEnd('/')}/plezy" else directory ?: defaultDirectory().substringBeforeLast('/')
+
+    /**
+     * In the Keychain, whose items stay on their device. None on Apple TV: no backup holds its database, and any item in
+     * the Keychain there says a purged database had accounts ([purgeable]).
+     */
+    @OptIn(ExperimentalNativeApi::class)
+    internal actual fun clientIdentifierCopy(secrets: SecretStore): ClientIdentifierCopy? =
+        if (inMemory || Platform.osFamily == OsFamily.TVOS) null else SecretClientIdentifierCopy(secrets)
 
     internal actual fun file(): Path? = if (inMemory) null else Path(directory ?: defaultDirectory(), DATABASE_FILE_NAME)
 

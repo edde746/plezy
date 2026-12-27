@@ -20,7 +20,7 @@ import kotlin.time.Instant
  * origin for the playback transcode ([adoptPlaybackStreamOrigin]).
  */
 class LiveSessionState(private val clock: Clock = Clock.System) {
-    /** The session playing. Null until the first start adopts one. */
+    /** The session playing. Null until the first start adopts one, and once it was let go ([endSession]). */
     var session: LiveTvPlaybackSession? = null
         private set
 
@@ -150,6 +150,13 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
         if (session !== newSession) timelineReports = LiveTimelineReportQueue()
         session = newSession
         captureBuffer = newSession.captureBuffer
+        selectedSubtitle = null
+    }
+
+    /** The session was reported stopped: nothing of it can play again. */
+    fun endSession() {
+        session = null
+        captureBuffer = null
         selectedSubtitle = null
     }
 

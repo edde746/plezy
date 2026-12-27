@@ -139,6 +139,7 @@ fun MediaRow(
                 LocalContentColor.current,
                 maxLines = all ?: 2,
                 minLines = 1,
+                onLongClick = onLongClick,
             )
             val rating = item.listRating
             if (item.listMetadata != null || rating != null) {
@@ -157,7 +158,7 @@ fun MediaRow(
                     rating?.let { RatingBadge(it, 12.dp, MaterialTheme.typography.bodySmall, muted) }
                 }
             }
-            item.listSubtitle?.let { LinkedLine(it, item.captionLink, MaterialTheme.typography.bodySmall, muted, maxLines = all ?: 1, minLines = 1) }
+            item.listSubtitle?.let { LinkedLine(it, item.captionLink, MaterialTheme.typography.bodySmall, muted, maxLines = all ?: 1, minLines = 1, onLongClick = onLongClick) }
             item.summary?.let {
                 Text(
                     it,

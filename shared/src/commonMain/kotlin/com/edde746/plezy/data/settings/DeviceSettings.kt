@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
 import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
 /**
@@ -42,6 +44,9 @@ abstract class DeviceSetting<T>(val key: String, val default: T, internal val se
     /** The external player launch awaiting its result ([ExternalPlayerService]); null when none is. */
     data object PendingExternalPlayerLaunch :
         DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)
+
+    /** The secret store keys removed while the store refused to delete them ([com.edde746.plezy.secrets.SecretDeletes]). */
+    data object SecretsToDelete : DeviceSetting<List<String>>("secrets.toDelete", emptyList(), ListSerializer(String.serializer()))
 }
 
 /**

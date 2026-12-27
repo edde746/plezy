@@ -13,8 +13,9 @@ import XCTest
 /// its comes after, and writes each state back.
 @MainActor
 enum WatchStateRestore {
-    /// The items whose state goes back as the class ends: the server, signed in, and the state to write.
-    private static var pending: [String: (server: Server, state: Data)] = [:]
+    /// The items whose state goes back as the class ends, by `--dev-server` and item (a new account's watch state is
+    /// its own): the server, signed in, and the state to write.
+    private static var pending: [String: (item: String, server: Server, state: Data)] = [:]
 
     /// Keeps the state of the item `arguments` play, its resume point set to `seconds`; the failure to report, if any.
     static func keep(_ arguments: [String], from seconds: Int = 0) -> String? {
@@ -26,7 +27,8 @@ enum WatchStateRestore {
               let start = try? JSONSerialization.data(withJSONObject: ["PlaybackPositionTicks": seconds * 10_000_000, "Played": false]) else {
             return nil
         }
-        if let kept = pending[item] {
+        let key = "\(spec) \(item)"
+        if let kept = pending[key] {
             guard seconds > 0 else { return nil }
             return kept.server.setUserData(item, start) ? nil : "setting the resume point of \(item) failed"
         }
@@ -40,13 +42,13 @@ enum WatchStateRestore {
         if let date = state["LastPlayedDate"] { restored["LastPlayedDate"] = date }
         guard let body = try? JSONSerialization.data(withJSONObject: restored) else { return "no JSON for \(state)" }
         guard server.setUserData(item, start) else { return "setting the resume point of \(item) failed" }
-        pending[item] = (server, body)
+        pending[key] = (item, server, body)
         return nil
     }
 
     /// The test server's watch state (`UserData`) of `item`, kept by `keep`, as it is now; nil when it can't be read.
     static func current(_ item: String) -> [String: Any]? {
-        pending[item]?.server.userData(item)
+        pending.values.first { $0.item == item }?.server.userData(item)
     }
 
     /// Stops the app and writes every kept state back; the failures to report.
@@ -55,8 +57,8 @@ enum WatchStateRestore {
         XCUIApplication().terminate()
         // A report the app sent just before it stopped lands first.
         Thread.sleep(forTimeInterval: 1)
-        let failures = pending.compactMap { item, kept in
-            kept.server.setUserData(item, kept.state) ? nil : "putting back the watch state of \(item) failed"
+        let failures = pending.values.compactMap { kept in
+            kept.server.setUserData(kept.item, kept.state) ? nil : "putting back the watch state of \(kept.item) failed"
         }
         pending = [:]
         return failures

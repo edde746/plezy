@@ -57,8 +57,12 @@ struct SeerrRequestSheet: View {
                                 .disabled(!submit.enabled)
                                 .focused($focus, equals: submit.id)
                                 .accessibilityIdentifier(submit.id)
+                                // While the form loaded only Cancel could take the focus.
+                                .task { if focus == cancel.id { focus = submit.id } }
                         }
-                        Button(cancel.title, action: cancel.action).accessibilityIdentifier(cancel.id)
+                        Button(cancel.title, action: cancel.action)
+                            .focused($focus, equals: cancel.id)
+                            .accessibilityIdentifier(cancel.id)
                     }
                     #endif
                 }
@@ -99,7 +103,7 @@ struct SeerrRequestSheet: View {
             Label {
                 Text(nothing.message)
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.primary)
+                Image(systemName: nothing.refused ? "exclamationmark.circle" : "checkmark.circle.fill").foregroundStyle(Palette.primary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("seerrRequest.nothing")

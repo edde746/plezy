@@ -13,6 +13,7 @@ import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -39,7 +40,7 @@ class HomeScreenSyncTest {
         val data = LocalData(inMemoryDatabase(), { 0L }, StandardTestDispatcher(testScheduler))
         val active = MutableStateFlow<Profile?>(profile("a"))
         val continueWatching = MutableStateFlow<ContinueWatchingShelf?>(null)
-        HomeScreenSync(SystemShelf(home) { 0L }, active, MutableStateFlow(listOf(profile("a"), profile("b"))), continueWatching, { if (it == client.serverId) client else null }, data.deviceSettings, backgroundScope).start()
+        HomeScreenSync(SystemShelf(home), active, MutableStateFlow(listOf(profile("a"), profile("b"))), continueWatching, { if (it == client.serverId) client else null }, data.deviceSettings, backgroundScope).start()
         runCurrent()
 
         continueWatching.value = ContinueWatchingShelf("a", listOf(episode("e1"), episode("gone", serverId = "server-b")))
@@ -50,6 +51,13 @@ class HomeScreenSyncTest {
         data.deviceSettings.set(AppSettings.episodePosterMode, EpisodePosterMode.SEASON_POSTER)
         runCurrent()
         assertEquals("https://media.invalid/season", home.published.last().items.single().posterSource)
+
+        InterfaceLocale.setSystemLanguages(listOf("de"))
+        runCurrent()
+        assertEquals(T.discover.continueWatching, home.published.last().sectionTitle)
+        assertEquals(3, home.published.size, "the heading follows the language")
+        english()
+        runCurrent()
 
         active.value = profile("b")
         runCurrent()
@@ -81,7 +89,7 @@ class HomeScreenSyncTest {
         val active = MutableStateFlow<Profile?>(owner)
         val profiles = MutableStateFlow(listOf(owner, kids))
         val continueWatching = MutableStateFlow<ContinueWatchingShelf?>(ContinueWatchingShelf("owner", listOf(episode("e1"))))
-        HomeScreenSync(SystemShelf(home) { 0L }, active, profiles, continueWatching, { if (it == client.serverId) client else null }, data.deviceSettings, backgroundScope).start()
+        HomeScreenSync(SystemShelf(home), active, profiles, continueWatching, { if (it == client.serverId) client else null }, data.deviceSettings, backgroundScope).start()
         runCurrent()
         assertEquals(listOf<String?>(null), home.published.map { it.ownerId }, "the session start clears what an earlier launch left")
 

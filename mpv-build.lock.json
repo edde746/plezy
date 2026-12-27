@@ -2,33 +2,33 @@
   "artifacts": {
     "android": {
       "aar": {
-        "asset": "mpv-android-7b7397542d09.aar",
-        "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
-        "checksum": "a07878790bfea68161086b9e7ed98de0e657247d6d2377b206bc67ffdc1c129c",
-        "key": "7b7397542d09"
+        "asset": "mpv-android-0575ae542b23.aar",
+        "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-82d012298b0d",
+        "checksum": "b582eec9798bbac92a00aefd3a877a25e0d63053eda67be023037fc02cee5d7c",
+        "key": "0575ae542b23"
       },
       "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-android",
-      "commit": "a2ff68c581cbec68ffab07b1ad85be29e1ff7545",
+      "commit": "ccd64e7aa14aa76b1c2d41ccf8d708aa56ac1484",
       "symbols": {
         "arm64-v8a": {
-          "asset": "mpv-android-7b7397542d09-arm64-v8a-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
-          "checksum": "e04c13af56db19999bb96586fa2d0428dce70ba88409a54bf090e7c7cc599423"
+          "asset": "mpv-android-0575ae542b23-arm64-v8a-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-82d012298b0d",
+          "checksum": "fb6e6f49d53e34c7f87c0e0a615228d095a0057c5002f5cfe9f99c922edd5733"
         },
         "armeabi-v7a": {
-          "asset": "mpv-android-7b7397542d09-armeabi-v7a-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
-          "checksum": "140e6410422290e86096d1bbaab6f4f9e66af451322a2abe9f31c79a4bb17695"
+          "asset": "mpv-android-0575ae542b23-armeabi-v7a-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-82d012298b0d",
+          "checksum": "5fb51424e248974444b463a1440d5bc34303a34dc1faa54fc7a49f5cfa9739ec"
         },
         "x86": {
-          "asset": "mpv-android-7b7397542d09-x86-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
-          "checksum": "d21e1aae4b990d2bd679283f00e63247ebb14c4c7d9156db379ec603171d3b33"
+          "asset": "mpv-android-0575ae542b23-x86-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-82d012298b0d",
+          "checksum": "da27792b353c239ddc90042978970dab1ad8bddb43f53e7346131c74e1729f63"
         },
         "x86_64": {
-          "asset": "mpv-android-7b7397542d09-x86_64-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
-          "checksum": "ba107d0e8a81a45c175eaad2aa71b732aa3ad83e5fc733b144317fe5bfb22ce2"
+          "asset": "mpv-android-0575ae542b23-x86_64-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-82d012298b0d",
+          "checksum": "7a1ddf9964b54d794487de64b52e436767f322fb4e6d24c628217fde7c637b24"
         }
       }
     },

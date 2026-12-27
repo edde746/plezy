@@ -4,7 +4,6 @@ import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogAudiencePeriod
 import com.edde746.plezy.catalog.CatalogAvailability
 import com.edde746.plezy.catalog.CatalogItem
-import com.edde746.plezy.catalog.CatalogNextEpisode
 import com.edde746.plezy.catalog.CatalogRequestState
 import com.edde746.plezy.catalog.CatalogServerState
 import com.edde746.plezy.catalog.label
@@ -60,7 +59,7 @@ fun MediaItem.toCatalogCard(now: Instant, posterPx: Int, backdropPx: Int): Media
         qualityLabels = catalogBadges(catalog, now),
         badgeShortForms = catalogBadgeShortForms(catalog),
         accentColor = parseAccentColor(catalog.accentColor),
-        spotlightNote = catalog.nextEpisode?.let { nextEpisodeLabel(it, now) },
+        spotlightNote = catalog.nextEpisode?.label(now),
     )
 }
 
@@ -70,7 +69,7 @@ fun MediaItem.toCatalogCard(posterPx: Int, backdropPx: Int): MediaCardUi? = toCa
 /** These cards of [items] ([toCatalogCard]) with their countdowns as of [now]; a card without one stays the same object. */
 fun List<MediaCardUi>.countedAt(now: Instant, items: List<MediaItem>): List<MediaCardUi> = zip(items.mapNotNull { it.catalogItem }) { card, item ->
     val next = item.nextEpisode ?: return@zip card
-    card.copy(qualityLabels = catalogBadges(item, now), spotlightNote = nextEpisodeLabel(next, now))
+    card.copy(qualityLabels = catalogBadges(item, now), spotlightNote = next.label(now))
 }
 
 /** An Explore shelf as a hub row of catalog cards ([toCatalogCard]), with its own icon and the provider's total ("347 results"). */
@@ -119,7 +118,7 @@ fun catalogBadges(item: CatalogItem, now: Instant): List<String> {
         add(T.explore.detail.recommendedByPercent(formatPercent(percent, locale)))
     }
     if (item.isAdult == true) add(T.explore.badge.adult)
-    item.nextEpisode?.takeIf { it.airsAt > now }?.let { add(nextEpisodeLabel(it, now)) }
+    add(item.nextEpisode?.label(now))
     val ranks = item.ranks.orEmpty()
     add(ranks.filterNot { it.allTime }.firstNotNullOfOrNull { it.label } ?: ranks.firstOrNull { it.allTime }?.label)
     item.audience?.watchingNow?.takeIf { it > 0 }?.let { add(T.explore.badge.watchingNow(compactPluralCount(it.toLong()), formatCompactNumber(it.toLong(), locale))) }
@@ -157,12 +156,6 @@ fun catalogMetadataLine(item: MediaItem, catalog: CatalogItem): String {
     catalog.genres?.takeIf { it.isNotEmpty() }?.let { parts += it.take(2).joinToString(", ") }
     catalog.network?.takeIf { it.isNotEmpty() }?.let { parts += it }
     return parts.joinToString(" • ")
-}
-
-/** "Ep 5 in 2 d 3 h", or "Next in 2 d 3 h" without an episode number ([formatDurationTextual]: its two largest units). */
-private fun nextEpisodeLabel(next: CatalogNextEpisode, now: Instant): String {
-    val duration = formatDurationTextual(next.timeUntil(now))
-    return next.episode?.let { T.explore.badge.nextEpisodeIn(it.toString(), duration) } ?: T.explore.badge.nextAiringIn(duration)
 }
 
 /**

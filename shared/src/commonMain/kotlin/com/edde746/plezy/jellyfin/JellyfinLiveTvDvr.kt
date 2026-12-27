@@ -169,6 +169,10 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
         val id = TIMER_RULE_PREFIX + dto.str("Id").orEmpty()
         val seriesTimerId = dto.str("SeriesTimerId")?.takeIf { it.isNotEmpty() }
         val programInfo = dto.obj("ProgramInfo")
+        val name = dto.str("Name")
+        // As the guide's airing: the timer is named after the show.
+        val episodeTitle = programInfo?.str("EpisodeTitle")?.takeIf { it.isNotEmpty() }
+        val show = if (episodeTitle != null) name else programInfo?.str("SeriesName")
         return MediaGrabOperation(
             id = id,
             status = when (dto.str("Status")) {
@@ -177,7 +181,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
                 else -> "scheduled"
             },
             metadata = buildJsonObject {
-                dto.str("Name")?.let { put("title", it) }
+                (episodeTitle ?: name)?.let { put("title", it) }
                 dto.str("Overview")?.let { put("summary", it) }
                 dto.str("ProgramId")?.let {
                     put("ratingKey", it)
@@ -190,7 +194,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
                 put("subscriptionID", id)
                 seriesTimerId?.let { put("grandparentSubscriptionID", SERIES_RULE_PREFIX + it) }
                 if (programInfo != null) {
-                    programInfo.str("SeriesName")?.let { put("grandparentTitle", it) }
+                    show?.let { put("grandparentTitle", it) }
                     programInfo["IndexNumber"]?.let { put("index", it) }
                     programInfo["ParentIndexNumber"]?.let { put("parentIndex", it) }
                 }

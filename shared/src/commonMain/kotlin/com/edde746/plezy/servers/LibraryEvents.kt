@@ -88,7 +88,7 @@ class LibraryEventService(
         if (disposed || suspended) return
         val online = servers.visibleOnlineClients
 
-        // A healthy client can commit a new profile or token in place; its open socket still belongs to the old session.
+        // A healthy client can commit a new token in place; its open socket still belongs to the old session.
         val stale = channels.filter { (serverId, managed) ->
             online[serverId] !== managed.client || managed.authenticationSessionId !== managed.client.authenticationSessionId
         }.keys
@@ -108,7 +108,7 @@ class LibraryEventService(
                 channel.events.collect { event ->
                     if (disposed || suspended || channels[serverId]?.channel !== channel) return@collect
                     // A commit can land before the batched status emission: drop old-session frames and trailing
-                    // coalesced events at once, including after a switch A → B → A with the same credential values.
+                    // coalesced events at once.
                     if (authenticationSessionId !== client.authenticationSessionId) {
                         stopChannel(serverId)
                         return@collect

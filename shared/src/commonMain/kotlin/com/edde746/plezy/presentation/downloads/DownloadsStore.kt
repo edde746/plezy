@@ -24,7 +24,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -103,13 +106,16 @@ data class DownloadsUiState(
  * server ([clientFor], null while it isn't reachable). Episode cards follow the card settings ([cardOptions]: episode
  * poster mode, episode numbers), as the library's do.
  *
- * Its [state] is the downloads' from the start: a screen opened after downloads changed lists them in its first frame.
+ * Its [state] is the downloads' whenever a screen reads it: one opened after downloads changed lists them in its first
+ * frame. While none collects it, the downloads' changes build nothing.
  *
  * Main thread only; [release] when the screen goes.
  */
 class DownloadsStore(
     private val controller: DownloadsController,
     prefs: LibraryPrefs,
+    /** The profile whose screen this is: the tabs' choices are its own ([DownloadsTabOptions]). */
+    profileId: String?,
     private val warning: BackgroundDownloadWarning,
     private val diagnostics: StateFlow<BackgroundWorkStatus>,
     private val watchActions: WatchActions,
@@ -125,19 +131,29 @@ class DownloadsStore(
 
     /** The content tabs' options. */
     val options: Map<DownloadsTab, DownloadsTabOptions> =
-        DownloadsTab.entries.filter { it.sectionId != null }.associateWith { DownloadsTabOptions(it, prefs, scope) }
+        DownloadsTab.entries.filter { it.sectionId != null }.associateWith { DownloadsTabOptions(it, prefs, profileId, scope) }
 
     private var selected = DownloadsTab.MANAGE
     private var expanded = emptySet<String>()
     private var message: DownloadFeedback? = null
 
+    /** The [DownloadsController.changes] the state was built at. */
+    private var published = 0L
+
     private val mutableState = MutableStateFlow(DownloadsUiState())
-    val state: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
+    private val built = mutableState.asStateFlow()
+    val state: StateFlow<DownloadsUiState>
+        get() {
+            if (controller.changes.value != published) publish()
+            return built
+        }
 
     init {
         publish()
         scope.launch {
-            combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { collected ->
+                if (collected) combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            }
         }
         scope.launch {
             merge(*options.values.map { it.state }.toTypedArray()).collect { publish() }
@@ -158,31 +174,44 @@ class DownloadsStore(
         publish()
     }
 
-    /** Runs [action] on [node]; deleting asks first. */
-    fun perform(node: DownloadTreeNode, action: DownloadRowAction) {
-        scope.launch {
-            if (action.confirms && !confirmDelete(node.title)) return@launch
-            when (action) {
-                DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
-                DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
-                DownloadRowAction.CANCEL -> try {
-                    controller.cancelDownload(node.key)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    show(deletionFailed(node.key, e))
-                }
-                DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) } ?: showUnreachable(1)
-                DownloadRowAction.DELETE -> deletion.deleteWithProgress(node.key)?.let(::show)
-                DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
-                    .forEach { controller.pauseDownload(it) }
-                DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
-                DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.canRetry }, ::clientOf).unreachable)
-                // Through the container's own key, so the whole show, season or album goes in one pass.
-                DownloadRowAction.DELETE_ALL -> {
-                    val keys = resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::listOf) ?: node.leafKeys()
-                    keys.forEach { key -> deletion.deleteWithProgress(key)?.let(::show) }
-                }
+    /**
+     * Runs [action] on the row [shown], as the downloads stand now (a menu keeps the row it opened on, and a question
+     * waits for its answer); nothing when it is gone, or no longer offers [action] (Cancel would delete a download that
+     * finished meanwhile). Deleting asks first, and a yes counts whatever became of the row.
+     */
+    fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
+        scope.launch { controller.asOneProfile { performed(shown, action) } }
+    }
+
+    private suspend fun performed(shown: DownloadTreeNode, action: DownloadRowAction) {
+        var node = currentRow(shown.key) ?: return
+        if (action.confirms) {
+            val confirmed = confirmDeletion(controller, dialogs, node.title, ruleKeyOf(node)) ?: return
+            node = currentRow(shown.key) ?: return
+            confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
+        } else if (action !in downloadRowActions(node)) {
+            return
+        }
+        when (action) {
+            DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
+            DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
+            DownloadRowAction.CANCEL -> try {
+                controller.cancelDownload(node.key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                show(deletionFailed(node.key, e))
+            }
+            DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) } ?: showUnreachable(1)
+            DownloadRowAction.DELETE -> deletion.deleteWithProgress(node.key)?.let(::show)
+            DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
+                .forEach { controller.pauseDownload(it) }
+            DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
+            DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.canRetry }, ::clientOf).unreachable)
+            // Through the container's own key, so the whole show, season or album goes in one pass.
+            DownloadRowAction.DELETE_ALL -> {
+                val keys = resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::listOf) ?: node.leafKeys()
+                keys.forEach { key -> deletion.deleteWithProgress(key)?.let(::show) }
             }
         }
     }
@@ -197,25 +226,21 @@ class DownloadsStore(
 
     /** A collection folder's menu entry. */
     fun performFolder(folder: MediaItem, entry: DownloadMenuEntry) {
-        scope.launch {
-            val feedback = when (entry) {
-                DownloadMenuEntry.MARK_WATCHED, DownloadMenuEntry.MARK_UNWATCHED ->
-                    setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED, offline.value)
-                DownloadMenuEntry.DELETE_FOLDER_DOWNLOADS -> {
-                    dialogs.confirm(
-                        DownloadDialog.Confirm(
-                            T.downloads.deleteCollectionDownloads,
-                            T.downloads.deleteCollectionDownloadsConfirm(title = folder.displayTitle),
-                            T.common.delete,
-                            destructive = true,
-                        ),
-                    ) ?: return@launch
-                    deleteDownloadsFolder(controller, folder)
-                }
-                else -> return@launch
-            }
-            show(feedback)
-        }
+        scope.launch { controller.asOneProfile { folderPerformed(folder, entry) }?.let(::show) }
+    }
+
+    private suspend fun folderPerformed(folder: MediaItem, entry: DownloadMenuEntry): DownloadFeedback? = when (entry) {
+        DownloadMenuEntry.MARK_WATCHED, DownloadMenuEntry.MARK_UNWATCHED ->
+            setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED, offline.value)
+        DownloadMenuEntry.DELETE_FOLDER_DOWNLOADS -> dialogs.confirm(
+            DownloadDialog.Confirm(
+                T.downloads.deleteCollectionDownloads,
+                T.downloads.deleteCollectionDownloadsConfirm(title = folder.displayTitle),
+                T.common.delete,
+                destructive = true,
+            ),
+        )?.let { deleteDownloadsFolder(controller, folder) }
+        else -> null
     }
 
     /** The downloaded titles of a collection folder, for its screen. */
@@ -227,11 +252,6 @@ class DownloadsStore(
         val stored = ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.posterThumb(options.episodePosterMode)) }
         return downloadCard(item, stored ?: controller.getArtworkPath(item.globalKey), options, folderCount = if (item.isDownloadsFolder) folderItems(item).size else null)
     }
-
-    /** A music album header's or track's stored artwork (a local file). */
-    fun artworkOf(item: MediaItem): String? =
-        ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.parentThumbPath ?: item.thumbPath) }
-            ?: controller.getArtworkPath(item.globalKey)
 
     fun messageShown() {
         message = null
@@ -256,9 +276,11 @@ class DownloadsStore(
 
     private fun clientOf(globalKey: String): MediaBackend? = clientFor(parseGlobalKey(globalKey)?.first?.value ?: globalKey)
 
-    private suspend fun confirmDelete(title: String): Boolean = dialogs.confirm(
-        DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = title), T.common.delete, destructive = true),
-    ) != null
+    private fun currentRow(key: String): DownloadTreeNode? = buildDownloadTree(controller.downloads, controller.metadata).find(key)
+
+    /** The key a sync rule of the container row [node] would have; null for a download's row. */
+    private fun ruleKeyOf(node: DownloadTreeNode): String? =
+        resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::parseGlobalKey)?.let { (serverId, id) -> controller.syncRuleKeyFor(serverId, id) }
 
     private fun show(feedback: DownloadFeedback) {
         message = feedback
@@ -267,6 +289,7 @@ class DownloadsStore(
 
     /** Builds the selected tab only: a running download's every tick publishes. */
     private fun publish() {
+        published = controller.changes.value
         val downloads = controller.downloads
         val pending = downloads.values.any { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
         val tabOptions = options[selected]
@@ -297,7 +320,7 @@ class DownloadsStore(
                         for (album in albums) {
                             val tracks = controller.getDownloadedTracksForAlbum(album.globalKey)
                             if (tracks.isEmpty()) continue
-                            add(MusicRow.Album(album, controller.getArtworkPath(album.globalKey)))
+                            add(MusicRow.Album(album, ServerId.tryParse(album.serverId)?.let { controller.getArtworkLocalPath(it, album.thumbPath) }))
                             tracks.indices.forEach { add(MusicRow.Track(tracks, it)) }
                         }
                     }

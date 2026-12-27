@@ -93,6 +93,7 @@ import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.components.menuGestures
 import dev.edde746.focus.overlayOpener
 import dev.edde746.focus.FocusInto
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.focusEntry
 import dev.edde746.focus.focusRing
@@ -150,7 +151,7 @@ fun ProfilePickerScreen(store: ProfilePickerStore, modifier: Modifier = Modifier
  * profiles available" when there are none, a loader until they are read. Once a switch is past its PIN the screen is
  * covered by "Switching profile…". Back leaves (a required pick: the app, [ProfilePickerStore.back]). The tiles are one
  * focus group: a move into it lands on the tile that had focus last, else the first, which takes focus as the tiles
- * show.
+ * show; back from a screen they opened (Add profile, Manage), focus returns to the tile or button that opened it.
  *
  * Harness names: `picker`, `picker.header`, `picker.tile.<i>` with `.menu` and `.manage`, `picker.menu.<i>`,
  * `picker.add`, `picker.switching`, `picker.toast`, `picker.confirm…`, `picker.link`.
@@ -160,6 +161,7 @@ fun ProfilePickerScreen(store: ProfilePickerStore, modifier: Modifier = Modifier
 fun ProfilePickerScreen(state: ProfilePickerUiState, intents: ProfilePickerIntents, modifier: Modifier = Modifier) {
     val dimens = LocalPlezyDimens.current
     val first = remember { FocusRequester() }
+    val memory = rememberFocusMemory()
     SystemBackHandler(onBack = intents.back)
     Box(modifier.fillMaxSize().background(PlezyColors.Background).layoutProbe("picker", reportsFocus = false)) {
         Column(Modifier.fillMaxSize()) {
@@ -198,11 +200,12 @@ fun ProfilePickerScreen(state: ProfilePickerUiState, intents: ProfilePickerInten
                                     enabled = !state.switching,
                                     onSelect = { intents.select(tile.id) },
                                     onAction = { intents.act(tile.id, it) },
-                                    modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
+                                    memory = memory,
+                                    modifier = Modifier.rememberFocus(memory, tileKey(tile.id), first.takeIf { index == 0 }),
                                 )
                             }
                         }
-                        AddTile(intents.addProfile, enabled = !state.switching, modifier = if (state.tiles.isEmpty()) Modifier.focusRequester(first) else Modifier)
+                        AddTile(intents.addProfile, enabled = !state.switching, modifier = Modifier.rememberFocus(memory, ADD_KEY, first.takeIf { state.tiles.isEmpty() }))
                     }
                 }
             }
@@ -223,9 +226,13 @@ fun ProfilePickerScreen(state: ProfilePickerUiState, intents: ProfilePickerInten
         )
     }
     state.link?.let { LinkDialog(it.url, it.hint, "picker.link", onCopied = intents.linkCopied, onDismiss = intents.dismissLink) }
-    // Keyboards and remotes start on the first tile once the tiles are there.
-    FocusInto(first, key = state.tiles.isNotEmpty())
+    // Keyboards and remotes start on the first tile once the tiles are there, and come back to what opened a screen.
+    RestoreFocus(memory, ready = !state.loading || state.tiles.isNotEmpty(), fallback = state.tiles.firstOrNull()?.let { tileKey(it.id) } ?: ADD_KEY)
 }
+
+private fun tileKey(id: String) = "tile.$id"
+
+private const val ADD_KEY = "add"
 
 /** The avatar size of the picker's tiles: larger on TV (10-foot viewing). */
 @Composable
@@ -245,6 +252,7 @@ private fun ProfileTileItem(
     enabled: Boolean,
     onSelect: () -> Unit,
     onAction: (ProfileAction) -> Unit,
+    memory: FocusMemory,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -285,7 +293,7 @@ private fun ProfileTileItem(
                 PlezyButton(
                     T.profiles.manage,
                     { onAction(ProfileAction.MANAGE) },
-                    Modifier.layoutProbe("picker.tile.$index.manage"),
+                    Modifier.rememberFocus(memory, "manage.${tile.id}").layoutProbe("picker.tile.$index.manage"),
                     style = ButtonStyle.TEXT,
                     icon = PlezyIcons.Edit,
                     enabled = enabled,

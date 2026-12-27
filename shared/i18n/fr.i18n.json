@@ -8,7 +8,7 @@
       "database": "Ouverture de la base de données…",
       "migration": "Mise à jour de la base de données…"
     },
-    "localNetworkUsage": "Plezy se connecte à vos serveurs multimédias sur votre réseau local."
+    "localNetworkUsage": "Plezy se connecte à vos serveurs multimédias et aux appareils de diffusion sur votre réseau local."
   },
   "appIcon": {
     "title": "Icône de l’application",
@@ -55,7 +55,7 @@
     "useBrowser": "Utiliser le navigateur",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Utiliser Quick Connect",
-    "quickConnectInstructions": "Ouvrez Quick Connect dans Jellyfin et saisissez ce code.",
+    "quickConnectInstructions": "Ouvrez « Connexion rapide » (Quick Connect) dans Jellyfin et saisissez ce code.",
     "quickConnectWaiting": "En attente d'approbation…",
     "quickConnectCancel": "Annuler",
     "quickConnectExpired": "Quick Connect a expiré. Réessayez.",
@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Utiliser les touches fléchées pour parcourir les commandes du lecteur vidéo",
     "watchTogetherRelay": "Relais pour Regarder ensemble",
     "watchTogetherRelayPublic": "Relais public",
-    "watchTogetherRelayHint": "https://mon-relais.exemple.fr",
+    "watchTogetherRelayHint": "https://mon-relais.example.com",
     "watchTogetherRelayInvalid": "Saisissez une URL de base HTTP ou HTTPS valide pour le relais.",
     "crashReporting": "Rapports de plantage",
     "crashReportingDescription": "Envoie les plantages et les erreurs à Plezy avec la version de l’app, le modèle de l’appareil et le système. Les chemins de fichiers, les adresses et les jetons sont supprimés.",
@@ -367,7 +367,7 @@
     "downloadLocation": "Emplacement de téléchargement",
     "downloadLocationAppStorage": "Stockage de l'app",
     "selectFolder": "Sélectionner un dossier",
-    "resetToDefault": "Réinitialiser les paramètres par défaut",
+    "resetToDefault": "Rétablir la valeur par défaut",
     "currentPath": "Actuel : ${path}",
     "downloadLocationChanged": "Emplacement de téléchargement modifié",
     "downloadLocationReset": "Emplacement de téléchargement réinitialisé à la valeur par défaut",
@@ -576,8 +576,8 @@
       "zoomIn": "Zoom avant",
       "zoomOut": "Zoom arrière",
       "zoomReset": "Réinitialiser le zoom",
-      "subSeekNext": "Rechercher le sous-titre suivant",
-      "subSeekPrev": "Rechercher le sous-titre précédent",
+      "subSeekNext": "Aller au sous-titre suivant",
+      "subSeekPrev": "Aller au sous-titre précédent",
       "shaderToggle": "Activer/désactiver les shaders",
       "skipMarker": "Passer l'intro/le générique",
       "screenshot": "Prendre une capture d'écran"
@@ -710,7 +710,6 @@
     "showMenu": "Afficher le menu",
     "goToSeries": "Aller à la série",
     "shufflePlay": "Lecture aléatoire",
-    "shuffleNotAvailableOffline": "La lecture aléatoire n’est pas disponible hors ligne",
     "fileInfo": "Informations sur le fichier",
     "deleteEpisodeFromServer": "Supprimer l'épisode du serveur",
     "deleteSeasonFromServer": "Supprimer la saison du serveur",
@@ -729,7 +728,7 @@
     "confirmDeleteTarget": "Supprimer définitivement ${title} de votre serveur ?",
     "deleteMultipleWarning": "Cela inclut tous les épisodes et leurs fichiers.",
     "deleteEpisodeCountWarning": {
-      "one": "Cela supprime ${n} épisode qu'elle contient, ainsi que son fichier.",
+      "one": "Cela supprime l'unique épisode qu'elle contient, ainsi que son fichier.",
       "other": "Cela supprime les ${n} épisodes qu'elle contient, ainsi que leurs fichiers."
     },
     "deleteMultiPartWarning": {
@@ -908,7 +907,7 @@
     "sleepTimerSet": "Minuterie de mise en veille réglée sur ${label}",
     "noItemsAvailable": "Aucun élément disponible",
     "failedToCreatePlayQueueNoItems": "Impossible de créer la file d’attente de lecture : aucun élément",
-    "failedPlayback": "Échec de ${action} : ${error}",
+    "failedPlayback": "Impossible de démarrer la lecture : ${error}",
     "serverLimitTitle": "Échec de la lecture",
     "serverLimitBody": "Erreur serveur (HTTP 500). Une limite de bande passante/transcodage a probablement rejeté cette session. Demandez au propriétaire de l'ajuster.",
     "serverLimitTranscode": "Essayer le transcodage",
@@ -978,7 +977,7 @@
     "presetLoaded": "Préréglage chargé",
     "presetDeleted": "Préréglage supprimé",
     "confirmDeletePreset": "Êtes-vous sûr de vouloir supprimer ce préréglage ?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Ajouter une ligne",
     "removeLine": "Supprimer la ligne",
@@ -1157,7 +1156,6 @@
     }
   },
   "discover": {
-    "title": "Découvrir",
     "noContentAvailable": "Aucun contenu disponible",
     "addMediaToLibraries": "Ajoutez des médias à vos bibliothèques",
     "continueWatching": "Continuer à regarder",
@@ -1177,7 +1175,6 @@
     "cast": "Distribution",
     "extras": "Bandes-annonces et bonus",
     "studio": "Studio",
-    "rating": "Évaluation",
     "director": "Réalisateur",
     "directors": "Réalisateurs",
     "movie": "Film",
@@ -1200,7 +1197,7 @@
   "errors": {
     "searchFailed": "Échec de la recherche : ${error}",
     "searchUnavailable": "La recherche n'a pu atteindre aucun serveur multimédia.",
-    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement ${context}",
+    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement de ${context}",
     "connectionFailed": "Impossible de se connecter au serveur multimédia",
     "noNetwork": "Aucune connexion réseau",
     "unableToLoad": "Impossible de charger ${context}. Réessayez.",
@@ -1317,7 +1314,6 @@
       "playCount": "Lectures",
       "productionYear": "Année de production",
       "runtime": "Durée",
-      "officialRating": "Classification officielle",
       "premiereDate": "Date de première",
       "airTime": "Heure de diffusion",
       "studio": "Studio",
@@ -1402,6 +1398,7 @@
   },
   "startup": {
     "failedTitle": "Plezy n'a pas pu démarrer",
+    "windowFailed": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland sous Linux, ou une carte graphique compatible Direct3D 12 sous Windows.",
     "failedBody": "Une erreur s'est produite au démarrage. Les détails ci-dessous identifient la cause.",
     "phaseLabel": "Étape",
     "copyDetails": "Copier les détails",
@@ -1413,7 +1410,10 @@
     "resetData": "Réinitialiser les données de l'application",
     "resetConfirmTitle": "Réinitialiser les données de l'application ?",
     "resetExplanation": "La réinitialisation supprime vos serveurs et profils connectés, vos paramètres, ainsi que vos téléchargements et leurs fichiers. Les fichiers d'un dossier de téléchargement que vous avez choisi vous-même sont conservés. Vous vous reconnecterez ensuite.",
-    "resetFailed": "Impossible de réinitialiser les données de l'application."
+    "resetFailed": "Impossible de réinitialiser les données de l'application.",
+    "skipImport": "Démarrer sans les anciennes données",
+    "skipImportConfirmTitle": "Démarrer sans les anciennes données ?",
+    "skipImportExplanation": "Plezy n'a pas pu reprendre les serveurs, profils, paramètres et téléchargements de sa version précédente. Vous pouvez repartir de zéro et vous reconnecter ; il n'essaiera pas de les reprendre plus tard. Les anciens fichiers restent sur cet appareil."
   },
   "navigation": {
     "libraries": "Bibliothèques",
@@ -1460,6 +1460,7 @@
     "removedFromWatchlist": "Retiré de la liste de suivi",
     "watchlistUpdateFailed": "Impossible de mettre à jour la liste de suivi",
     "alreadyOnList": "Déjà dans votre liste",
+    "entryInUse": "Non retiré : l’entrée contient une progression ou une note qui seraient supprimées avec elle.",
     "watchlistNoMatch": "Impossible d’associer cet élément à une liste de suivi",
     "watchlistLookupFailed": "Impossible de vérifier vos listes de suivi. Vérifiez votre connexion et réessayez.",
     "notInLibrary": "Absent de votre bibliothèque",
@@ -1480,7 +1481,7 @@
       "rankAiring": "#${n} en diffusion",
       "rankRated": "#${n} mieux noté",
       "rankTrending": "#${n} tendance",
-      "rankSeasonal": "#${n} de ${season}",
+      "rankSeasonal": "#${n} – ${season}",
       "watchingNow": {
         "one": "${count} regarde",
         "other": "${count} regardent"
@@ -1497,6 +1498,7 @@
       "seasonsAvailable": "${available}/${total} saisons",
       "nextEpisodeIn": "Ép ${episode} dans ${duration}",
       "nextAiringIn": "Prochain dans ${duration}",
+      "nextAiringOn": "Prochain le ${date}",
       "episodesShort": {
         "one": "${n} ép",
         "many": "${n} d'ép",
@@ -1511,20 +1513,20 @@
         "other": "${count} répertoriés"
       },
       "viewersDay": {
-        "one": "${count} vu aujourd'hui",
-        "other": "${count} vus aujourd'hui"
+        "one": "${count} l'a vu aujourd'hui",
+        "other": "${count} l'ont vu aujourd'hui"
       },
       "viewersWeek": {
-        "one": "${count} vu cette semaine",
-        "other": "${count} vus cette semaine"
+        "one": "${count} l'a vu cette semaine",
+        "other": "${count} l'ont vu cette semaine"
       },
       "viewersMonth": {
-        "one": "${count} vu ce mois-ci",
-        "other": "${count} vus ce mois-ci"
+        "one": "${count} l'a vu ce mois-ci",
+        "other": "${count} l'ont vu ce mois-ci"
       },
       "viewersYear": {
-        "one": "${count} vu cette année",
-        "other": "${count} vus cette année"
+        "one": "${count} l'a vu cette année",
+        "other": "${count} l'ont vu cette année"
       },
       "viewersAllTime": {
         "one": "${count} spectateur",
@@ -1669,7 +1671,6 @@
     "serverUnavailable": "Le serveur de TV en direct n’est pas disponible.",
     "serverNotConnected": "Le serveur de TV en direct n’est pas connecté.",
     "noPrograms": "Aucune donnée de programme disponible",
-    "liveStreamFailed": "Échec du direct",
     "unknownProgram": "Programme inconnu",
     "unknownHub": "Inconnu",
     "channelNumber": "Chaîne ${number}",
@@ -2198,6 +2199,7 @@
       "other": "${completed}/${n} épisodes"
     },
     "errorFileNotFound": "Fichier introuvable (404)",
+    "errorFileGone": "Le fichier n’est plus sur cet appareil. Réessayez pour le télécharger à nouveau.",
     "errorDownloadNotAllowed": "Téléchargement non autorisé par le serveur (403)",
     "errorDownloadFailed": "Échec du téléchargement",
     "errorDownloadFailedWithReason": "Échec du téléchargement : ${reason}",
@@ -2457,6 +2459,7 @@
     "requestFailed": "Échec de la demande : ${error}",
     "requestsLoadFailed": "Impossible de charger les options de demande",
     "nothingToRequest": "Tout est déjà disponible ou demandé.",
+    "seriesUnknown": "Seerr ne peut pas déterminer de quelle série il s’agit. Faites la demande sur votre site Seerr.",
     "statusAvailable": "Disponible",
     "statusPartiallyAvailable": "Partiellement disponible",
     "statusRequested": "Demandé",
@@ -2573,6 +2576,7 @@
     "quickConnectPollRejected": "L’interrogation de Quick Connect a été refusée par le serveur",
     "serverTimedOut": "Le serveur n’a pas répondu à temps",
     "untrustedCertificate": "${url} a un certificat auquel cet appareil ne fait pas confiance. Corrigez le certificat, ou saisissez http:// au début de l’adresse pour vous connecter sans chiffrement.",
+    "onlyUnencrypted": "Ce serveur ne répond que sans chiffrement, à l’adresse ${url}. Réessayez pour utiliser cette adresse.",
     "responseNotJson": "La réponse du serveur n’était pas au format JSON valide",
     "responseMissingIdentity": "Il manque un identifiant ou un nom de serveur dans la réponse : s’agit-il d’un serveur ${product} ?",
     "probeFailed": "Impossible de joindre le serveur : ${error}",

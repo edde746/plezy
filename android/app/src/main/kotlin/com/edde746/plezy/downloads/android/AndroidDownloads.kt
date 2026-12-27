@@ -30,15 +30,16 @@ import java.io.File
 
 /**
  * Downloads on Android, one per process (`PlezyApplication.downloads`): the app's [PlatformDownloads], the
- * [DownloadPlatform] of its [TaskDownloader] ([install]) and the WorkManager worker its bytes move in.
+ * [DownloadPlatform] of its [TaskDownloader] ([install]) and the job or worker its bytes move in.
  *
  * - **Directories:** the earlier releases' (`app_flutter` for the documents base, `files` for support), so the paths
  *   they stored keep resolving; a task's bytes arrive in `download_tasks` in `noBackupFilesDir`. Document tasks write
  *   into storage-access-framework documents ([SafDocumentStore]).
- * - **Transfers:** [KtorTransport]'s, run by [DownloadWorker] in its own coroutine while it runs in the foreground
- *   ([TransferHost]), so bytes never move without its `dataSync` service and notification. The downloader's
- *   [DownloadPlatform.onActive] enqueues the worker ([DownloadScheduler]); it ends once no task is under way.
- * - **Wi-Fi only:** the worker's network constraint is an unmetered Wi-Fi or Ethernet network, a VPN over it included,
+ * - **Transfers:** [KtorTransport]'s, run by the [DownloadJobService] or the [DownloadWorker] in its own coroutine
+ *   ([TransferHost]), so bytes never move without either and its notification. The downloader's
+ *   [DownloadPlatform.onActive] has a job or the worker scheduled ([DownloadScheduler]); either ends once no task is under
+ *   way.
+ * - **Wi-Fi only:** the run's network constraint is an unmetered Wi-Fi or Ethernet network, a VPN over it included,
  *   while every task under way needs Wi-Fi.
  * - `POST_NOTIFICATIONS` (Android 13+) is asked before a download is queued (the platform's notification permission).
  *
@@ -53,7 +54,7 @@ internal class AndroidDownloads(
 ) : PlatformDownloads {
     private val context: Context = context.applicationContext
 
-    /** Where transfers run: the worker's coroutine while it runs. */
+    /** Where transfers run: the job's or the worker's coroutine while it runs. */
     val host = TransferHost()
 
     val notifications = DownloadNotifications(this.context)
@@ -67,7 +68,7 @@ internal class AndroidDownloads(
 
     private val mutableActive = MutableStateFlow(false)
 
-    /** Some task is under way (enqueued, running, waiting to retry): the worker runs while true. */
+    /** Some task is under way (enqueued, running, waiting to retry): the job or the worker runs while true. */
     val active: StateFlow<Boolean> = mutableActive.asStateFlow()
 
     /** The download folder picker; its answer comes back to the activity on screen. */
@@ -94,7 +95,7 @@ internal class AndroidDownloads(
         return create(Platform(transport)).also { downloader = it }
     }
 
-    /** [downloader] is closing (its database with it): it no longer runs in the worker. */
+    /** [downloader] is closing (its database with it): it no longer runs in the background. */
     override fun uninstall(downloader: TaskDownloader) {
         if (this.downloader !== downloader) return
         this.downloader = null
@@ -102,7 +103,7 @@ internal class AndroidDownloads(
     }
 
     /**
-     * The worker's way to the downloader: when none is installed yet (WorkManager started the process for the worker),
+     * A run's way to the downloader: when none is installed yet (the system started the process for the run),
      * [buildProduct] installs the app's, which reschedules the tasks the last process left. Main thread.
      */
     fun ensureInstalled() {
@@ -132,29 +133,30 @@ internal class AndroidDownloads(
     /** The app came to the foreground (the activity started). Main thread. */
     fun onForeground() {
         mutableForegrounds.value++
+        scheduler.onForeground()
     }
 
     /**
-     * Tasks under way wait for the network or for their server ([TaskDownloader.waitingForNetwork]). The worker ending
-     * then asks WorkManager to run it again, after its backoff and once its network constraint holds, so they go on even
+     * Tasks under way wait for the network or for their server ([TaskDownloader.waitingForNetwork]). The run ending
+     * then asks the system to run it again, after its backoff and once its network constraint holds, so they go on even
      * when the process is gone by then.
      */
     fun waitingForNetwork(): Boolean = downloader?.waitingForNetwork() == true
 
-    /** The worker runs (again): the tasks waiting for their server try now. Main thread. */
+    /** A run began: the tasks waiting for their server try now. Main thread. */
     fun retryUnreachable() {
         val downloader = downloader ?: return
         scope.launch { downloader.retryUnreachable() }
     }
 
     /**
-     * Tasks are under way or none ([DownloadPlatform.onActive]): the worker runs while some are, on an unmetered
+     * Tasks are under way or none ([DownloadPlatform.onActive]): the job or the worker runs while some are, on an unmetered
      * network only while every one needs it.
      */
     private fun onActive(active: Boolean, wifiOnly: Boolean) {
         mutableActive.value = active
         if (!active) {
-            scheduler.idle() // The running worker ends on its own once no task is under way.
+            scheduler.idle() // The run ends on its own once no task is under way.
             return
         }
         scheduler.schedule(wifiOnly)

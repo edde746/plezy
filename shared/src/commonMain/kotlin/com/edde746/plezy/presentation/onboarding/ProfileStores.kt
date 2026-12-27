@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.onboarding
 
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinEndpointDiscovery
@@ -36,12 +37,14 @@ import com.edde746.plezy.links.DeepLink
 import com.edde746.plezy.links.linkProfileRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A connection under a profile's name: its backend's badge and its label. */
 data class ConnectionChip(val backend: BackendKind, val label: String)
@@ -203,7 +206,8 @@ class ProfilePickerStore(
         val toggled = mutableState.value.confirm?.toggle?.checked == true
         pendingConfirm = null
         mutableState.value = mutableState.value.copy(confirm = null)
-        scope.launch { action(toggled) }
+        // What the user confirmed goes ahead when the screen is left meanwhile: a removal settles the session after it.
+        scope.launch { withContext(NonCancellable) { action(toggled) } }
     }
 
     /** Turns the open confirmation's switch on or off. */
@@ -440,7 +444,7 @@ class AddProfileStore(
         mutableState.value = mutableState.value.copy(pinSet = false)
     }
 
-    /** Stores the profile, then opens its Add connection. */
+    /** Stores the profile, then opens its Add connection in the form's place: Back from there doesn't return to the form. */
     fun save() {
         val s = mutableState.value
         if (s.busy) return
@@ -460,7 +464,7 @@ class AddProfileStore(
                 return@launch
             }
             mutableState.value = mutableState.value.copy(busy = false)
-            host.open(Route.AddConnection(profile.id))
+            host.replace(Route.AddProfile, Route.AddConnection(profile.id))
         }
     }
 
@@ -630,7 +634,7 @@ class ProfileDetailStore(
     fun delete() {
         val current = profile as? LocalProfile ?: return
         ask(ConfirmUi(T.profiles.deleteProfileTitle, T.profiles.deleteProfileMessage(current.displayName), T.common.delete)) {
-            if (deleteProfile(removal, profiles, current, host) { mutableState.value = mutableState.value.copy(message = it) }) host.back()
+            if (deleteProfile(removal, profiles, current, host) { mutableState.value = mutableState.value.copy(message = it) }) host.leave(route)
         }
     }
 
@@ -639,7 +643,8 @@ class ProfileDetailStore(
         val toggled = mutableState.value.confirm?.toggle?.checked == true
         pendingConfirm = null
         mutableState.value = mutableState.value.copy(confirm = null)
-        scope.launch { action(toggled) }
+        // What the user confirmed goes ahead when the screen is left meanwhile: a removal settles the session after it.
+        scope.launch { withContext(NonCancellable) { action(toggled) } }
     }
 
     /** Turns the open confirmation's switch on or off. */
@@ -825,7 +830,11 @@ class BorrowStore(
     }
 }
 
-/** A Jellyfin/Emby connection's URLs ([Route.EditConnection]), one per line; Save races them and keeps the reachable. */
+/**
+ * A Jellyfin/Emby connection's URLs ([Route.EditConnection]), one per line; Save races them and keeps the reachable. A
+ * plain HTTP address the connection didn't have and the user didn't type goes into the field for a second Save: the
+ * connection's token goes to it from then on.
+ */
 data class EditConnectionUiState(val title: String = "", val intro: String = "", val urls: String = "", val busy: Boolean = false, val error: String? = null)
 
 class EditConnectionStore(
@@ -873,6 +882,10 @@ class EditConnectionStore(
         scope.launch {
             try {
                 val next = prepareMediaBrowserEndpoints(http, conn, urls)
+                if (JellyfinEndpointDiscovery.isGuessedPlaintext(next.baseUrl, JellyfinEndpointDiscovery.normalizeBaseUrls(urls) + conn.baseUrls)) {
+                    confirmPlaintext(next.baseUrl, urls, conn.dialect, T.addServer.onlyUnencrypted(url = next.baseUrl))
+                    return@launch
+                }
                 connections.upsert(next.stored(), expected = row)
                 profiles.active.value?.let { profiles.rebindIfActive(it.id) }
                 host.back()
@@ -881,9 +894,16 @@ class EditConnectionStore(
             } catch (e: Exception) {
                 Log.w("EditConnection", e) { "Saving ${route.connectionId}'s URLs failed" }
                 val error = (e as? MediaServerUrlException)?.display ?: T.addServer.couldNotReachServer(localizedErrorReason(e))
-                mutableState.value = mutableState.value.copy(busy = false, error = error)
+                when (val plain = plaintextAddressIn(e)) {
+                    null -> mutableState.value = mutableState.value.copy(busy = false, error = error)
+                    else -> confirmPlaintext(plain, urls, conn.dialect, error)
+                }
             }
         }
+    }
+
+    private fun confirmPlaintext(address: String, entered: List<String>, dialect: MediaBrowserDialect, message: String) {
+        mutableState.value = mutableState.value.copy(busy = false, error = message, urls = JellyfinEndpointDiscovery.withGuessed(address, entered, dialect))
     }
 
     fun close() = scope.cancel()

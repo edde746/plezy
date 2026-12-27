@@ -41,7 +41,7 @@ final class ScrollFlingTests: PlezyUITestCase {
     /// keyboard goes leaves slower whenever the hold falls in its last moments.
     private func compareFlings(_ page: String) {
         sleep(2)
-        let keyboardUp = app.keyboards.firstMatch.exists
+        if !app.keyboards.firstMatch.exists { return fail("\(page): the keyboard isn't up for the first fling") }
         shot("keyboard up")
         fling()
         shot("after the first fling")
@@ -53,7 +53,7 @@ final class ScrollFlingTests: PlezyUITestCase {
         let flings = flingsUp()
         guard flings.count == 2 else { return fail("\(page): the trace holds \(flings.count) flings up, not 2") }
         let (first, second) = (flings[0], flings[1])
-        let line = "\(page), keyboard \(keyboardUp ? "up" : "down") then down: under the finger \(Int(first.carried)) and \(Int(second.carried)) pt, "
+        let line = "\(page), keyboard up then down: under the finger \(Int(first.carried)) and \(Int(second.carried)) pt, "
             + "back behind the finger \(Int(first.back)) and \(Int(second.back)) pt, in all \(Int(first.travel)) and \(Int(second.travel)) pt"
         print("FLING \(line)")
         let report = XCTAttachment(string: line)

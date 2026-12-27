@@ -31,18 +31,26 @@ internal fun browse(url: String): Boolean {
         Log.w(BROWSE_TAG) { "The link doesn't parse as a URI" }
         return false
     }
+    return handOver(uri.toString())
+}
+
+/**
+ * Hands the link [url], as it is, to the app the system opens its scheme with, as [browse] describes: for links the app
+ * made or checked itself.
+ */
+internal fun handOver(url: String): Boolean {
     val opened = CompletableFuture<Boolean>()
     Thread({
         val failure = try {
             if (isWindows) {
-                shellExecute(uri.toString())
+                shellExecute(url)
             } else {
-                openWith("xdg-open", uri.toString())
+                openWith("xdg-open", url)
             }
         } catch (e: Exception) {
             e::class.simpleName
         }
-        if (failure != null) Log.w(BROWSE_TAG) { "The browser doesn't open: $failure" }
+        if (failure != null) Log.w(BROWSE_TAG) { "The link's app doesn't open: $failure" }
         opened.complete(failure == null)
     }, "open-url").apply { isDaemon = true }.start()
     return try {

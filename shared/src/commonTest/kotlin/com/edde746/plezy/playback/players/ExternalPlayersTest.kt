@@ -239,6 +239,7 @@ class ExternalPlayersTest {
             KnownPlayers.attempts(custom("myplayer://play?url=", CustomPlayerType.URL_SCHEME), IOS, url, emptyMap()),
         )
         assertEquals(listOf(OpenUrl("myplayer://$url", checkHandler = true)), KnownPlayers.attempts(custom("myplayer://", CustomPlayerType.URL_SCHEME), LINUX, url, emptyMap()))
+        assertEquals(emptyList(), KnownPlayers.attempts(custom("myplayer", CustomPlayerType.URL_SCHEME), LINUX, url, emptyMap()))
         assertEquals(
             listOf(Command(listOf("VLC", url)), Command(listOf("open", "-a", "VLC", url))),
             KnownPlayers.attempts(custom("VLC", CustomPlayerType.COMMAND), MACOS, url, emptyMap()),

@@ -1,10 +1,12 @@
 package com.edde746.plezy.servers
 
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.ServerUnavailableException
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.strings.T
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -76,6 +78,31 @@ class WatchActionsTest {
     }
 
     @Test
+    fun theTrackersReadAMarkBeforeTheServerRecordsItAndHearOfItAfter() = runTest {
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        clients.register(client)
+        val seen = mutableListOf<String>()
+        val marks = object : TrackerWatchMarks {
+            override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) = error("prepared instead")
+
+            override suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit {
+                seen += "read, server ${(client as RecordingBackend).watched}"
+                return { seen += "told, server ${client.watched}" }
+            }
+        }
+        val actions = watchActions(notifier, clients, offlineMode, marks, data.offlineWatch)
+
+        actions.setWatched(movie, watched = true)
+        runCurrent()
+        assertEquals(listOf("read, server []", "told, server [42]"), seen)
+
+        client.markWatchedHandler = { error("down") }
+        assertFailsWith<IllegalStateException> { actions.setWatched(movie, watched = true) }
+        runCurrent()
+        assertEquals("read, server [42]", seen.last(), "a mark the server refused reaches no tracker")
+    }
+
+    @Test
     fun aMarkWithoutAServerOrClientIsSkipped() = runTest {
         val actions = actions()
 
@@ -103,6 +130,21 @@ class WatchActionsTest {
         assertEquals(listOf("42"), client.watched)
         assertEquals(listOf("srv:42" to listOf("7"), "other:7" to listOf("7")), events)
         assertEquals(listOf("42" to true), trackers.marks)
+    }
+
+    @Test
+    fun offlineMarksOfMergedCopiesAllStayWithTheProfileThatMadeThem() = runTest {
+        val downloads = FakeOfflineWatchDownloads()
+        val sync = offlineWatchSync(notifier, clients, queue = data.offlineWatch, downloads = downloads)
+        val offline = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
+        sync.setActiveProfileId("profile-a")
+        // The next profile takes over as the first copy's mark goes out.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { notifier.events.collect { sync.setActiveProfileId("profile-b") } }
+
+        WatchActions(clients, ToggleOfflineMode(offline = true), offline, notifier, trackers, backgroundScope)
+            .setWatched(movie, watched = true, copies = listOf(movie.copy(id = "7", serverId = "other")))
+
+        assertEquals(listOf<Pair<String?, String>>("profile-a" to "srv:42", "profile-a" to "other:7"), data.queuedWatchRows.map { it.profile_id to it.global_key })
     }
 
     @Test

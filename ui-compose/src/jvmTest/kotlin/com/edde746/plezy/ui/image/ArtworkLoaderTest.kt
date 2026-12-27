@@ -7,6 +7,7 @@ import coil3.memory.MemoryCache
 import coil3.network.NetworkClient
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.edde746.plezy.image.ArtworkCache
@@ -15,6 +16,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.get
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -39,6 +42,7 @@ import okio.BufferedSink
 import kotlin.time.Duration.Companion.milliseconds
 import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
+import okio.ForwardingFileSystem
 import okio.IOException
 import okio.Path
 import okio.Path.Companion.toOkioPath
@@ -341,6 +345,61 @@ class ArtworkLoaderTest {
             assertTrue(holder.waitFor(30, TimeUnit.SECONDS))
         }
         assertNotNull(openArtworkDiskCache(directory.toFile())).shutdown()
+    }
+
+    /** A Wi-Fi network's sign-in page answered in a poster's place: the poster loads once the network lets it through. */
+    @Test
+    fun `a web page in place of an image is not cached`() = runBlocking {
+        var signedIn = false
+        val png = server()
+        val http = HttpClient(
+            MockEngine {
+                if (signedIn) {
+                    respond(png.get(it.url).readRawBytes(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+                } else {
+                    respond("<html></html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8"))
+                }
+            },
+        )
+        val loader = artworkImageLoader(PlatformContext.INSTANCE, http, reduced = false, ImageMemoryBudget(800, 100L shl 20), directory.toFile())
+        val request = ImageRequest.Builder(PlatformContext.INSTANCE).data("https://srv/poster").size(2, 2).build()
+        assertIs<ErrorResult>(loader.execute(request))
+
+        signedIn = true
+        assertIs<SuccessResult>(loader.execute(request))
+        loader.diskCache!!.shutdown()
+        loader.shutdown()
+    }
+
+    @Test
+    fun `a folder that cannot be locked keeps artwork in memory`() = runBlocking {
+        // A folder in the lock file's place can't be opened as a file.
+        fileSystem.createDirectories(root / "artwork.lock")
+        val loader = artworkImageLoader(PlatformContext.INSTANCE, server(), reduced = false, ImageMemoryBudget(800, 100L shl 20), directory.toFile())
+
+        assertIs<SuccessResult>(loader.execute(ImageRequest.Builder(PlatformContext.INSTANCE).data("https://srv/poster").size(2, 2).build()))
+        assertNull(loader.diskCache)
+        loader.shutdown()
+    }
+
+    @Test
+    fun `an old image that cannot be deleted leaves the others to go`() {
+        val names = listOf("held", "old")
+        fileSystem.createDirectories(directory)
+        for (name in names) {
+            for (part in 0..1) fileSystem.write(directory / "$name.$part") { writeUtf8(name) }
+            assertTrue((directory / "$name.1").toFile().setLastModified(1_000))
+        }
+        val held = object : ForwardingFileSystem(fileSystem) {
+            override fun delete(path: Path, mustExist: Boolean) {
+                if (path.name.startsWith("held")) throw IOException("in use")
+                super.delete(path, mustExist)
+            }
+        }
+
+        sweepArtworkCache(held, directory, System.currentTimeMillis())
+
+        assertEquals(listOf("held.0", "held.1"), fileSystem.list(directory).map { it.name }.sorted())
     }
 
     /** A server answering every request with a 2×2 white PNG. */

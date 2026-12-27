@@ -6,6 +6,7 @@ import app.cash.sqldelight.db.SqlSchema
 import com.edde746.plezy.data.recovery.PurgeableDatabase
 import com.edde746.plezy.importer.openEarlierReleaseSqlite
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.secrets.SecretStore
 import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -34,6 +35,13 @@ expect class DatabaseFactory {
      * directory's parent, Android's files directory; the system's temporary directory for an in-memory database.
      */
     internal fun filesDirectory(): String
+
+    /**
+     * Where this device keeps its own copy of the client identifier, which tells a database that came from another
+     * device ([com.edde746.plezy.profiles.ProfileIdentity.settleClientIdentifier]); null where no backup of the
+     * system's moves the database to another device (the desktop, Apple TV).
+     */
+    internal fun clientIdentifierCopy(secrets: SecretStore): ClientIdentifierCopy?
 
     /** The database's file; null for an in-memory database. */
     internal fun file(): Path?

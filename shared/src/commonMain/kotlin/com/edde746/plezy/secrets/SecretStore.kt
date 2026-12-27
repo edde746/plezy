@@ -15,6 +15,13 @@ interface SecretStore {
     /** The value stored under [key], or null if there is none. */
     suspend fun get(key: String): ByteArray?
 
+    /**
+     * [get] for a caller that drops something when the secret is gone: null only when there is none for certain, and a
+     * throw where the store can't tell for now (Linux, whose Secret Service may be locked or not running yet). Where
+     * [get] already throws then, it is [get].
+     */
+    suspend fun getCertain(key: String): ByteArray? = get(key)
+
     /** Stores [value] under [key], replacing any previous value. */
     suspend fun put(key: String, value: ByteArray)
 
@@ -32,4 +39,10 @@ interface SecretStore {
      * without a Secret Service), which Settings → About names; null while they are in the platform's protected storage.
      */
     val unprotectedFile: String? get() = null
+
+    /**
+     * Whether the store can refuse a delete for a while (Linux's Secret Service with its keyring locked): a secret the
+     * app can't tell from its database is then listed to be deleted later ([SecretDeletes]).
+     */
+    val lockable: Boolean get() = false
 }

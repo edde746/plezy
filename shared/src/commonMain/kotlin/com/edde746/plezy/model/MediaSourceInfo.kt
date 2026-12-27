@@ -1,5 +1,6 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.SkipKind
@@ -297,10 +298,11 @@ data class PlaybackExtras(val chapters: List<MediaChapter>, val markers: List<Me
         }
 
         /**
-         * The user's own [pattern], or null when it is unset, blank, or [defaultPattern]: a blank stored pattern would
-         * match every chapter title.
+         * The user's own [pattern], or null when it is unset, [defaultPattern], or not usable
+         * ([AppSettings.isValidSkipPattern]): a blank stored pattern would match every chapter title, and one an earlier
+         * release took may not compile here.
          */
         private fun customPattern(pattern: String?, defaultPattern: String): Regex? =
-            if (pattern.isNullOrBlank() || pattern == defaultPattern) null else Regex(pattern, RegexOption.IGNORE_CASE)
+            if (pattern == null || pattern == defaultPattern || !AppSettings.isValidSkipPattern(pattern)) null else Regex(pattern, RegexOption.IGNORE_CASE)
     }
 }

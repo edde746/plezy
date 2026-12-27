@@ -299,6 +299,25 @@ class AccountPreferencesPageTest {
         assertEquals(emptyList(), page.messages)
     }
 
+    /** The session lists the accounts again as the app comes back, each time with a source of its own. */
+    @Test
+    fun comingBackToTheAppKeepsTheShownValuesAndTheWritesUnderWay() = runTest {
+        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = false)).apply { gate = CompletableDeferred() }
+        val session = FakeSettingsSession()
+        val page = page(account("jf/u", "Jellyfin", source), session = session)
+        page.store.toggle(hidePlayed, true)
+        runCurrent()
+
+        session.accounts = listOf(account("jf/u", "Jellyfin", FakeSource(values = AccountPreferences(hidePlayedInLatest = false))))
+        page.store.resumed()
+        assertTrue(page.rowOf<SettingToggleRow>(hidePlayed).checked, "the change shows on")
+        source.gate!!.complete(Unit)
+        runCurrent()
+        assertTrue(page.rowOf<SettingToggleRow>(hidePlayed).checked)
+        assertEquals(true, source.values.hidePlayedInLatest)
+        assertEquals(emptyList(), page.messages)
+    }
+
     @Test
     fun anAcceptedWriteKeepsTheNewValue() = runTest {
         val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = true))

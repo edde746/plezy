@@ -9,12 +9,16 @@ import com.edde746.plezy.model.MediaItem
 data class WatchStateSnapshot(val isWatched: Boolean? = null, val hasViewOffsetMs: Boolean = false, val viewOffsetMs: Long? = null) {
     val isEmpty: Boolean get() = isWatched == null && !hasViewOffsetMs
 
-    /** [item] with this patch applied; a container's leaf counts follow the watched flag. */
+    /**
+     * [item] with this patch applied; a container's leaf counts follow the watched flag. [item] itself when it says so
+     * already, so what was made of it can be kept.
+     */
     fun apply(item: MediaItem): MediaItem {
         var updated = item
         if (isWatched != null) updated = updated.withWatchedFlag(isWatched)
         if (hasViewOffsetMs) updated = updated.copy(viewOffsetMs = viewOffsetMs)
-        return updated
+        val same = updated.viewCount == item.viewCount && updated.viewedLeafCount == item.viewedLeafCount && updated.viewOffsetMs == item.viewOffsetMs
+        return if (same) item else updated
     }
 
     companion object {
@@ -34,15 +38,22 @@ data class WatchStateSnapshot(val isWatched: Boolean? = null, val hasViewOffsetM
             WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> NONE
         }
 
-        /** The patch an item's queued offline actions make: the newest action decides, as [fromEvent] reads events. */
+        /**
+         * The patch an item's queued offline actions make: the newest action decides, as [fromEvent] reads events. A
+         * position leaves the watched flag as the actions before it made it: a finished item, partly played again.
+         */
         fun fromActions(actions: Iterable<OfflineWatchAction>): WatchStateSnapshot {
-            val latest = actions.maxByOrNull { it.updatedAt } ?: return NONE
-            return when (latest.type) {
-                OfflineWatchActionType.WATCHED -> WATCHED
-                OfflineWatchActionType.UNWATCHED -> UNWATCHED
-                OfflineWatchActionType.PROGRESS ->
-                    if (latest.shouldMarkWatched) WATCHED else WatchStateSnapshot(hasViewOffsetMs = latest.viewOffsetMs != null, viewOffsetMs = latest.viewOffsetMs)
+            val newestFirst = actions.sortedByDescending { it.updatedAt }
+            val latest = newestFirst.firstOrNull() ?: return NONE
+            val watched = newestFirst.firstNotNullOfOrNull { action ->
+                when (action.type) {
+                    OfflineWatchActionType.WATCHED -> true
+                    OfflineWatchActionType.UNWATCHED -> false
+                    OfflineWatchActionType.PROGRESS -> if (action.shouldMarkWatched) true else null
+                }
             }
+            if (latest.type != OfflineWatchActionType.PROGRESS || latest.shouldMarkWatched) return if (watched == true) WATCHED else UNWATCHED
+            return WatchStateSnapshot(watched, hasViewOffsetMs = latest.viewOffsetMs != null, viewOffsetMs = latest.viewOffsetMs)
         }
     }
 }

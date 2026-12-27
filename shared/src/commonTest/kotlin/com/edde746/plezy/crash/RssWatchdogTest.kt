@@ -42,6 +42,7 @@ class RssWatchdogTest {
     @Test
     fun `android in the background evicts above 35 percent of the ram or 768 MiB when unknown`() {
         assertEquals(1400 * mib, RssPolicy.android(4000 * mib, lowEnd = false).backgroundThreshold)
+        assertEquals(1400 * mib, RssPolicy.android(12288 * mib, lowEnd = false).backgroundThreshold, "below the foreground's 1.5 GiB")
         assertEquals(768 * mib, RssPolicy.android(null, lowEnd = false).backgroundThreshold)
     }
 

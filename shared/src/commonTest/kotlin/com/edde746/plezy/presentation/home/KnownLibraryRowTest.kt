@@ -29,7 +29,7 @@ class KnownLibraryRowTest {
     ) {
         val records = stored.mapValues { (_, row) -> row.map { it.remembered() } }.toMutableMap()
         val profile = MutableStateFlow(profile)
-        val answer = MutableStateFlow(LibrariesAnswer(emptyList(), settled = false))
+        val answer = MutableStateFlow(LibrariesAnswer("kids", emptyList(), settled = false))
         val known = KnownLibraryRow(
             this.profile,
             answer,
@@ -52,11 +52,11 @@ class KnownLibraryRowTest {
     @Test
     fun `a profile its servers never answered for is unsettled until they do and their answer is kept`() = runTest {
         val known = Known(this, emptyMap())
-        known.answer.value = LibrariesAnswer(listOf(videos), settled = false)
+        known.answer.value = LibrariesAnswer("kids", listOf(videos), settled = false)
         runCurrent()
         assertFalse(known.row.settled)
 
-        known.answer.value = LibrariesAnswer(listOf(videos, music), settled = true)
+        known.answer.value = LibrariesAnswer("kids", listOf(videos, music), settled = true)
         runCurrent()
         assertEquals(LibraryRow(listOf(videos, music), settled = true), known.row)
         assertEquals(listOf(videos, music), known.kept)
@@ -65,12 +65,12 @@ class KnownLibraryRowTest {
     @Test
     fun `an answer that changed replaces the row kept and a rebind shows it until they answer again`() = runTest {
         val known = Known(this, mapOf("kids" to listOf(videos, movies)))
-        known.answer.value = LibrariesAnswer(listOf(movies), settled = true)
+        known.answer.value = LibrariesAnswer("kids", listOf(movies), settled = true)
         runCurrent()
         assertEquals(LibraryRow(listOf(movies), settled = true), known.row)
         assertEquals(listOf(movies), known.kept)
 
-        known.answer.value = LibrariesAnswer(emptyList(), settled = false)
+        known.answer.value = LibrariesAnswer("kids", emptyList(), settled = false)
         runCurrent()
         assertEquals(LibraryRow(listOf(movies), settled = true), known.row)
     }
@@ -78,7 +78,7 @@ class KnownLibraryRowTest {
     @Test
     fun `a failed load shows no library chips and keeps the row kept`() = runTest {
         val known = Known(this, mapOf("kids" to listOf(videos)))
-        known.answer.value = LibrariesAnswer(emptyList(), settled = true, failed = true)
+        known.answer.value = LibrariesAnswer("kids", emptyList(), settled = true, failed = true)
         runCurrent()
         assertEquals(LibraryRow(emptyList(), settled = true), known.row)
         assertEquals(listOf(videos), known.kept)
@@ -87,7 +87,7 @@ class KnownLibraryRowTest {
     @Test
     fun `with no server online the row shows as it stands and is not kept`() = runTest {
         val known = Known(this, emptyMap())
-        known.answer.value = LibrariesAnswer(emptyList(), settled = false, offline = true)
+        known.answer.value = LibrariesAnswer("kids", emptyList(), settled = false, offline = true)
         runCurrent()
         assertEquals(LibraryRow(emptyList(), settled = true), known.row)
         assertEquals(null, known.kept)
@@ -96,7 +96,7 @@ class KnownLibraryRowTest {
     @Test
     fun `with no server online the row answered last time stays`() = runTest {
         val known = Known(this, mapOf("kids" to listOf(videos)))
-        known.answer.value = LibrariesAnswer(emptyList(), settled = false, offline = true)
+        known.answer.value = LibrariesAnswer("kids", emptyList(), settled = false, offline = true)
         runCurrent()
         assertEquals(LibraryRow(listOf(videos), settled = true), known.row)
         assertEquals(listOf(videos), known.kept)
@@ -109,6 +109,25 @@ class KnownLibraryRowTest {
         known.profile.value = "adults"
         runCurrent()
         assertEquals(LibraryRow(listOf(movies, music), settled = true), known.row)
+    }
+
+    @Test
+    fun `the last profiles answer is neither shown nor kept for the next one before its servers answer`() = runTest {
+        val known = Known(this, emptyMap())
+        known.answer.value = LibrariesAnswer("kids", listOf(videos, music), settled = true)
+        runCurrent()
+
+        // The active profile changes before its servers do.
+        known.profile.value = "guest"
+        runCurrent()
+        assertEquals(LibraryRow(emptyList(), settled = false), known.row)
+        assertEquals(null, known.kept)
+
+        known.answer.value = LibrariesAnswer("guest", emptyList(), settled = false, offline = true)
+        runCurrent()
+        assertEquals(LibraryRow(emptyList(), settled = true), known.row)
+        assertEquals(null, known.kept)
+        assertEquals(listOf(videos, music), known.records["kids"]?.map { it.shortcut() })
     }
 
     @Test

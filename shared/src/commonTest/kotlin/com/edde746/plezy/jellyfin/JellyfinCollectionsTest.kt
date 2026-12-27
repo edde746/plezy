@@ -2,6 +2,7 @@ package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import kotlin.test.Test
@@ -16,7 +17,7 @@ class JellyfinCollectionsTest {
     private fun item(id: String) = MediaItem(id, BackendKind.JELLYFIN, MediaKind.MOVIE)
 
     @Test
-    fun collectionsPageQueriesServerWideBoxSets() = runTest {
+    fun collectionsPageQueriesTheLibrarysBoxSets() = runTest {
         val server = JellyfinTestServer { FakeResponse(body = """{"TotalRecordCount":1,"Items":[{"Id":"collection-1","Name":"Collection 1","Type":"BoxSet"}]}""") }
         val page = JellyfinCollections(server.core()).fetchCollectionsPage("lib-movies")
         assertEquals(listOf("collection-1"), page.items.map { it.id })
@@ -27,6 +28,7 @@ class JellyfinCollectionsTest {
                 "userId" to "user-1",
                 "IncludeItemTypes" to "BoxSet",
                 "Recursive" to "true",
+                "ParentId" to "lib-movies",
                 "StartIndex" to "0",
                 "Limit" to "36",
                 "SortBy" to "SortName",
@@ -46,9 +48,16 @@ class JellyfinCollectionsTest {
         assertEquals(30, page.totalCount)
         assertEquals(20, page.offset)
         val query = server.single("/Items").query
-        assertFalse("ParentId" in query)
         assertEquals("20", query["StartIndex"])
         assertEquals("10", query["Limit"])
+    }
+
+    @Test
+    fun aBlankLibraryAndEmbyListEveryCollectionOfTheServer() = runTest {
+        val server = JellyfinTestServer { FakeResponse(body = """{"TotalRecordCount":0,"Items":[]}""") }
+        JellyfinCollections(server.core()).fetchCollectionsPage("")
+        JellyfinCollections(server.core(MediaBrowserDialect.EMBY)).fetchCollectionsPage("lib-movies")
+        assertTrue(server.requests.none { "ParentId" in it.query })
     }
 
     @Test

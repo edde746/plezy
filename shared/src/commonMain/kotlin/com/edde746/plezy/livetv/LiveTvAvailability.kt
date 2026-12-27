@@ -32,4 +32,7 @@ suspend fun liveTvEntryChannels(client: MediaBackend, entry: LiveTvServerEntry):
 
 /** The channels as the guide lists them and a zap steps through them: each once, by number, those without one last. */
 fun List<LiveTvChannel>.inChannelOrder(): List<LiveTvChannel> =
-    distinctBy { it.scopeKey }.sortedBy { it.number?.toDoubleOrNull() ?: Double.MAX_VALUE }
+    distinctBy { it.scopeKey }.sortedWith(compareBy({ it.numberPart(0) ?: Int.MAX_VALUE }, { it.numberPart(1) ?: 0 }))
+
+/** The channel number's major (0) or minor (1) part: 5.10 is the tenth of 5, after 5.2. */
+private fun LiveTvChannel.numberPart(index: Int): Int? = number?.split('.', '-')?.getOrNull(index)?.trim()?.toIntOrNull()

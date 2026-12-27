@@ -3,6 +3,7 @@ package com.edde746.plezy.settings
 import com.edde746.plezy.input.HidUsage
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.KeyModifiers
+import com.edde746.plezy.input.PlayerKeys
 import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import kotlinx.serialization.json.JsonArray
@@ -34,6 +35,17 @@ enum class HotkeyModifier(val id: String) {
 data class Hotkey(val key: Long, val modifiers: Set<HotkeyModifier> = emptySet()) {
     /** What the player reads it as: a keypad key as the main key it stands for, without the modifiers it ignores. */
     internal fun asPressed() = Hotkey(HidUsage.key(key)?.let(HidUsage::of) ?: key, modifiers - HotkeyModifier.CAPS_LOCK - HotkeyModifier.FN)
+
+    /** Whether the player does [action] for it: it knows the key, and doesn't act on it by itself ([PlayerKeys.canTrigger]). */
+    internal fun triggers(action: ShortcutAction): Boolean = HidUsage.key(key)?.let {
+        val held = KeyModifiers(
+            shift = HotkeyModifier.SHIFT in modifiers,
+            ctrl = HotkeyModifier.CONTROL in modifiers,
+            alt = HotkeyModifier.ALT in modifiers,
+            meta = HotkeyModifier.META in modifiers,
+        )
+        PlayerKeys.canTrigger(action, it, held)
+    } == true
 
     companion object {
         /** The player's [key] with [modifiers] in the USB HID form `keyboard_hotkeys` stores; null for a key without one. */

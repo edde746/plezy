@@ -69,9 +69,10 @@ internal val ApiResponse.fields: JsonObject get() = json as? JsonObject ?: JsonO
 
 /**
  * Fails a watchlist add whose answer says [service] doesn't know the title: a `not_found` group listing it (Trakt,
- * Simkl) or counting it (MDBList).
+ * Simkl), or a count (MDBList).
  */
 internal fun ApiResponse.requireFound(service: TrackerService) {
-    val missing = fields["not_found"].obj?.values.orEmpty().any { !it.arr.isNullOrEmpty() || (it.flexibleLong ?: 0) > 0 }
+    val notFound = fields["not_found"]
+    val missing = (notFound.obj?.values ?: listOf(notFound)).any { !it.arr.isNullOrEmpty() || (it.flexibleLong ?: 0) > 0 }
     if (missing) throw TrackerException.Unsupported(service, "watchlist add of a title ${service.id} doesn't know")
 }

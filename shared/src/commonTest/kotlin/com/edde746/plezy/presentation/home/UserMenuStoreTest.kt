@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.home
 
 import com.edde746.plezy.app.BrowserMode
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AccountsHost
 import com.edde746.plezy.presentation.onboarding.ProfilePickerStore
@@ -31,6 +32,8 @@ private class MenuHost : AccountsHost {
         opened += route
     }
     override fun back() = Unit
+    override fun replace(from: Route, route: Route) = Unit
+    override fun leave(from: Route) = Unit
     override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
     override suspend fun profileChosen(from: Route) = Unit
     override fun leavePicker(from: Route) = Unit
@@ -40,7 +43,7 @@ private class MenuHost : AccountsHost {
     override fun pickRequired() = Unit
     override suspend fun pickProfile(): Boolean = false
     override suspend fun borrowInto(profileId: String): Boolean = false
-    override fun openUrl(url: String, mode: BrowserMode): Boolean = false
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean = false
     override fun closeBrowser() = Unit
     override fun exit() = Unit
 }
@@ -124,6 +127,23 @@ class UserMenuStoreTest {
         assertFalse(state.switching)
         assertEquals("Kids", state.active?.name)
         assertEquals(listOf("User user-a", "Guest"), state.profiles.map { it.name })
+    }
+
+    @Test
+    fun `a failed switch ends once the old profile is back and says so`() = profileTest { h ->
+        val menu = menu(h)
+        val active = h.services.active.value?.id
+        h.mediaBrowser.health[jellyfin(userId = "user-c").id] = HealthStatus.OFFLINE
+        h.mediaBrowser.healthDelay[jellyfin().id] = 3.seconds
+
+        menu.store.switchTo(menu.store.state.value.profiles.first { it.name == "Guest" }.id)
+        advanceTimeBy(1_000)
+        assertTrue(menu.store.state.value.switching)
+
+        advanceTimeBy(5_000)
+        assertEquals(active, h.services.active.value?.id)
+        assertFalse(menu.store.state.value.switching)
+        assertEquals(T.errors.failedToSwitchProfile("Guest"), menu.store.state.value.message)
     }
 
     @Test

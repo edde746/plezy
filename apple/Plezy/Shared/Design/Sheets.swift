@@ -12,6 +12,7 @@ extension View {
     @ViewBuilder
     func appSheet<Content: View>(
         isPresented: Binding<Bool>,
+        turn: @escaping () -> Int = { 0 },
         id: String? = nil,
         size: SheetSize = .form,
         onDismiss: (() -> Void)? = nil,
@@ -19,16 +20,16 @@ extension View {
     ) -> some View {
         #if os(tvOS)
         if size.coversScreen {
-            statePresentation(isPresented) { base, shown in
+            statePresentation(isPresented, turn: turn) { base, shown in
                 base.fullScreenCover(isPresented: shown, onDismiss: onDismiss) {
                     content().background(Palette.background)
                 }
             }
         } else {
-            trailingPanel(isPresented: isPresented, id: id ?? "sheet.panel", onDismiss: onDismiss, content: content)
+            trailingPanel(isPresented: isPresented, turn: turn, id: id ?? "sheet.panel", onDismiss: onDismiss, content: content)
         }
         #else
-        statePresentation(isPresented) { base, shown in
+        statePresentation(isPresented, turn: turn) { base, shown in
             base.sheet(isPresented: shown, onDismiss: onDismiss) {
                 content().sheetFrame(size)
             }
@@ -107,14 +108,25 @@ private struct LastItemSheet<Item: Equatable, Sheet: View>: ViewModifier {
 
     /// The item last shown, drawn while the sheet animates out after `item` went nil.
     @State private var shown: Item?
+    /// Whether `item` is set now. SwiftUI also reports the end of a closing `item` itself asked for, through the
+    /// binding of when the sheet was up: no close of the user's, and the next question may be up by then, which
+    /// `onDismiss` would cancel (a show's episodes, then once or kept synced).
+    @State private var asked = false
+    /// Counts the items: one that comes as the user closes the last (the choices again after a number swiped away)
+    /// opens the sheet anew.
+    @State private var turn = 0
 
     func body(content: Content) -> some View {
         content
-            .appSheet(isPresented: Binding(get: { item != nil }, set: { if !$0 { onDismiss() } }), id: id, size: size) {
+            .appSheet(isPresented: Binding(get: { item != nil }, set: { if !$0, asked { onDismiss() } }), turn: { turn }, id: id, size: size) {
                 if let drawn = item ?? shown { sheet(drawn) }
             }
             .onChange(of: item, initial: true) { _, item in
-                if let item { shown = item }
+                asked = item != nil
+                if let item {
+                    shown = item
+                    turn += 1
+                }
             }
     }
 }

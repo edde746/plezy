@@ -6,14 +6,19 @@ internal data class JellyfinRoute(val path: String, val query: List<Pair<String,
 /** Live TV endpoints. Dates are ISO-8601 UTC strings; null query values are dropped on send. */
 internal object JellyfinLiveTvRoutes {
     /** Live TV is available when this answers a `TotalRecordCount` above 0. */
-    fun availability(userId: String) = JellyfinRoute("/LiveTv/Channels", listOf("limit" to "1", "userId" to userId))
+    fun availability(userId: String) =
+        JellyfinRoute("/LiveTv/Channels", listOf("limit" to "1", "userId" to userId, "addCurrentProgram" to "false"))
 
-    fun channels(userId: String) = JellyfinRoute(
+    /** Every channel, or the user's favourites alone. */
+    fun channels(userId: String, favorites: Boolean = false) = JellyfinRoute(
         "/LiveTv/Channels",
         listOf(
             "userId" to userId,
             "enableImages" to "true",
             "enableUserData" to "true",
+            // The guide reads the programmes; a server adds each channel's current one unless told not to.
+            "addCurrentProgram" to "false",
+            "isFavorite" to "true".takeIf { favorites },
             "sortBy" to "SortName",
             "sortOrder" to "Ascending",
         ),
@@ -24,6 +29,8 @@ internal object JellyfinLiveTvRoutes {
         listOf(
             "userId" to userId,
             "enableImages" to "true",
+            // The server counts every match unless told not to.
+            "enableTotalRecordCount" to "false",
             "fields" to "Overview",
             "sortBy" to "StartDate",
             "sortOrder" to "Ascending",

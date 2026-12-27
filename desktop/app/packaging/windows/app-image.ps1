@@ -61,7 +61,7 @@ function Assert-AppImage {
         [Parameter(Mandatory)][string]$ProjectRoot
     )
 
-    foreach ($Required in @("Plezy.exe", "app\Plezy.cfg", "runtime\bin\server\jvm.dll")) {
+    foreach ($Required in @("Plezy.exe", "app\Plezy.cfg", "runtime\bin\server\jvm.dll", "app\resources\sdl\SDL3.dll")) {
         if (-not (Test-Path -LiteralPath (Join-Path $AppDir $Required) -PathType Leaf)) {
             throw "Incomplete $Architecture app image: $AppDir has no $Required"
         }
@@ -92,9 +92,10 @@ function Assert-AppImage {
         throw "The $Architecture app image carries debug or link files that never ship: $($Forbidden -join ', ')"
     }
 
-    # The launcher, the JVM, libmpv and its Vulkan loader must all be built for the package's architecture: the
-    # installer picks the image by the machine's, and the Store serves each package to its own.
-    foreach ($Binary in @((Join-Path $AppDir "Plezy.exe"), (Join-Path $AppDir "runtime\bin\server\jvm.dll"), $Libmpv[0].FullName, $VulkanLoader)) {
+    # The launcher, the JVM, libmpv with its Vulkan loader and SDL must all be built for the package's architecture:
+    # the installer picks the image by the machine's, and the Store serves each package to its own.
+    $Sdl = Join-Path $AppDir "app\resources\sdl\SDL3.dll"
+    foreach ($Binary in @((Join-Path $AppDir "Plezy.exe"), (Join-Path $AppDir "runtime\bin\server\jvm.dll"), $Libmpv[0].FullName, $VulkanLoader, $Sdl)) {
         $Machine = Get-PeMachine -Path $Binary
         if ($Machine -ne $PeMachines[$Architecture]) {
             throw ("$Binary is built for PE machine 0x{0:X4}, not {1} (0x{2:X4})" -f $Machine, $Architecture, $PeMachines[$Architecture])

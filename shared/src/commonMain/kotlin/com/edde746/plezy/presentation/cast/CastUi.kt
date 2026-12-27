@@ -132,9 +132,10 @@ data class CastSenderUiState(
 
 /**
  * A receiver's question to its user: "Allow <device> to cast?" with the code the sender shows too. TV receivers
- * approve with the D-pad (Allow focused first), desktop and phone receivers by click.
+ * approve with the D-pad (Allow focused first), desktop and phone receivers by click. [approvable] once it has shown long
+ * enough for Allow to answer it (a press meant for the screen under it allows nothing).
  */
-data class CastPairingPrompt(val senderName: String, val code: String, val title: String, val message: String)
+data class CastPairingPrompt(val senderName: String, val code: String, val title: String, val message: String, val approvable: Boolean = false)
 
 /**
  * The receiver's cast state ([com.edde746.plezy.cast.CastReceiver.state]).

@@ -16,8 +16,10 @@ import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.plex.tv.jsonResponse
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretDeletes
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAccounts
+import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.FakeMediaBrowserClient
 import com.edde746.plezy.servers.FakePlexClient
 import com.edde746.plezy.servers.MediaBrowserClientEvents
@@ -41,7 +43,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -109,8 +111,20 @@ internal class ProfilePlexConnector : PlexConnector {
         private set
     var offline: Set<ServerId> = emptySet()
 
-    override fun raceEndpoints(server: PlexServerEntry, preferredUrl: String?, clientIdentifier: String?): Flow<RacedEndpoint> =
-        if (server.serverId in offline) emptyFlow() else flowOf(RacedEndpoint((server as PlexServer).connections.first().uri, transcoderVideo = true))
+    /** How long a server takes to answer. */
+    val answersAfter = HashMap<ServerId, Duration>()
+
+    /** The servers raced, in order. */
+    val raced = mutableListOf<ServerId>()
+
+    override fun raceEndpoints(server: PlexServerEntry, preferredUrl: String?, clientIdentifier: String?): Flow<RacedEndpoint> {
+        raced += server.serverId
+        if (server.serverId in offline) return emptyFlow()
+        return flow {
+            answersAfter[server.serverId]?.let { delay(it) }
+            emit(RacedEndpoint((server as PlexServer).connections.first().uri, transcoderVideo = true))
+        }
+    }
 
     override suspend fun createClient(
         server: PlexServerEntry,
@@ -121,7 +135,11 @@ internal class ProfilePlexConnector : PlexConnector {
         events: PlexClientEvents,
     ): PlexServerClient {
         created++
-        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken).also { clients[server.serverId] = it }
+        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken, events, ::made).also(::made)
+    }
+
+    private fun made(client: FakePlexClient) {
+        clients[client.serverId] = client
     }
 
     override suspend fun refreshServerList(accountId: String) = Unit
@@ -162,11 +180,12 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     val identity = ProfileIdentity(data)
     val plex = ProfilePlexConnector()
     val mediaBrowser = ProfileMediaBrowserConnector(connections)
+    val connectivity = MutableSharedFlow<Connectivity>()
     val manager = MultiServerManager(
         plexConnector = plex,
         mediaBrowserConnector = mediaBrowser,
         preferredEndpoints = MemoryPreferredEndpoints(),
-        connectivityChanges = MutableSharedFlow(),
+        connectivityChanges = connectivity,
         scope = test.backgroundScope,
         resumeProbeCooldown = MultiServerManager.RESUME_PROBE_COOLDOWN_MOBILE,
         timeSource = test.testTimeSource,
@@ -199,6 +218,7 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
         servers,
         plexAuth = { PlexAuthService(http.client, "client-id", "1.0", "1", "Test") },
         jellyfinAuth = { dialect -> JellyfinAuthService(jellyfinHttp.client, JellyfinDeviceIdentity("Plezy Test", "Test", "1.0", "device-1"), dialect) },
+        connectivityChanges = connectivity,
         scope = test.backgroundScope,
         clock = clock,
     )
@@ -209,11 +229,12 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     /** The active profile's Seerr account, never online. */
     val seerr = SeerrAccounts(
         FakeHttp(test) { error("unexpected Seerr request ${it.url}") }.client,
-        secrets,
+        store ?: secrets,
         test.backgroundScope,
         plexToken = { null },
         language = { "en" },
         dispatcher = StandardTestDispatcher(test.testScheduler),
+        deletes = SecretDeletes(store ?: secrets, data.deviceSettings),
     )
 
     val removal = ProfileRemoval(services, data, downloads, seerr)

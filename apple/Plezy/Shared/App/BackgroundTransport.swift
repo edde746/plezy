@@ -3,6 +3,9 @@ import Foundation
 import os
 import OSLog
 import PlezyKit
+#if os(iOS)
+import UIKit
+#endif
 
 private let log = Logger(subsystem: "com.edde746.plezy", category: "downloads")
 
@@ -29,6 +32,9 @@ private let log = Logger(subsystem: "com.edde746.plezy", category: "downloads")
 /// Transfers outlive the process: each one's record (the request without its URL and headers, which carry credentials)
 /// is kept in the user defaults, so a task that ends while no listener is attached (a background relaunch, the app
 /// starting) has its body adopted and its result kept for `reattach`.
+///
+/// On iPhone and iPad the app stays awake from a task's end until the next one has started (`handover`): the system wakes
+/// it when a task ends and would suspend it again before the queue moved on.
 ///
 /// One per process (`shared`), made at launch before the system delivers any event. Its state is confined to `queue`,
 /// the sessions' delegate queue.
@@ -78,7 +84,7 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
 
     /// The system woke or relaunched the app for the events of the session `identifier` (iOS: the app delegate's
     /// `application(_:handleEventsForBackgroundURLSession:completionHandler:)`): `completion` runs once they are delivered
-    /// (`urlSessionDidFinishEvents`), letting the system suspend the app again.
+    /// (`urlSessionDidFinishEvents`) and the next task has started, letting the system suspend the app again.
     @MainActor
     static func handleEvents(of identifier: String, completion: @escaping () -> Void) {
         guard identifier == anyNetwork || identifier == unmetered else { return completion() }
@@ -88,11 +94,25 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         _ = shared
     }
 
+    /// The downloader starts no task now.
+    @MainActor
+    static func settled() {
+        #if os(iOS)
+        handover.settled()
+        #endif
+    }
+
     // MARK: DownloadTransport
 
     func start(request: TransferRequest, listener: any TransferListener) {
         let call = UncheckedBox((request, listener))
-        queue.async { self.begin(call.value.0, call.value.1) }
+        queue.async {
+            self.begin(call.value.0, call.value.1)
+            #if os(iOS)
+            let id = call.value.0.id
+            DispatchQueue.main.async { handover.started(id: id) }
+            #endif
+        }
     }
 
     func stop(id: String) {
@@ -198,6 +218,10 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         guard transfers[id] === transfer, transfer.record.outcome == nil else { return }
         transfer.task = nil
         updateChunks(transfer, outcome)
+        #if os(iOS)
+        // Before its report, whose answer may be the next task (or this one again, when its next chunk has no URL here).
+        if transfer.stopping, case .stopped = outcome {} else { DispatchQueue.main.async { handover.ended(id: id) } }
+        #endif
         guard let listener = transfer.listener else {
             transfer.record.outcome = outcome
             return saveRecords()
@@ -281,6 +305,7 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
             status: Int32(answer.status),
             contentRange: answer.contentRange,
             contentLength: answer.contentLength.map { KotlinLong(value: $0) },
+            contentType: answer.contentType,
             etag: answer.etag,
             lastModified: answer.lastModified
         )
@@ -465,8 +490,10 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
                 transfer.listener?.onResponse(id: transfer.record.id, validator: answer.validator)
             }
         }
-        // An error answer's body isn't the file's (a link that died: the system asked it for the rest by itself).
-        guard ((downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0) < 400 else { return }
+        // An error answer's body isn't the file's (a link that died: the system asked it for the rest by itself), nor a
+        // web page's.
+        if let response = downloadTask.response as? HTTPURLResponse,
+           response.statusCode >= 400 || TransferFiles.shared.isPage(contentType: response.value(forHTTPHeaderField: "Content-Type")) { return }
         transfer.received = totalBytesWritten
         // The volume, once per MiB the task receives: a body that would leave it below the floor stops here. The system
         // also writes while the app is suspended, when no sample runs: these samples are best effort.
@@ -474,8 +501,10 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
             let sample = StorageFloor.shared.SAMPLE_BYTES
             transfer.nextSample = totalBytesWritten + sample
             let required = totalBytesExpectedToWrite > 0 ? max(totalBytesExpectedToWrite - totalBytesWritten, 0) : sample
-            let volume = Self.capacity(atPath: Self.absolute(transfer.record.partPath), required: required)
-            if StorageFloor.shared.refuses(capacity: volume, required: required) {
+            // The system receives the body on the home folder's volume, whichever the part file is on (a Mac's drive).
+            let part = transfer.record.partPath
+            let places = part.hasPrefix("~/") ? [Self.absolute(part)] : [part, Self.home]
+            if places.contains(where: { StorageFloor.shared.refuses(capacity: Self.capacity(atPath: $0, required: required), required: required) }) {
                 log.notice("\(transfer.record.id, privacy: .public): the volume would fall below its floor; stopped")
                 transfer.stopping = true
                 downloadTask.cancel()
@@ -539,6 +568,8 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
             // A chunk: the next one follows until the file is whole.
             if case .completed(let bytes, let validator) = outcome, transfer.record.last != nil,
                let total = transfer.record.expectedSize ?? used.total, bytes < total {
+                // Stopped as the chunk came whole, too late for the cancel: no next one.
+                if transfer.stopping { return finish(transfer, .stopped) }
                 guard bytes > transfer.record.offset else { return finish(transfer, .network("EmptyChunk")) }
                 return next(transfer, from: bytes, validator: validator)
             }
@@ -552,13 +583,48 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         guard let identifier = session.configuration.identifier else { return }
-        Task { @MainActor in
+        // After the ends of the tasks delivered before it (`finish`).
+        DispatchQueue.main.async {
             guard let completion = BackgroundEvents.handlers.removeValue(forKey: identifier) else { return }
-            log.notice("background events of \(identifier, privacy: .public): delivered; the system may suspend the app")
-            completion()
+            let done = {
+                log.notice("background events of \(identifier, privacy: .public): delivered; the system may suspend the app")
+                completion()
+            }
+            #if os(iOS)
+            handover.eventsDelivered(completion: done)
+            #else
+            done()
+            #endif
         }
     }
 }
+
+#if os(iOS)
+@MainActor
+private let handover = BackgroundHandover(time: BackgroundTask())
+
+/// The system's background task as the handover's time. Main thread only.
+private final class BackgroundTask: BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+
+    var inBackground: Bool { MainActor.assumeIsolated { UIApplication.shared.applicationState == .background } }
+
+    func begin(expired: @escaping () -> Void) {
+        let expired = UncheckedBox(expired)
+        task = MainActor.assumeIsolated {
+            UIApplication.shared.beginBackgroundTask(withName: "next download") { expired.value() }
+        }
+        if task == .invalid { expired.value() }
+    }
+
+    func end() {
+        guard task != .invalid else { return }
+        let ending = task
+        task = .invalid
+        MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) }
+    }
+}
+#endif
 
 /// The completion handlers of background-session events the system is waiting on, by session.
 @MainActor
@@ -645,6 +711,7 @@ private struct Answer: Codable, Equatable {
     let status: Int
     let contentRange: String?
     let contentLength: Int64?
+    let contentType: String?
     let etag: String?
     let lastModified: String?
 
@@ -652,6 +719,7 @@ private struct Answer: Codable, Equatable {
         status = response.statusCode
         contentRange = response.value(forHTTPHeaderField: "Content-Range")
         contentLength = response.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }
+        contentType = response.value(forHTTPHeaderField: "Content-Type")
         etag = response.value(forHTTPHeaderField: "ETag")
         lastModified = response.value(forHTTPHeaderField: "Last-Modified")
     }
@@ -678,13 +746,16 @@ private struct Answer: Codable, Equatable {
         }
     }
 
+    /// The body isn't the file's: an error's, or a web page's in place of it.
+    var isOther: Bool { status >= 400 || TransferFiles.shared.isPage(contentType: contentType) }
+
     /// The server took a request from `offset`: a 200, or a 206 continuing from there.
     func accepts(offset: Int64) -> Bool {
-        status == 200 || range?.first == offset
+        !isOther && (status == 200 || range?.first == offset)
     }
 
     /// What a later resume sends as `If-Range`.
-    var validator: String? { etag ?? lastModified }
+    var validator: String? { TransferFiles.shared.validator(etag: etag, lastModified: lastModified) }
 
     /// The answer a task's body file is described by. A task the system continued by itself after its connection
     /// dropped delivers the whole body the first answer announced, when the server continued it (its last answer then

@@ -14,15 +14,15 @@ struct DetailHeadline: View {
     let store: MediaDetailStore
     let menu: MediaMenu
     let centred: Bool
-    /// The widest the logo may be.
-    let logoWidth: CGFloat
+    /// Where the logo goes.
+    let logo: DetailLogoBox
 
     var body: some View {
         let alignment: HorizontalAlignment = centred ? .center : .leading
         let textAlignment: TextAlignment = centred ? .center : .leading
         VStack(alignment: alignment, spacing: 14) {
             VStack(alignment: alignment, spacing: 4) {
-                DetailTitleArt(hero: hero, centered: centred, maxWidth: logoWidth, maxHeight: centred ? 140 : 180, fontSize: 34)
+                DetailTitleArt(hero: hero, centered: centred, box: logo, fontSize: 34)
                     .anchorPreference(key: DetailTitleFrame.self, value: .bounds) { $0 }
                 if let episodeTitle = hero.episodeTitle {
                     Text(episodeTitle)
@@ -547,9 +547,10 @@ struct DetailCastRow: View {
 
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
-            DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
-                if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
-            }
+            DetailCastCard(
+                member: entry.element, width: dimens.cardWidth(.poster) * 0.8,
+                action: store.castRoute(index: Int32(entry.offset)).map { route in { navigate(route) } }
+            )
             .accessibilityIdentifier("detail.cast.\(entry.offset)")
         }
         .accessibilityElement(children: .contain)
@@ -1068,7 +1069,7 @@ struct DetailExtrasRow: View {
             PosterCard(
                 card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
-                    { menu.open(item: item, place: store.menuPlace) }
+                    { menu.open(item: item, place: store.menuPlace()) }
                 }
             )
         }
@@ -1093,7 +1094,7 @@ struct DetailSupplements: View {
             HubShelf(
                 hub: hub,
                 onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
-                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace) } },
+                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace()) } },
                 onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
             )
             #if !os(tvOS)

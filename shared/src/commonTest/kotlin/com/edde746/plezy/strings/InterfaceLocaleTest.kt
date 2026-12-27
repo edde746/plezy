@@ -171,6 +171,14 @@ class InterfaceLocaleTest {
     }
 
     @Test
+    fun nynorskAndPlainNorwegianShowBokmal() {
+        assertEquals("nb", shownFor("nn-NO", "en-US"))
+        assertEquals("nb-NO", InterfaceLocale.tag.value)
+        assertEquals("nb", shownFor("no", "en-US"))
+        assertEquals("fr", shownFor("fr-FR", "nn-NO"))
+    }
+
+    @Test
     fun everyLanguageTheSettingOffersHasItsOwnStrings() {
         assertEquals(24, AppLocale.entries.size)
         assertEquals(AppLocale.entries.map { it.tag }.toSet(), InterfaceLocale.available.toSet())

@@ -5,8 +5,9 @@ import PlezyKit
 /// In the look of where it sits (`Look`): a detail's action row, a page's navigation bar (`castInTopBar`), the player's
 /// top bar, Now Playing's. A detail's, a navigation bar's and Now Playing's present the picker themselves: a popover
 /// anchored to the button on iPad and the Mac, the app's sheet on iPhone, a `TrailingPanel` on Apple TV; the player's
-/// leaves it to the player's own host (`castPlayerPicker`), as its controls hide while the picker is up. Accessibility
-/// identifier `id`; while casting, selected, its value "Casting to <device>".
+/// leaves it to the player's own host (`castPlayerPicker`), as its controls can hide while the picker is up (on Apple TV
+/// they stay, `PlayerStore.onPanelChanged`, and Cast gets focus back as it closes). Accessibility identifier `id`; while
+/// casting, selected, its value "Casting to <device>".
 struct CastButton: View {
     enum Look {
         /// A round glass button beside a detail's or music's Play.
@@ -174,7 +175,7 @@ extension View {
 /// out.
 ///
 /// Accessibility identifiers: `cast.picker`, `cast.picker.searching`, `cast.picker.empty`, `cast.picker.thisDevice`,
-/// `cast.picker.device.<i>` (its value "selected" or "connecting" while it is), and the pairing view's.
+/// `cast.picker.device.<i>` (selected, or its value "Connecting…", while it is), and the pairing view's.
 struct CastPicker: View {
     let cast: CastModel
 
@@ -185,7 +186,7 @@ struct CastPicker: View {
         Group {
             if let picker {
                 if let pairing = picker.pairing {
-                    CastPairingView(pairing: pairing, onCancel: cast.sender.closePicker)
+                    CastPairingView(pairing: pairing, onCancel: cast.sender.closePicker, onConfirm: cast.sender.confirmPairing)
                 } else {
                     list(picker)
                 }
@@ -262,7 +263,7 @@ struct CastPicker: View {
                     .accessibilityIdentifier("cast.picker.searching")
                 }
             } footer: {
-                if picker.devices.isEmpty {
+                if picker.devices.isEmpty && !picker.searching {
                     Text(T.shared.cast.picker.empty)
                         .accessibilityIdentifier("cast.picker.empty")
                 }
@@ -315,7 +316,7 @@ private struct CastPickerRow: View {
         .buttonStyle(.plain)
         #endif
         .accessibilityElement(children: .combine)
-        .accessibilityValue(connecting ? "connecting" : selected ? "selected" : "")
+        .accessibilityValue(connecting ? T.shared.cast.picker.connecting : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
@@ -323,12 +324,13 @@ private struct CastPickerRow: View {
 
 /// The picker while the chosen receiver asks its user (`CastPairingCode`): "Confirm on <device>", the 6-digit code
 /// both show, what to check, and Cancel, which closes the picker and cancels the pairing (as the remote's Menu,
-/// Escape and a swipe down do).
+/// Escape and a swipe down do), beside Continue: the receiver shows the code. Without it nothing is linked.
 ///
-/// Accessibility identifiers: `cast.pairing`, `cast.pairing.code`, `cast.pairing.cancel`.
+/// Accessibility identifiers: `cast.pairing`, `cast.pairing.code`, `cast.pairing.cancel`, `cast.pairing.confirm`.
 struct CastPairingView: View {
     let pairing: CastPairingCode
     let onCancel: () -> Void
+    let onConfirm: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -345,12 +347,24 @@ struct CastPairingView: View {
                 .font(.subheadline)
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-            Button(T.shared.common.cancel, action: onCancel)
+                // The row the cast button sits in keeps its text to one line, which would cut what to check.
+                .lineLimit(nil)
+            HStack(spacing: 12) {
+                Button(action: onCancel) {
+                    Text(T.shared.common.cancel).frame(maxWidth: .infinity)
+                }
+                .buttonProminence(.secondary)
                 #if !os(tvOS)
-                .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
                 #endif
                 .accessibilityIdentifier("cast.pairing.cancel")
+                Button(action: onConfirm) {
+                    Text(T.shared.profiles.continueButton).frame(maxWidth: .infinity)
+                }
+                .buttonProminence(.primary)
+                .accessibilityIdentifier("cast.pairing.confirm")
+            }
+            .largeControl()
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

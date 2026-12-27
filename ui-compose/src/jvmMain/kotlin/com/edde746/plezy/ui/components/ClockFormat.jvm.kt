@@ -1,6 +1,7 @@
 package com.edde746.plezy.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -15,14 +16,21 @@ import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Locale
 
+/** Whether the desktop's own clock setting (GNOME's Time Format) is 24-hour; null where it has none. */
+val LocalDesktopClock24 = staticCompositionLocalOf<Boolean?> { null }
+
 /**
  * The desktop's clock, read on each pass: on Windows the user's short time format (Settings → Time & language →
- * Region, their own choice included), elsewhere the session's time locale ([posixTimeLocale]), else the JVM's format
- * locale.
+ * Region, their own choice included), elsewhere the desktop's setting ([LocalDesktopClock24]), else the session's time
+ * locale ([posixTimeLocale]), else the JVM's format locale.
  */
 @Composable
 internal actual fun use24HourClock(): Boolean =
-    if (WINDOWS) windowsTimeIs24Hour(WindowsShortTime.read()) else localeIs24Hour(posixTimeLocale(System.getenv()) ?: Locale.getDefault(Locale.Category.FORMAT))
+    if (WINDOWS) {
+        windowsTimeIs24Hour(WindowsShortTime.read())
+    } else {
+        LocalDesktopClock24.current ?: localeIs24Hour(posixTimeLocale(System.getenv()) ?: Locale.getDefault(Locale.Category.FORMAT))
+    }
 
 /** A Windows time format (`HH:mm`, `h:mm tt`): `H` is the 24-hour clock's hour. */
 internal fun windowsTimeIs24Hour(format: String): Boolean = 'H' in format

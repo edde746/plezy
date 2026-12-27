@@ -89,6 +89,20 @@ class SessionGatesTest {
     }
 
     @Test
+    fun aBindThatWaitsForThePickerSettlesNothing() {
+        val settles = RebindSettles()
+        repeat(2) {
+            assertFalse(settles.onState("a", binding = true))
+            assertFalse(settles.onState("a", binding = false, awaitsPick = true))
+        }
+        // The pick.
+        assertFalse(settles.onState("a", binding = true))
+        assertFalse(settles.onState("a", binding = false))
+        settles.onState("a", binding = true)
+        assertTrue(settles.onState("a", binding = false))
+    }
+
+    @Test
     fun aProfileSwitchInvalidatesNothingHere() {
         val settles = RebindSettles()
         settles.onState("a", binding = true)

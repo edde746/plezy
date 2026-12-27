@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -128,6 +129,28 @@ class MetadataEditStoreTest {
     }
 
     @Test
+    fun `a save goes on when its editor is left and the item is refreshed once it is in`() = runTest {
+        val server = FakePlexEditServer()
+        val deps = RecordingDeps(server.client)
+        val answer = CompletableDeferred<Unit>()
+        server.putAnswer = answer
+        val store = editor(server, deps)
+        store.edit("title")
+        store.submitText("New Title")
+        store.save()
+        // Not on until idle, which would time the request out.
+        runCurrent()
+        assertEquals(1, server.puts.size)
+        store.close()
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("Metadata updated"), deps.notices)
+        assertEquals(2, deps.edited.size)
+        // The editor is gone: one opened for the item since stays.
+        assertTrue(deps.closed.isEmpty())
+    }
+
+    @Test
     fun `a successful save records the added tags as recent`() = runTest {
         val server = FakePlexEditServer()
         val deps = RecordingDeps(server.client)
@@ -139,6 +162,29 @@ class MetadataEditStoreTest {
         store.save()
         advanceUntilIdle()
         assertEquals(listOf(Triple(listOf("horror"), "server-1", "label")), deps.recorded)
+    }
+
+    @Test
+    fun `the tag still typed is saved with the others`() = runTest {
+        val server = FakePlexEditServer()
+        val store = editor(server)
+        store.edit("label")
+        assertIs<EditorDialog.Tags>(store.state.value.dialog).store.setQuery("horror")
+        store.submitTags()
+        assertEquals("kids, Action, Adventure, horror", store.state.value.sections[1].fields.first { it.id == "label" }.value)
+    }
+
+    @Test
+    fun `an emptied title keeps the one the item has`() = runTest {
+        val store = editor(FakePlexEditServer())
+        store.edit("title")
+        store.submitText("  ")
+        assertNull(store.state.value.dialog)
+        assertEquals("Old Title", store.state.value.sections[0].fields.first { it.id == "title" }.value)
+        assertFalse(store.state.value.canSave)
+        store.edit("summary")
+        store.submitText("")
+        assertTrue(store.state.value.canSave, "any other field can be emptied")
     }
 
     @Test
@@ -441,6 +487,10 @@ class PlexMatchStoreTest {
 
         store.setYear("20a019")
         assertEquals("2001", store.state.value.year)
+        // Full-width and Arabic-Indic digits are no year Plex reads.
+        store.setYear("２０２４٣")
+        assertEquals("", store.state.value.year)
+        store.setYear("2001")
         store.apply(0)
         store.apply(1)
         assertEquals("plex://movie/a", store.state.value.applyingGuid)
@@ -570,6 +620,30 @@ class MetadataMenuEntriesTest {
         assertTrue(server.puts.isEmpty())
         metadata.quickTagDone()
         assertNull(metadata.quickTag.value)
+    }
+
+    @Test
+    fun `quick tag saves the label still typed`() = runTest {
+        val server = FakePlexEditServer()
+        val metadata = editing(server, RecordingDeps(server.client))
+        MetadataMenuEntries { metadata }.perform(target, place, "quick_tag")
+        val store = assertNotNull(metadata.quickTag.value)
+        advanceUntilIdle()
+        store.state.value.tags.setQuery("horror")
+        store.save()
+        advanceUntilIdle()
+        assertTrue("horror" in server.puts.single().url.parameters.entries().flatMap { it.value })
+    }
+
+    @Test
+    fun `a quick tag cancelled while it loads says nothing about the load`() = runTest {
+        val server = FakePlexEditServer(itemStatus = 500)
+        val deps = RecordingDeps(server.client)
+        val metadata = editing(server, deps)
+        MetadataMenuEntries { metadata }.perform(target, place, "quick_tag")
+        assertNotNull(metadata.quickTag.value).cancel()
+        advanceUntilIdle()
+        assertEquals(emptyList(), deps.notices)
     }
 
     @Test

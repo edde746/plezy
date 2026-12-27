@@ -38,7 +38,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import com.edde746.plezy.ui.focus.desktopApp
+import com.edde746.plezy.ui.navigation.LocalSideNavigation
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.LocalFocusHost
 import kotlinx.coroutines.delay
 
 /** Content is on its way: Material's (Expressive) loading indicator. */
@@ -52,7 +54,7 @@ fun LoadingState(modifier: Modifier = Modifier) {
 
 /**
  * Something failed: [message] (worded by the store) and, with [onRetry], a retry button that takes focus so a remote
- * user can act at once.
+ * user can act at once, unless they are on another control (a search field, a tab, the navigation).
  */
 @Composable
 fun ErrorState(
@@ -62,10 +64,12 @@ fun ErrorState(
     retryLabel: String = T.common.retry,
 ) {
     val retryFocus = remember { FocusRequester() }
+    val host = LocalFocusHost.current
+    val navigation = LocalSideNavigation.current
     MessageState(icon = PlezyIcons.ErrorOutline, title = null, message = message, modifier = modifier) {
         if (onRetry != null) {
             PlezyButton(retryLabel, onRetry, Modifier.focusRequester(retryFocus), style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh)
-            LaunchedEffect(Unit) { retryFocus.requestFocus() }
+            LaunchedEffect(Unit) { if (host?.focusedPlace() == null && navigation?.focused?.invoke() != true) retryFocus.requestFocus() }
         }
     }
 }

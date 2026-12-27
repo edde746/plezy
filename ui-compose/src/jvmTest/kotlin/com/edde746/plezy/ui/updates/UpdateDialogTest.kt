@@ -66,17 +66,29 @@ class UpdateDialogTest {
     )
 
     @Test
-    fun aReleaseShowsItsVersionsAndNotesAndViewReleaseOpensItsPage() = dialog { _ ->
+    fun aReleaseShowsItsVersionsAndViewReleaseOpensItsPageWithTheNotes() = dialog { _ ->
         runOnIdle { updates.show(release) }
 
         onNodeWithText("Update Available").assertExists()
         onNodeWithText("Version 2.26.0 is available").assertExists()
         onNodeWithText("Current: 2.25.9").assertExists()
-        onNodeWithText("Fixes the queue.").assertExists()
+        onNodeWithText("Fixes the queue.", substring = true).assertDoesNotExist()
         onNodeWithText("View Release").performClick()
 
         onNodeWithText("Update Available").assertDoesNotExist()
         assertEquals(listOf(release.releaseUrl), platform.opened.toList())
+    }
+
+    /** On a TV without a browser the release's page is a code to scan, and closing that brings the offer back. */
+    @Test
+    fun aReleasePageNothingOpensShowsAsACode() = dialog { _ ->
+        platform.opens = false
+        runOnIdle { updates.show(release) }
+        onNodeWithText("View Release").performClick()
+
+        onNodeWithText(release.releaseUrl).assertExists()
+        onNodeWithText("Close").performClick()
+        onNodeWithText("Version 2.26.0 is available").assertExists()
     }
 
     @Test
@@ -222,9 +234,12 @@ class UpdateDialogTest {
         /** Written on the UI thread, read on the test's. */
         val opened = CopyOnWriteArrayList<String>()
 
-        override fun openUrl(url: String): Boolean {
+        /** Whether the device has an app that opens a link. */
+        @Volatile var opens = true
+
+        override suspend fun openUrl(url: String): Boolean {
             opened += url
-            return true
+            return opens
         }
     }
 }

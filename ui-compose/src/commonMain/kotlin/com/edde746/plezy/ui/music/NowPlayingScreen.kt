@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -139,11 +140,15 @@ import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.PlezySheet
+import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.overlayOpener
+import com.edde746.plezy.ui.focus.takesLateRepeats
 import com.edde746.plezy.ui.components.scaleDownToFit
+import dev.edde746.focus.focusGrowth
 import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.sliderKeys
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.libraries.handsFocusBack
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.image.reducedEffects
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -217,7 +222,7 @@ fun NowPlayingScreen(store: NowPlayingStore, menu: MediaMenu, onClose: () -> Uni
                             velocity.resetTracking()
                         },
                         onDragEnd = {
-                            if (drag > height * 0.25f || velocity.calculateVelocity().y > 500f) {
+                            if (drag > height * 0.25f || velocity.calculateVelocity().y > 500.dp.toPx()) {
                                 onClose()
                             } else {
                                 settle = scope.launch { animate(drag, 0f, animationSpec = tween(200, easing = EaseOutCubic)) { value, _ -> drag = value } }
@@ -465,10 +470,13 @@ private fun ArtworkOrLyrics(p: Pieces, layout: NowPlayingLayout) {
 private fun SeekBar(p: Pieces, modifier: Modifier = Modifier) =
     SeekBar(p.store.progress, p.store::stepSeek, p.store::endStepSeek, p.store::seekToFraction, modifier)
 
+/** A drag along the seek bar at [fraction], begun on [track] ([MusicProgress.track]). */
+private class SeekDrag(val track: String?, val fraction: Float)
+
 /**
  * The seek bar ([MusicSlider]) at [playhead]: the played part and the timestamps; a drag seeks on release ([seekTo], a
- * fraction of the track). Focused (a remote, the keyboard), Left and Right step 10 s ([step]), faster while held, and
- * seek once let go ([endStep]); Up and Down move on.
+ * fraction of the track), unless another track began meanwhile. Focused (a remote, the keyboard), Left and Right step
+ * 10 s ([step]), faster while held, and seek once let go ([endStep]); Up and Down move on.
  *
  * The playhead's ticks (four a second) only redraw it while it shows no knob: the slider holds still and its track
  * draws the playhead ([MusicSlider]'s `drawn`), and the timestamps are drawn, not laid out, so a tick changes no layout
@@ -488,11 +496,14 @@ internal fun SeekBar(
     val progress = playhead.collectAsState()
     val duration by remember { derivedStateOf { progress.value.duration } }
     val heardSeconds by remember { derivedStateOf { progress.value.position.inWholeSeconds / HEARD_STEP_SECONDS * HEARD_STEP_SECONDS } }
-    var dragging by remember { mutableStateOf<Float?>(null) }
+    var drag by remember { mutableStateOf<SeekDrag?>(null) }
+    val dragging by remember { derivedStateOf { drag?.takeIf { it.track == progress.value.track }?.fraction } }
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val showFocus = focused && isFocusVisible()
     var heldKey by remember { mutableStateOf<Key?>(null) }
+    // The track the held key's press began on: a new track drops the seek it was making.
+    var heldTrack by remember { mutableStateOf<String?>(null) }
     val heardSemantics = remember(heardSeconds, duration) {
         val heard = MusicProgress(heardSeconds.seconds, duration)
         val total = duration.inWholeSeconds.toFloat()
@@ -508,29 +519,41 @@ internal fun SeekBar(
     val knob = dragging != null || showFocus
     val drawn = remember { SliderState() }
     LaunchedEffect(drawn) { snapshotFlow { progress.value.fraction }.collect { drawn.value = it } }
+    fun onKey(event: KeyEvent): Boolean {
+        val forward = when (event.key) {
+            Key.DirectionRight -> true
+            Key.DirectionLeft -> false
+            else -> return false
+        }
+        when (event.type) {
+            KeyEventType.KeyDown -> {
+                // A key held down repeats its press without letting go in between.
+                val repeat = heldKey == event.key
+                if (!repeat) heldTrack = playhead.value.track
+                step(forward, repeat)
+                heldKey = event.key
+            }
+            KeyEventType.KeyUp -> {
+                heldKey = null
+                endStep()
+            }
+        }
+        return true
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) endStep() }
-            .onPreviewKeyEvent { event ->
-                val forward = when (event.key) {
-                    Key.DirectionRight -> true
-                    Key.DirectionLeft -> false
-                    else -> return@onPreviewKeyEvent false
+            .onFocusChanged {
+                if (!it.isFocused) {
+                    heldKey = null
+                    endStep()
                 }
-                when (event.type) {
-                    KeyEventType.KeyDown -> {
-                        // A key held down repeats its press without letting go in between.
-                        step(forward, heldKey == event.key)
-                        heldKey = event.key
-                    }
-                    KeyEventType.KeyUp -> {
-                        heldKey = null
-                        endStep()
-                    }
-                }
-                true
             }
+            // A late repeat steps only the press this seek bar holds, on the track it began on.
+            .takesLateRepeats { event ->
+                event.type == KeyEventType.KeyDown && event.key == heldKey && playhead.value.track == heldTrack && onKey(event)
+            }
+            .onPreviewKeyEvent(::onKey)
             .focusable(interactionSource = interactions)
             .padding(vertical = 4.dp)
             .layoutProbe("music.np.seek")
@@ -538,10 +561,13 @@ internal fun SeekBar(
     ) {
         MusicSlider(
             value = dragging ?: if (knob) progress.value.fraction else 0f,
-            onValueChange = { dragging = it },
+            onValueChange = { fraction ->
+                val begun = drag
+                drag = SeekDrag(if (begun == null) progress.value.track else begun.track, fraction)
+            },
             onValueChangeFinished = {
                 dragging?.let(seekTo)
-                dragging = null
+                drag = null
             },
             knob = knob,
             enabled = duration.isPositive(),
@@ -554,10 +580,10 @@ internal fun SeekBar(
                 .padding(horizontal = 8.dp)
                 .height(labelHeight)
                 .drawBehind {
-                    val drag = dragging
+                    val dragged = dragging
                     val now = progress.value
-                    val played = measurer.measure(drag?.let { now.positionAt(it.toDouble()) } ?: now.positionLabel, labelStyle)
-                    val left = measurer.measure(drag?.let { now.remainingAt(it.toDouble()) } ?: now.remainingLabel, labelStyle)
+                    val played = measurer.measure(dragged?.let { now.positionAt(it.toDouble()) } ?: now.positionLabel, labelStyle)
+                    val left = measurer.measure(dragged?.let { now.remainingAt(it.toDouble()) } ?: now.remainingLabel, labelStyle)
                     val (start, end) = if (layoutDirection == LayoutDirection.Rtl) left to played else played to left
                     drawText(start)
                     drawText(end, topLeft = Offset(size.width - end.size.width, 0f))
@@ -572,11 +598,19 @@ private const val HEARD_STEP_SECONDS = 10L
 /** Shuffle, previous, the round play button (a spinner while loading), next, repeat. */
 @Composable
 private fun Transport(p: Pieces, modifier: Modifier = Modifier.fillMaxWidth()) {
+    // Previous or Next turning off under the focus (Next at the last track) hands it to play/pause, as the player does.
+    val toPlay: () -> Unit = { p.playFocus.requestFocus() }
     TransportRow(LocalAppearance.current.automotive, modifier) {
         TransportIcon(PlezyIcons.Shuffle, T.common.shuffle, p.state.shuffled, 22, "music.np.shuffle", toggle = true, onClick = p.store::toggleShuffle)
-        TransportIcon(PlezyIcons.SkipPrevious, T.music.previousTrack, true, 32, "music.np.previous", enabled = p.state.canGoPrevious, onClick = p.store::previous)
+        TransportIcon(
+            PlezyIcons.SkipPrevious, T.music.previousTrack, true, 32, "music.np.previous", enabled = p.state.canGoPrevious,
+            modifier = Modifier.handsFocusBack(p.state.canGoPrevious, toPlay), onClick = p.store::previous,
+        )
         PlayPause(p)
-        TransportIcon(PlezyIcons.SkipNext, T.music.nextTrack, true, 32, "music.np.next", enabled = p.state.canGoNext, onClick = p.store::next)
+        TransportIcon(
+            PlezyIcons.SkipNext, T.music.nextTrack, true, 32, "music.np.next", enabled = p.state.canGoNext,
+            modifier = Modifier.handsFocusBack(p.state.canGoNext, toPlay), onClick = p.store::next,
+        )
         TransportIcon(p.state.repeatMode.icon, p.state.repeatMode.tooltip, p.state.repeatMode != MusicRepeatMode.OFF, 22, "music.np.repeat", toggle = true, onClick = p.store::cycleRepeat)
     }
 }
@@ -618,7 +652,7 @@ private fun PlayPause(p: Pieces) {
     }
 }
 
-/** Lyrics on or off; turned on from a remote or keyboard, the lyrics pane takes the focus once it has lines. */
+/** Lyrics on or off; turned on from a remote or keyboard, the lyrics pane takes the focus, its lines still loading. */
 @Composable
 private fun LyricsToggle(p: Pieces) {
     val keyboard = isFocusVisible()
@@ -628,7 +662,7 @@ private fun LyricsToggle(p: Pieces) {
     }
 }
 
-/** The lyrics pane's focus: [pending] while a toggle from a remote or keyboard waits for the lines to take it. */
+/** The lyrics pane's focus: [pending] from a toggle by remote or keyboard until the pane shows and takes it. */
 private class LyricsFocus {
     val requester = FocusRequester()
     var pending by mutableStateOf(false)
@@ -672,6 +706,7 @@ internal fun TransportIcon(
     probe: String,
     toggle: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides if (active) PlezyColors.Text else PlezyColors.TextMuted) {
@@ -679,7 +714,7 @@ internal fun TransportIcon(
             icon,
             label,
             onClick,
-            Modifier.overlayOpener().layoutProbe(probe),
+            modifier.overlayOpener().layoutProbe(probe),
             style = if (toggle && active) IconButtonStyle.SELECTED else IconButtonStyle.PLAIN,
             size = (size + 24).dp,
             selected = if (toggle) active else null,
@@ -761,8 +796,10 @@ private fun MusicSlider(
 /**
  * The lyrics: a spinner, "No lyrics available", or the lines (the playing one bold and kept in view; a tap seeks). The
  * pane is one focus stop for a remote or keyboard, kept while the next track's lyrics load: synced, Up and Down move a
- * highlighted line (from the playing one), Select seeks to it and Down past the last leaves; unsynced, Up and Down
- * scroll 64 dp. Back leaves ([onExit]), Left and Right stay.
+ * highlighted line (from the playing one), Select seeks to it and Down past the last leaves; unsynced, the pane is
+ * ringed and Up and Down scroll 64 dp. Back leaves ([onExit]), as its key or as the system's back (a remote's from
+ * Android 13), so it never closes Now Playing; Left and Right stay. A track without lyrics holds no arrow: each moves
+ * on from the pane.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -782,6 +819,7 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
             focus.pending = false
         }
     }
+    SystemBackHandler(enabled = paneFocused, onBack = onExit)
     // Another track's lines start the highlight over on its playing line.
     LaunchedEffect(lyrics) { focusedLine = active }
     fun move(delta: Int) {
@@ -809,6 +847,7 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
             }
             .onPreviewKeyEvent { event ->
                 val down = event.type == KeyEventType.KeyDown
+                val holdsArrows = lyrics != LyricsUi.None
                 when (event.key) {
                     Key.Back, Key.Escape -> {
                         if (event.type == KeyEventType.KeyUp) onExit()
@@ -816,21 +855,23 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
                     }
                     Key.DirectionUp -> {
                         if (down) move(-1)
-                        true
+                        holdsArrows
                     }
                     Key.DirectionDown -> {
                         if (down) move(1)
-                        true
+                        holdsArrows
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         val lines = lyrics as? LyricsUi.Lines
                         if (down && lines != null && lines.synced && focusedLine in lines.lines.indices) store.seekToLyric(focusedLine)
                         true
                     }
-                    Key.DirectionLeft, Key.DirectionRight -> true
+                    Key.DirectionLeft, Key.DirectionRight -> holdsArrows
                     else -> false
                 }
             }
+            // Unsynced lines have no line to highlight: a ring round the pane, which neither grows nor moves its lines.
+            .then(if (lyrics is LyricsUi.Lines && !lyrics.synced) Modifier.focusGrowth(RoundedCornerShape(12.dp), ring = true, grows = false) else Modifier)
             .focusable()
             .layoutProbe("music.np.lyricsPane"),
         contentAlignment = Alignment.Center,
@@ -918,7 +959,7 @@ internal fun QueueList(state: NowPlayingUiState, store: NowPlayingStore, modifie
         if (from >= 0 && queue.currentIndex >= 0 && kotlin.math.abs(list.firstVisibleItemIndex - from) <= 1) list.animateScrollToItem(queue.currentIndex)
     }
     val touch = LocalWindowLayout.current.formFactor != FormFactor.TV
-    val reorder = rememberReorderState(GroupGap)
+    val reorder = rememberReorderState(list, GroupGap)
     val count = queue.rows.size
     val move = { key: String, to: Int -> store.reorder(queue.rows.indexOfFirst { it.key == key }, to) }
     LazyColumn(

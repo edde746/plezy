@@ -4,6 +4,7 @@ import com.edde746.plezy.data.tracker.QueuedTrackerWrite
 import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
 import dev.edde746.trackers.ExternalIds
+import com.edde746.plezy.model.ExternalIds as ServerIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.profiles.profileUserScope
@@ -20,12 +21,14 @@ import dev.edde746.trackers.TrackerMediaKind
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import dev.edde746.trackers.isTransientTrackerFailure
+import dev.edde746.trackers.simkl.SimklProvider
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
@@ -62,6 +65,14 @@ class TrackerWriteQueueTest {
         null,
     )
 
+    @Test
+    fun aSimklRowQueuedBeforeTheUpgradeKeepsItsKey() {
+        val simkl = SimklProvider(ScriptedService(TestScope()) { json("{}") }.setup(), "client-id", "legacy-client-id")
+            .tracker(FakeCredentials(SIMKL))
+        val anime = context(TrackerMediaKind.EPISODE, anime = AnimeIds(simkl = 42), season = 1, episode = 4)
+        assertEquals("simkl|s1e4|simkl=42", TrackerCoordinator.coalesceKey(simkl, anime))
+    }
+
     private fun claim(progress: Int, entry: Int = 21) = TrackerWriteRequest(
         "mal|series|$entry",
         TrackedItem(context(TrackerMediaKind.EPISODE, anime = AnimeIds(mal = entry), season = 1, episode = progress, animeProgress = progress), null),
@@ -81,7 +92,7 @@ class TrackerWriteQueueTest {
     }
 
     private suspend fun TrackerFixture.mark(item: MediaItem, watched: Boolean = true) {
-        coordinator.watchMarks.mark(item, backend, watched)
+        coordinator.watchMarks.prepare(item, backend, watched)()
         drain()
     }
 
@@ -210,7 +221,6 @@ class TrackerWriteQueueTest {
         val f = fixture(TRAKT)
         f.queue(TRAKT, episodeWrite(TRAKT, 1))
         val notVerdicts = listOf(
-            TrackerException.RateLimited(TRAKT, retryAfterSeconds = 1),
             TrackerException.Api(TRAKT, 502),
             TrackerException.Network(TRAKT, IOException("offline")),
             TrackerException.Auth(TRAKT, "refresh failed", status = 503, permanent = false),
@@ -223,7 +233,7 @@ class TrackerWriteQueueTest {
         f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 404))
         f.replay()
         assertEquals(listOf(1), f.attempts())
-        assertEquals(5, f.calls(TRAKT).size)
+        assertEquals(4, f.calls(TRAKT).size)
     }
 
     @Test
@@ -249,10 +259,120 @@ class TrackerWriteQueueTest {
         f.replay()
         assertEquals(1, f.calls(SIMKL).size)
         assertEquals(listOf(0, 0, 0), f.attempts())
+        // Sent on their own once the wait is over.
         f.advance(60.seconds)
+        assertEquals(2, f.calls(SIMKL).size)
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aRateLimitEndsOnTheWallClockAcrossASleep() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 600))
+        f.replay()
+        // The device sleeps through the wait: the wall clock moves on, the monotonic one doesn't.
+        f.wallClock.now += 3_600_000
         f.replay()
         assertEquals(2, f.calls(SIMKL).size)
         assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWallClockMovedForwardWakesTheWaitingReplay() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 600))
+        f.replay()
+        f.wallClock.now += 3_600_000
+        f.advance(60.seconds)
+        assertEquals(2, f.calls(SIMKL).size, "sent without waiting the rest out")
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWallClockSetBackNeitherExtendsNorRevivesARateLimit() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 60))
+        f.replay()
+        f.wallClock.now -= 3_600_000
+        f.advance(60.seconds)
+        assertEquals(2, f.calls(SIMKL).size, "the wait ends when it was asked to")
+        assertEquals(emptyList(), f.queued())
+
+        f.wallClock.now -= 3_600_000
+        f.queue(SIMKL, episodeWrite(SIMKL, 2))
+        f.replay()
+        assertEquals(3, f.calls(SIMKL).size, "an ended wait stays ended")
+    }
+
+    @Test
+    fun aServiceThatKeepsLimitingIsAskedAgainOnceOnItsOwn() = runTest {
+        for (named in listOf(null, 0L)) {
+            val f = fixture(SIMKL, TRAKT)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            repeat(4) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = named)) }
+            f.coordinator.replayQueuedWrites()
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
+            f.advance(9.seconds)
+            assertEquals(1, f.calls(SIMKL).size, "asked again while it waits: $named")
+            f.advance(1.hours)
+            assertEquals(2, f.calls(SIMKL).size, "$named")
+            assertEquals(emptyList(), f.calls(TRAKT), "another service's queue isn't its business")
+
+            // Asked for by the app, it gets another try and one more after its wait.
+            f.replay()
+            f.advance(1.hours)
+            assertEquals(4, f.calls(SIMKL).size, "$named")
+            assertEquals(1, f.calls(TRAKT).size)
+            f.replay()
+            assertEquals(5, f.calls(SIMKL).size)
+            assertEquals(emptyList(), f.queued())
+        }
+    }
+
+    /** The wait ends while another service's slow replay still runs. */
+    @Test
+    fun aLimitedServiceIsAskedAgainThoughAnothersReplayOutlastsItsWait() = runTest {
+        for ((failures, calls) in listOf(1 to 2, 4 to 2)) {
+            val f = fixture(SIMKL, TRAKT)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
+            f.tracker(TRAKT).latency = 5.seconds
+            repeat(failures) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 1)) }
+            f.coordinator.replayQueuedWrites()
+            f.advance(1.hours)
+            assertEquals(calls, f.calls(SIMKL).size, "$failures failures")
+            assertEquals(failures - 1 > 0, f.queued().isNotEmpty(), "$failures failures")
+        }
+    }
+
+    @Test
+    fun aWriteThatGetsThroughBringsTheQueuedOnesAlong() = runTest {
+        val f = fixture(TRAKT)
+        f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 503))
+        f.mark(movieItem("tt1"))
+        assertEquals(1, f.queued().size)
+
+        f.mark(movieItem("tt2"))
+
+        assertEquals(listOf("watched tt1", "watched tt2", "watched tt1"), f.undated(TRAKT))
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aQueuedUnwatchReachesASeriesTrackerWithItsTime() = runTest {
+        val f = fixture(MYANIMELIST)
+        val reset = TrackerWriteRequest(
+            "mal|series|21",
+            TrackedItem(context(TrackerMediaKind.EPISODE, anime = AnimeIds(mal = 21), season = 1, episode = 4), null),
+            false,
+            null,
+        )
+        f.queue(MYANIMELIST, reset, at = 1_234)
+        f.replay()
+        assertEquals(listOf("unwatched 21@4 at=1234"), f.calls(MYANIMELIST))
     }
 
     @Test
@@ -289,6 +409,19 @@ class TrackerWriteQueueTest {
     }
 
     // Direct writes and the queue
+
+    @Test
+    fun aQueuedEpisodeKeepsItsOwnIds() = runTest {
+        val f = fixture(TRAKT)
+        val episode = episodeItem(show, 1, 4)
+        f.resolver.episodeIds[episode.id] = ServerIds(tvdb = 349232)
+        f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 500))
+        f.mark(episode)
+        assertEquals(listOf("trakt trakt|s1e4|imdb=$show watched=true attempts=0"), f.queued())
+        f.replay()
+        assertEquals(ExternalIds(tvdb = 349232), f.log.last().context?.episodeIds)
+        assertEquals(emptyList(), f.queued())
+    }
 
     @Test
     fun aFailedSeriesWriteIsReplayedOnTheNextDrain() = runTest {
@@ -349,12 +482,43 @@ class TrackerWriteQueueTest {
 
         f.queue(MYANIMELIST, claim(7))
         f.mark(episodeItem(show, 1, 5))
-        assertEquals(listOf(7L), f.data.trackerWriteQueue.pending(f.profileId).map { it.progressClaim }, "still ahead of 5")
+        assertEquals(listOf("watched 21@5", "watched 21@5", "watched 21@7"), f.undated(MYANIMELIST), "still ahead of 5, and sent after it")
+        f.queue(MYANIMELIST, claim(7))
 
         // A lower claim failing doesn't replace a higher one queued.
         f.tracker(MYANIMELIST).failNext("watched", TrackerException.Api(MYANIMELIST, 500))
         f.mark(episodeItem(show, 1, 6))
         assertEquals(listOf(7L), f.data.trackerWriteQueue.pending(f.profileId).map { it.progressClaim })
+    }
+
+    @Test
+    fun aFailedUnmarkKeepsTheEarlierEpisodeOfTheOneItReplaces() = runTest {
+        val f = fixture(MYANIMELIST)
+        f.tracker(MYANIMELIST).failNext("unwatched", TrackerException.Api(MYANIMELIST, 500), TrackerException.Api(MYANIMELIST, 500))
+        for (number in listOf(1, 13)) {
+            f.backend.playableDescendants = { listOf(kitsuEpisode(101, number)) }
+            f.mark(showItem("show"), watched = false)
+        }
+        assertEquals(1, f.data.trackerWriteQueue.pending(f.profileId).single().item.context.animeEpisode)
+    }
+
+    @Test
+    fun anUnmarkThatWentThroughKeepsTheQueuedOneOfAnEarlierSeason() = runTest {
+        val f = fixture(MYANIMELIST)
+        suspend fun unmarkFrom(number: Int) {
+            f.backend.playableDescendants = { listOf(kitsuEpisode(101, number)) }
+            f.mark(showItem("show"), watched = false)
+        }
+        f.tracker(MYANIMELIST).failNext("unwatched", TrackerException.Api(MYANIMELIST, 500))
+        unmarkFrom(5)
+        unmarkFrom(13)
+        f.replay()
+        assertEquals(listOf("unwatched 101@5", "unwatched 101@13", "unwatched 101@5"), f.undated(MYANIMELIST))
+
+        f.tracker(MYANIMELIST).failNext("unwatched", TrackerException.Api(MYANIMELIST, 500))
+        unmarkFrom(13)
+        unmarkFrom(5)
+        assertEquals(emptyList(), f.queued(), "the earlier start covers the later one")
     }
 
     @Test
@@ -487,6 +651,27 @@ class TrackerWriteQueueTest {
     }
 
     @Test
+    fun anEarlierReleasesSeriesResetStillResetsTheWholeEntry() = runTest {
+        val f = fixture()
+        val profile = "p3"
+        f.storeEarlier(
+            profile,
+            queue = """[
+              {"service":"mal","watched":false,"ctx":{"external":{"tvdb":9},"anime":{"mal":21},"isMovie":false,"ratingKey":"r3",
+               "season":1,"episodeNumber":13},"coalesceKey":"mal|series|21","watchedAtIso":"2026-05-02T00:00:00.000Z","attempts":0},
+              {"service":"trakt","watched":false,"ctx":{"external":{"imdb":"tt1"},"isMovie":false,"ratingKey":"r1",
+               "season":2,"episodeNumber":3},"coalesceKey":"trakt|s2e3|imdb=tt1","watchedAtIso":"2026-05-03T00:00:00.000Z","attempts":0}
+            ]""",
+            legacy = null,
+        )
+        f.hub.onActiveProfileChanged(profile)
+        f.drain()
+        val (mal, trakt) = f.data.trackerWriteQueue.pending(profile)
+        assertEquals(1, mal.item.context.animeEpisode, "from the first episode on")
+        assertEquals(3, trakt.item.context.episode, "a history row names its episode")
+    }
+
+    @Test
     fun aQueueThatDoesNotReadIsKeptAsideAndNothingThrows() = runTest {
         val f = fixture()
         val profile = "p3"
@@ -566,7 +751,7 @@ class TrackerWriteQueueStoredShapesTest {
 
             f.hub.onActiveProfileChanged(f.profileId)
             f.drain()
-            assertEquals(listOf("watched tt0903747:2:5 at=1700000000000", "unwatched tt0111161"), f.calls(TRAKT))
+            assertEquals(listOf("watched tt0903747:2:5 at=1700000000000", "unwatched tt0111161 at=1700000000000"), f.calls(TRAKT))
             assertEquals(emptyList(), f.data.trackerWriteQueue.pending(f.profileId).filter { it.service == TRAKT })
         } finally {
             f.close()

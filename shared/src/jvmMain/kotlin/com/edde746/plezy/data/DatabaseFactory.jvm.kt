@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.edde746.plezy.data.recovery.PurgeableDatabase
+import com.edde746.plezy.secrets.SecretStore
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -19,6 +20,8 @@ actual class DatabaseFactory private constructor(private val file: Path?, @Suppr
         // another's lock and enforces the schema's foreign keys.
         val properties = Properties().apply {
             setProperty("journal_mode", "WAL")
+            // As on the other platforms: under WAL only a checkpoint waits for the disk, not every write.
+            setProperty("synchronous", "NORMAL")
             setProperty("busy_timeout", BUSY_TIMEOUT_MILLIS.toString())
             setProperty("foreign_keys", "true")
             // About 1,000 KiB of page cache per pooled connection instead of SQLite's default of about 2,000 KiB.
@@ -45,6 +48,8 @@ actual class DatabaseFactory private constructor(private val file: Path?, @Suppr
 
     internal actual fun filesDirectory(): String =
         (file?.toAbsolutePath()?.parent ?: Path.of(System.getProperty("java.io.tmpdir")).resolve("plezy")).toString()
+
+    internal actual fun clientIdentifierCopy(secrets: SecretStore): ClientIdentifierCopy? = null
 
     internal actual fun file(): kotlinx.io.files.Path? = file?.let { kotlinx.io.files.Path(it.toAbsolutePath().toString()) }
 

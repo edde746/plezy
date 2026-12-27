@@ -245,6 +245,7 @@ data class QueueEntry(
  * @param versions the video's versions; [versionIndex] the one playing. Fewer than two: nothing to choose.
  * @param quality the quality column; null where there is nothing to choose (no transcoding, live, a download).
  * @param transcoding the server transcodes the video playing.
+ * @param multipart the video is several files behind each other: a seek into another one opens it.
  * @param sourceAudio / [sourceSubtitles] the server's tracks of the source while the player picks them on the server
  *   (it transcodes); empty otherwise, when the engine's own tracks are the choice.
  * @param chapters the server's chapters with thumbnails; null when it has none, and the engine's chapters show.
@@ -267,8 +268,9 @@ data class QueueEntry(
  *   from the end.
  * @param stoppedByServer the server ended this playback's session (an admin's stop) and the viewer hasn't played since:
  *   the video may play out what it buffered, but nothing starts the next item for the viewer.
- * @param nextFailures how often the next item, started by the end of the video, failed to open because its server
- *   didn't answer: each one offers it again ([com.edde746.plezy.playback.session.playNextRetryPresentation]).
+ * @param nextFailures how often the next item, started by the end of the video or its credits, failed to open because
+ *   its server didn't answer: each one offers it again
+ *   ([com.edde746.plezy.playback.session.playNextRetryPresentation]).
  * @param connectionLost the video waits for data from its server, and that server didn't answer when asked as the wait
  *   began: the stream keeps reconnecting meanwhile. False again once the stream plays.
  */
@@ -294,6 +296,7 @@ data class SessionInfo(
     val versionIndex: Int = 0,
     val quality: QualityChoice? = null,
     val transcoding: Boolean = false,
+    val multipart: Boolean = false,
     val sourceAudio: List<SourceTrack> = emptyList(),
     val sourceSubtitles: List<SourceTrack> = emptyList(),
     val chapters: List<SessionChapter>? = null,

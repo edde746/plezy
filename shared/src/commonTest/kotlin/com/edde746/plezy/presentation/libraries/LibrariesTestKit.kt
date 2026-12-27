@@ -100,14 +100,21 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     var rootFolders: List<MediaItem> = emptyList()
 
+    /** The root listing's pages in place of [rootFolders]; a null page fails it there. */
+    var rootPages: List<List<MediaItem>?>? = null
+
     /** A folder's children, delivered as these pages; a null page fails the listing there. */
     var folderPages: List<List<MediaItem>?> = emptyList()
 
-    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> = rootFolders
+    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> =
+        rootPages?.let { deliver(it, onPage) } ?: rootFolders
 
-    override suspend fun fetchFolderChildren(folder: MediaItem, libraryId: String?, libraryTitle: String?, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+    override suspend fun fetchFolderChildren(folder: MediaItem, libraryId: String?, libraryTitle: String?, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> =
+        deliver(folderPages, onPage)
+
+    private fun deliver(pages: List<List<MediaItem>?>, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
         var shown = emptyList<MediaItem>()
-        for (page in folderPages) {
+        for (page in pages) {
             if (page == null) throw IllegalStateException("page failed")
             shown = shown + page
             onPage?.invoke(shown)

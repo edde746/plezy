@@ -24,6 +24,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
 import com.edde746.plezy.catalog.CatalogTag
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.FribbIndexSource
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.pickRow
@@ -31,19 +32,18 @@ import com.edde746.plezy.catalog.rowByMal
 import com.edde746.plezy.catalog.rowsByMal
 import com.edde746.plezy.catalog.seasonRef
 import com.edde746.plezy.catalog.tmdbIdFor
-import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
 import dev.edde746.trackers.AnilistApiClient
+import com.edde746.plezy.catalog.flexibleDouble
 import com.edde746.plezy.catalog.flexibleInt
 import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.string
 import com.edde746.plezy.trackers.ids.FribbRow
 import kotlin.concurrent.Volatile
-import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,22 +53,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** An AniList broadcast season (`WINTER`, `SPRING`, `SUMMER`, `FALL`) of [year]. */
-internal data class AnimeSeason(val season: String, val year: Int)
-
 /** One page of AniList media. */
 internal data class AnilistPage(val items: List<AnilistMedia>, val hasMore: Boolean)
 
 /**
  * The Explore catalog of the user's AniList account, over its GraphQL API. Its watchlist is the Planning list. The Fribb
  * mapping ([mappings]) bridges AniList/MAL identities to media-server ids.
- *
- * @param clock today's date for the airing row's broadcast season (UTC).
  */
 internal class AnilistCatalogSource(
     private val api: AnilistApiClient,
     private val mappings: FribbIndexSource,
-    private val clock: Clock = Clock.System,
 ) : CatalogWatchlistMachinery() {
     private val viewerLock = Mutex()
 
@@ -92,11 +86,7 @@ internal class AnilistCatalogSource(
         val result = when (row) {
             CatalogRowId.WATCHLIST -> planningPage(viewerId(), page, limit, idsOnly = false)
             CatalogRowId.TRENDING_ANIME -> animePage("TRENDING_DESC", page, limit, includeRowCast = true)
-            CatalogRowId.AIRING_ANIME -> {
-                val today = CalendarDate.parse(clock.now().toString().take(10))
-                    ?: throw IllegalStateException("the clock's date is out of range")
-                animePage("POPULARITY_DESC", page, limit, includeRowCast = true, season = currentAnimeSeason(today))
-            }
+            CatalogRowId.AIRING_ANIME -> animePage("POPULARITY_DESC", page, limit, includeRowCast = true, status = "RELEASING")
             CatalogRowId.POPULAR_ANIME -> animePage("POPULARITY_DESC", page, limit, includeRowCast = true)
             else -> throw IllegalArgumentException("AniList does not serve ${row.id}")
         }
@@ -117,21 +107,23 @@ internal class AnilistCatalogSource(
         val anilistId = item.ids.anilist ?: return CatalogDetail(item = item)
         val cachedCast = item.cast
         val includeCharacters = cachedCast == null
+        val relatedPerPage = relatedLimit.coerceIn(1, 50)
         val variables = buildJsonObject {
             put("id", anilistId)
             if (includeCharacters) put("castPerPage", castLimit.coerceIn(1, 50))
-            put("relatedPerPage", relatedLimit.coerceIn(1, 50))
+            put("relatedPerPage", relatedPerPage)
             put("staffPerPage", AnilistDocuments.DETAIL_STAFF_LIMIT)
         }
         val media = api.query(AnilistDocuments.detail(includeCharacters), variables)["Media"].obj
             ?: return CatalogDetail(item = item, cast = cachedCast.orEmpty())
 
         val recommendations = media["recommendations"].obj?.get("nodes").objects
-            .mapNotNull { it["mediaRecommendation"].obj?.let(AnilistMedia::fromJson) }
+            .mapNotNull { it["mediaRecommendation"].obj?.takeIf(::isAnime)?.let(AnilistMedia::fromJson) }
             .filter { !it.isAdult && it.id != null }
         val relations = media["relations"].obj?.get("edges").objects
-            .mapNotNull { edge -> edge["node"].obj?.let { edge["relationType"].string to AnilistMedia.fromJson(it) } }
+            .mapNotNull { edge -> edge["node"].obj?.takeIf(::isAnime)?.let { edge["relationType"].string to AnilistMedia.fromJson(it) } }
             .filter { (_, node) -> !node.isAdult && node.id != null }
+            .take(relatedPerPage)
         // One mapping read for both lists.
         val linked = toCatalogItems(recommendations + relations.map { it.second })
         val grouped = LinkedHashMap<CatalogRelationType, MutableList<CatalogItem>>()
@@ -202,11 +194,13 @@ internal class AnilistCatalogSource(
 
     /**
      * Deletes the viewer's entry for [mediaId] if it is still on Planning. AniList deletes the whole entry (progress,
-     * score, dates, rewatches), so one that moved on to another status is left alone. Whether an entry was deleted.
+     * score, dates, rewatches), so one that moved on to another status is left alone, and one that holds any of them
+     * fails ([EntryInUseException]). Whether an entry was deleted.
      */
     private suspend fun deletePlanningEntry(mediaId: Int): Boolean {
         val entry = listEntry(mediaId) ?: return false
         if (entry["status"].string != PLANNING) return false
+        if (listOf("progress", "repeat", "score").any { (entry[it].flexibleDouble ?: 0.0) > 0 }) throw EntryInUseException()
         val entryId = entry["id"].flexibleInt ?: return false
         api.query(AnilistDocuments.DELETE_ENTRY, buildJsonObject { put("id", entryId) })
         return true
@@ -237,17 +231,14 @@ internal class AnilistCatalogSource(
         limit: Int,
         includeRowCast: Boolean,
         search: String? = null,
-        season: AnimeSeason? = null,
+        status: String? = null,
     ): AnilistPage {
         val variables = buildJsonObject {
             put("page", page.coerceAtLeast(1))
             put("perPage", limit.coerceIn(1, 50))
             put("sort", JsonArray(listOf(JsonPrimitive(sort))))
             if (search != null) put("search", search)
-            if (season != null) {
-                put("season", season.season)
-                put("seasonYear", season.year)
-            }
+            if (status != null) put("status", status)
         }
         val result = api.query(AnilistDocuments.animePage(includeRowCast), variables)["Page"].obj
             ?: return AnilistPage(emptyList(), hasMore = false)
@@ -257,7 +248,7 @@ internal class AnilistCatalogSource(
         )
     }
 
-    /** The viewer's Planning list, custom lists skipped and repeated media kept once. */
+    /** The viewer's Planning list with their custom lists (a title can be hidden from the main one), each title once. */
     private suspend fun planningPage(userId: Int, chunk: Int, perChunk: Int, idsOnly: Boolean): AnilistPage {
         val variables = buildJsonObject {
             put("userId", userId)
@@ -268,7 +259,6 @@ internal class AnilistCatalogSource(
             ?: return AnilistPage(emptyList(), hasMore = false)
         val seen = HashSet<Int>()
         val items = collection["lists"].objects
-            .filter { (it["isCustomList"] as? JsonPrimitive)?.content != "true" }
             .flatMap { list -> list["entries"].objects.mapNotNull { it["media"].obj?.let(AnilistMedia::fromJson) } }
             .filter { media -> media.id?.let(seen::add) == true }
         return AnilistPage(items, hasMore = (collection["hasNextChunk"] as? JsonPrimitive)?.content == "true")
@@ -343,15 +333,6 @@ internal class AnilistCatalogSource(
 
         private val ACCENT_COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
-        /** The broadcast season airing on [date]: December already counts as the next year's winter. */
-        fun currentAnimeSeason(date: CalendarDate): AnimeSeason = when (date.month) {
-            12 -> AnimeSeason("WINTER", date.year + 1)
-            1, 2 -> AnimeSeason("WINTER", date.year)
-            in 3..5 -> AnimeSeason("SPRING", date.year)
-            in 6..8 -> AnimeSeason("SUMMER", date.year)
-            else -> AnimeSeason("FALL", date.year)
-        }
-
         fun airStatusFor(anime: AnilistMedia): CatalogAirStatus? = when (anime.status) {
             "RELEASING" -> CatalogAirStatus.AIRING
             "FINISHED" -> if (anime.isMovie) null else CatalogAirStatus.ENDED
@@ -359,6 +340,9 @@ internal class AnilistCatalogSource(
             "CANCELLED" -> CatalogAirStatus.CANCELED
             else -> null
         }
+
+        /** Recommendations and relations name manga and novels too. */
+        private fun isAnime(node: JsonObject): Boolean = node["type"].string == "ANIME"
 
         private fun identityKeys(anilistId: Int?, malId: Int?): List<String> =
             listOfNotNull(anilistId?.let { "anilist:$it" }, malId?.let { "mal:$it" })

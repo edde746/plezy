@@ -53,7 +53,9 @@ class TrackerHub internal constructor(
         relay = relay,
         clock = clock,
         timeSource = timeSource,
-        onConnected = { profileId -> coordinator(profileId).replayQueuedWrites() },
+        // A coordinator replays a sign-in's queued writes once it sees the binding.
+        onConnected = { profileId -> coordinator(profileId) },
+        importEarlierRelease = queue::importEarlierRelease,
     )
 
     /** The connected trackers' community scores of a title, kept per title for every profile of the process. */
@@ -117,12 +119,23 @@ class TrackerHub internal constructor(
      * Manual marks for the app's servers layer, which outlives profile switches: each goes to the coordinator of the
      * profile [activeProfileId] names when it is made, and nowhere without one.
      */
-    fun watchMarks(activeProfileId: () -> String?): TrackerWatchMarks = TrackerWatchMarks { item, backend, watched ->
-        activeProfileId()?.let { coordinator(it).watchMarks.mark(item, backend, watched) }
+    fun watchMarks(activeProfileId: () -> String?): TrackerWatchMarks = object : TrackerWatchMarks {
+        private fun marks() = activeProfileId()?.let { coordinator(it).watchMarks }
+
+        override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) {
+            marks()?.mark(item, client, watched)
+        }
+
+        override suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit =
+            marks()?.prepare(item, client, watched) ?: {}
     }
 
     /** Each profile's marks, for work that outlives a profile switch: they reach that profile's coordinator only. */
-    val profileWatchMarks: ProfileTrackerWatchMarks = ProfileTrackerWatchMarks { profileId -> coordinator(profileId).watchMarks }
+    val profileWatchMarks: ProfileTrackerWatchMarks = object : ProfileTrackerWatchMarks {
+        override fun forProfile(profileId: String): TrackerWatchMarks = coordinator(profileId).watchMarks
+
+        override fun forServerChanges(profileId: String): TrackerWatchMarks = coordinator(profileId).serverChanges
+    }
 
     /**
      * The player's playback observer for the app's whole life: each video goes to the coordinator of the profile
@@ -159,13 +172,16 @@ class TrackerHub internal constructor(
     fun onNetworkRestored() = activeCoordinator()?.replayQueuedWrites()
 
     /**
-     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]), then
-     * every coordinator's work still running is cancelled.
+     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]; a watch
+     * still on its way then is queued for the next launch), then every coordinator's work still running is cancelled.
      */
     suspend fun shutdown() {
         val running = coordinators.values.toList()
         val stopped = withTimeoutOrNull(SHUTDOWN_STOP_TIMEOUT) { running.forEach { it.stopPlayback() } }
-        if (stopped == null) Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+        if (stopped == null) {
+            Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+            running.forEach { it.keepUnsent() }
+        }
         running.forEach { it.close() }
     }
 

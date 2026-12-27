@@ -20,6 +20,7 @@ import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SeasonEpisodePaging
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.backend.TranscodeStopping
 import com.edde746.plezy.data.livetv.LiveTvFavoriteRepository
 import com.edde746.plezy.livetv.LiveTvSupport
 import com.edde746.plezy.log.Log
@@ -85,14 +86,12 @@ class JellyfinClient(
     favorites: LiveTvFavoriteRepository,
     codecs: VideoCodecSupport = VideoCodecSupport(),
     specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
-    /** Prefetches a trickplay sheet into the image cache; null leaves prefetching off. */
-    warmImage: ((String) -> Unit)? = null,
     onConnectionUpdated: suspend (JellyfinConnection) -> Unit = {},
     onAllEndpointsExhausted: (() -> Unit)? = null,
     onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
-) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding {
+) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding, TranscodeStopping {
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
@@ -110,7 +109,6 @@ class JellyfinClient(
         fetchItem = browse::fetchItem,
         fetchItemFreshCacheFirst = browse::fetchItemFreshCacheFirst,
         cachedItem = { id -> cache.getMetadata(core.cacheServerId, id) },
-        warmImage = warmImage,
     )
     private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds) { itemIds ->
         core.onRequests { search.fetchExternalIds(itemIds) }
@@ -176,7 +174,9 @@ class JellyfinClient(
             // A dead pooled socket times out once; the retry opens a fresh one.
             val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)
             if (response.statusCode !in 200..299) return@onRequests refusalHealth(response.statusCode) ?: HealthStatus.OFFLINE
-            (response.data as? JsonObject)?.let { refreshUser(it) }
+            // Anything else is not the server: a captive portal's or a proxy's page comes with a 200 too.
+            val user = response.data as? JsonObject ?: return@onRequests HealthStatus.OFFLINE
+            refreshUser(user)
             return@onRequests HealthStatus.ONLINE
         } catch (e: CancellationException) {
             throw e
@@ -231,7 +231,8 @@ class JellyfinClient(
     }
 
     // Items.
-    override suspend fun fetchItem(id: String): MediaItem? = core.onRequests { browse.fetchItem(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = core.onRequests { browse.fetchItem(id, cached) }
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = core.onRequests { browse.fetchItems(ids) }
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck {
         val ready = onItemReady?.calledOn(callerContext())
         return core.onRequests { browse.fetchItemWithOnDeck(id, ready) }
@@ -286,7 +287,7 @@ class JellyfinClient(
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> = core.onRequests { search.searchPeople(query, limit, excludedLibraryIds) }
 
     // Watch state.
-    override suspend fun markWatched(item: MediaItem) = core.onRequests { watchState.markWatched(item) }
+    override suspend fun markWatched(item: MediaItem, playedAt: Instant?) = core.onRequests { watchState.markWatched(item, playedAt) }
     override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
         core.onRequests { watchState.writePlayState(item, position, played, lastPlayedAt) }
     override suspend fun markUnwatched(item: MediaItem) = core.onRequests { watchState.markUnwatched(item) }
@@ -382,6 +383,7 @@ class JellyfinClient(
     override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset): DownloadResolution =
         core.onRequests { playback.resolveTranscodedDownload(item, mediaIndex, mediaSourceId, quality) }
     override suspend fun stopDownloadTranscode(downloadUrl: String) = core.onRequests { playback.stopDownloadTranscode(downloadUrl) }
+    override suspend fun stopTranscode(playSessionId: String) = core.onRequests { playback.stopTranscode(playSessionId) }
     override suspend fun stampLibrary(item: MediaItem): MediaItem = core.onRequests { browse.stampLibrary(item) }
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = playback.resolveDownloadArtwork(item)
     override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =

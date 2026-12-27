@@ -314,7 +314,9 @@ internal class TouchGestures(
         pinchStart = spread(first, second)
     }
 
+    /** While the touch may still be a two-finger tap it zooms nothing: it never zooms and taps both. */
     private fun pinchMoved() {
+        if (twoFinger.mayTap) return
         val (first, second) = pinchPair ?: return
         if (pinchStart <= 0f || !actions.gesturesAllowed) return
         actions.pinch((spread(first, second) / pinchStart).toDouble())
@@ -507,13 +509,13 @@ private fun inZoneBand(y: Float, height: Float): Boolean {
 /**
  * A two-finger tap from raw touches: it arms when exactly two fingers are down and completes as the last lifts within
  * [timeout] of the first finger's down, none of them having moved past [slop]. A third finger, a cancelled one or a
- * move past the slop (a pinch, even one back where it started) undoes it. There is no double two-finger tap: each tap
- * stands alone, at once.
+ * move past the slop (a pinch, even one back where it started, or a finger's before the second came down) undoes it
+ * until every finger is up. There is no double two-finger tap: each tap stands alone, at once.
  */
 internal class TwoFingerTapTracker(
     private val timeSource: TimeSource,
     private val timeout: Duration = 300.milliseconds,
-    private val slop: Float = 100f,
+    private val slop: Float = TouchGestures.TAP_SLOP,
 ) {
     private class Touch(val x: Float, val y: Float, val down: TimeMark)
 
@@ -525,11 +527,13 @@ internal class TwoFingerTapTracker(
     /** Two fingers are down, or a two-finger tap is under way. */
     val chordActive: Boolean get() = touches.size > 1 || armed
 
+    /** Lifting now where they are, the fingers would complete a two-finger tap. */
+    val mayTap: Boolean get() = armed && !invalid && start?.let { it.elapsedNow() <= timeout } == true
+
     fun pointerDown(pointer: Long, x: Float, y: Float) {
         touches[pointer] = Touch(x, y, timeSource.markNow())
         if (touches.size == 2) {
             armed = true
-            invalid = false
             start = touches.values.maxBy { it.down.elapsedNow() }.down
         } else if (touches.size > 2) {
             invalid = true
@@ -546,7 +550,7 @@ internal class TwoFingerTapTracker(
         pointerMove(pointer, x, y)
         touches.remove(pointer) ?: return false
         if (touches.isNotEmpty()) return false
-        val tap = armed && !invalid && start?.let { it.elapsedNow() <= timeout } == true
+        val tap = mayTap
         clear()
         return tap
     }

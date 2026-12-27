@@ -185,13 +185,15 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
         targets.append((command, target))
     }
 
-    /// Hands `command` to the playback; on tvOS play/pause as one toggle, a repeat within 0.2 s dropped.
+    /// Hands `command` to the playback; on tvOS play/pause as one toggle, a repeat within 0.2 s dropped, and for music
+    /// one that a controller's X made as it opened a menu.
     private func deliver(_ command: any MediaCommand) {
         #if os(tvOS)
         if command is MediaCommandPlay || command is MediaCommandPause || command is MediaCommandTogglePause {
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastPlayPause >= 0.2 else { return }
             lastPlayPause = now
+            if current?.kind == .music, GamepadInput.shared.menuTakesPlayPause { return }
             commands?.perform(command: MediaCommandTogglePause.shared)
             return
         }

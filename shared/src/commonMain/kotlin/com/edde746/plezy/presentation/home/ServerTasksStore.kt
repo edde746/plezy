@@ -198,10 +198,25 @@ class ServerTasksStore(
         load = null
     }
 
+    /** Every server's tasks. One that fails keeps the tasks it showed; throws when all of them fail. */
     private suspend fun fetch(): List<ServerTasksGroup> = coroutineScope {
-        servers.map { server ->
-            async { ServerTasksGroup(server.serverId.value, server.displayName, source.activities(server.serverId)) }
-        }.awaitAll().filter { it.tasks.isNotEmpty() }
+        val shown = mutableState.value.groups.associateBy { it.serverId }
+        val failures = mutableListOf<Exception>()
+        val groups = servers.map { server ->
+            async {
+                try {
+                    ServerTasksGroup(server.serverId.value, server.displayName, source.activities(server.serverId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Loading the tasks of ${server.serverId.value} failed" }
+                    failures += e
+                    shown[server.serverId.value]
+                }
+            }
+        }.awaitAll()
+        if (failures.isNotEmpty() && failures.size == groups.size) throw failures.first()
+        groups.filterNotNull().filter { it.tasks.isNotEmpty() }
     }
 
     companion object {

@@ -86,7 +86,8 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Explore over the fake Seerr: the shelves' headers count their results (not on Apple TV's rail), and a catalog
     /// detail's stats line shows its rating and votes but not the availability that Request shows in its place.
     func testExploreHeadersAndCatalogStats() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
+        // An account that may not request in 4K, which Maestro Movie would still be open for.
+        launch("explore", extra: ["--dev-seerr", "basic@plezy.test:basic@\(Self.testSeerr)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         shot("explore headers", settled: true)
@@ -119,7 +120,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// while the second match pass (the full details' wider lookup) refreshes the list, opens the library's detail on
     /// Select, and has focus again once Menu comes back from it.
     func testTvLibraryCopiesTakeAndKeepFocus() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
+        launch("explore", extra: ["--dev-seerr", "basic@plezy.test:basic@\(Self.testSeerr)"])
         require("hub.explore:seerr:popularMovies", timeout: 60, "the Popular Movies shelf")
         // The focus engine drops presses made before the screen settles its focus.
         sleep(3)
@@ -130,7 +131,8 @@ final class CardsBrowseTests: PlezyUITestCase {
         // The section shows from the start, saying that it checks; its copies come in after.
         let copies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'catalogDetail.copy.'"))
         if !copies.firstMatch.exists(within: 30) { fail("Maestro Movie's library section lists no copy") }
-        // No action takes a press (Available), so the page's focus starts on the first copy.
+        // No action takes a press (Available, and the account may not request in 4K), so the page's focus starts on the
+        // first copy.
         let first = copies.firstMatch.identifier
         if !waitUntil(10, { focusedElement.identifier == first }) { fail("focus starts on \(focusedElement.identifier), not the first copy") }
         let copy = focusedElement.identifier

@@ -56,13 +56,13 @@ extension EnvironmentValues {
 
 extension View {
     /// The shared menus over the app: a menu opened from code (`entriesDialog` titled with what it acts on: a
-    /// controller's X on iOS, a right click or a ⋯ button at the pointer on the Mac, a Mac episode row's ⋯ under itself;
-    /// touch and Apple TV show theirs, and every platform's other Detail ⋯s, as `SystemItemMenu`s),
-    /// then its action's question or sheet (`MenuPrompt`):
-    /// a confirmation in the system alert, options as the menu is, a name in the alert's field, the playlist or
-    /// collection picker and a file's info in an `appSheet`, work in progress in a `progressSheet`. Identifiers as the
-    /// Compose host's: the menu `menu.<entry id>`, `menu.confirm.<ok|cancel>`, `menu.option.<i>`,
-    /// `menu.text.<field|ok|cancel>`, `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
+    /// controller's X, a right click or a ⋯ button at the pointer on the Mac, a Mac episode row's ⋯ under itself; a long
+    /// press on touch and a held Select on Apple TV show theirs, and every platform's other Detail ⋯s, as
+    /// `SystemItemMenu`s), then its action's question or sheet (`MenuPrompt`): a confirmation in the system alert,
+    /// options as the menu is, a name in the alert's field, the playlist or collection picker and a file's info in an
+    /// `appSheet`, work in progress in a `progressSheet`. Identifiers as the Compose host's: the menu `menu.<entry id>`,
+    /// `menu.confirm.<ok|cancel>`, `menu.option.<i>`, `menu.text.<field|ok|cancel>`,
+    /// `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
     /// `presenting` false: the host only mirrors the menu while a screen covering it (iPhone's and Apple TV's Now
     /// Playing) shows the menu through its own host, which a view under a full-screen cover can't present over.
     func mediaMenuHost(_ model: MediaMenuModel, presenting: Bool = true) -> some View {
@@ -111,6 +111,7 @@ private struct MediaMenuTrigger: ViewModifier {
             }
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
+            .itemMenuOpener(opener ? open : nil)
         #else
         Group {
             if systemMenu {
@@ -283,10 +284,15 @@ private struct MediaMenuHost: ViewModifier {
     /// The progress sheet is up or still going. A presentation started while a sheet is being dismissed never shows
     /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, once
     /// never came), so what follows it waits until the sheet has gone.
-    @State private var busySheet = false
+    @State private var busySheet = SheetStage.gone
     #if os(tvOS)
     /// A system menu holds focus (`FocusRestore.inSystemMenu`): the context menu an entry was picked from, closing.
     @State private var systemMenuFocused = false
+    /// The playlist or collection picker, whose Create new asks for the name once it has gone.
+    @State private var picker = SheetStage.gone
+    /// The menu's dialog, a question or a name's alert. A sheet asked for while one still closes and gone again before it
+    /// could show (a playlist made at once under its new name) left SwiftUI showing no sheet of the host's any more.
+    @State private var dialog = SheetStage.gone
     #endif
 
     func body(content: Content) -> some View {
@@ -297,27 +303,39 @@ private struct MediaMenuHost: ViewModifier {
         // Work picked from a context menu waits for the menu to have gone before its progress sheet comes up: work done
         // by then (a version list fetched as the menu closes) shows its question at once, not a progress sheet that
         // comes up only to go again, the question waiting for it to go.
-        let held = systemMenuFocused
+        let held = systemMenuFocused || dialog != .gone
         #else
         let held = false
         #endif
         let pending = Self.waits(self.presenting ? model.prompt : nil)
         let waiting = pending && !held
-        let presenting = self.presenting && !(pending && held) && (waiting || !busySheet)
+        let presenting = self.presenting && !(pending && held) && (waiting || busySheet == .gone)
         let prompt = presenting && !waiting ? current : nil
         #if os(tvOS)
         let options: MenuPromptOptions? = if case .options(let options) = prompt { options } else { nil }
         #else
         let options: MenuPromptOptions? = if case .options(let options) = prompt, sourceChoice == nil { options } else { nil }
         #endif
+        #if os(tvOS)
+        let input: MenuPromptTextInput? = if case .textInput(let input) = prompt, picker == .gone { input } else { nil }
+        #else
         let input: MenuPromptTextInput? = if case .textInput(let input) = prompt { input } else { nil }
-        let panel: MenuPanel? = switch prompt {
+        #endif
+        #if os(tvOS)
+        let sheetPrompt = dialog == .gone ? prompt : nil
+        #else
+        let sheetPrompt = prompt
+        #endif
+        let panel: MenuPanel? = switch sheetPrompt {
         case .picker(let picker): .picker(picker.picker)
         case .fileInfo(let info): .fileInfo(info)
         case .link(let link): .link(link)
         default: nil
         }
         let open = presenting ? model.open : nil
+        #if os(tvOS)
+        let asking = open != nil || options != nil || input != nil || (presenting && model.prompt is MenuPromptConfirm)
+        #endif
         content
             .environment(\.mediaMenu, model)
             // The menu and an action's options in one dialog: the options come up as the menu goes.
@@ -348,7 +366,12 @@ private struct MediaMenuHost: ViewModifier {
                 if case .picker(let picker) = panel { picker.cancel() } else { menu.closePrompt() }
             }) { panel in
                 switch panel {
-                case .picker(let picker): PickerSheet(picker: picker).id(ObjectIdentifier(picker))
+                case .picker(let picker):
+                    PickerSheet(picker: picker).id(ObjectIdentifier(picker))
+                        #if os(tvOS)
+                        .onAppear { self.picker = .up }
+                        .onDisappear { self.picker = .left }
+                        #endif
                 case .fileInfo(let info): FileInfoSheet(prompt: info, menu: menu)
                 case .link(let link): LinkSheet(prompt: link, menu: menu)
                 }
@@ -370,20 +393,42 @@ private struct MediaMenuHost: ViewModifier {
                     // place: that prompt isn't the sheet's to cancel.
                     if Self.waits(model.prompt) { model.menu.closePrompt() }
                 }) : nil,
-                onDismiss: { busySheet = false }
+                onDismiss: { busySheet = .left }
             ) {
                 // Set as the sheet shows, not as it is asked for: a presentation that never showed holds nothing.
-                ProgressView().largeSpinner().onAppear { busySheet = true }
+                ProgressView().largeSpinner().onAppear { busySheet = .up }
             }
             .task { await model.observe() }
             #if os(tvOS)
+            .onChange(of: asking) { _, asking in
+                dialog = asking ? .up : .going
+                settleDialog()
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
                 let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
-                let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)
-                if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+                // Between a menu that closes and the page, focus is on nothing for a moment: past that.
+                if let next = context?.nextFocusedItem {
+                    let inMenu = FocusRestore.inSystemMenu(next)
+                    if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+                    if busySheet == .going { busySheet = .gone }
+                    if picker == .going { picker = .gone }
+                    settleDialog()
+                }
             }
             #endif
     }
+
+    #if os(tvOS)
+    /// Ends the wait for a dialog that is going, once it has closed: focus can be back on the page before that.
+    private func settleDialog() {
+        guard dialog == .going else { return }
+        guard let alert = DialogFocus.up else { return dialog = .left }
+        guard alert.isBeingDismissed else { return }
+        alert.transitionCoordinator?.animate(alongsideTransition: nil) { _ in
+            Task { @MainActor in settleDialog() }
+        }
+    }
+    #endif
 
     /// `prompt` waits in the progress sheet: a play queue loading, or options still being fetched, which the system's
     /// dialog shows only whole.
@@ -434,6 +479,24 @@ private struct MediaMenuHost: ViewModifier {
         return choice
     }
     #endif
+}
+
+/// Where a sheet or a dialog of the host is, which what follows it waits for.
+private enum SheetStage {
+    case up
+    /// Apple TV: gone, focus not back on the page yet. What comes up over a page without focus leaves focus on the page's
+    /// first control, not on the card, as it closes.
+    case going
+    case gone
+
+    /// The stage of a sheet that just left.
+    @MainActor static var left: SheetStage {
+        #if os(tvOS)
+        FocusRestore.hasFocus ? .gone : .going
+        #else
+        .gone
+        #endif
+    }
 }
 
 /// A prompt the host shows in its `appSheet`.

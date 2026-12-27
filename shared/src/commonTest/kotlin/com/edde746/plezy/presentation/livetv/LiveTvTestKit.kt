@@ -37,6 +37,12 @@ class FakeGuideTab(override val refresh: LiveTvRefreshGate) : LiveTvGuideTab {
     var groups: List<LiveTvChannelGroup> = emptyList()
     var favoriteKeys: Set<String> = emptySet()
     val jumps = mutableListOf<String>()
+    var reloads = 0
+
+    override fun reload(): Job {
+        reloads++
+        return Job().apply { complete() }
+    }
 
     override fun setChannels(displayed: List<LiveTvChannel>, groups: List<LiveTvChannelGroup>, favoriteKeys: Set<String>) {
         this.displayed = displayed

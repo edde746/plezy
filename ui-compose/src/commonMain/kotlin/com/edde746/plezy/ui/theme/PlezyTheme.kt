@@ -59,6 +59,12 @@ class PlezyColorSet(val palette: Palette) {
      */
     val tonalRest = text.copy(alpha = 0.118f)
 
+    /**
+     * A round button over the top of a narrow page's picture (Back, the cast button), which the picture's fade dims
+     * already: the background, see-through, the text colour on it standing ≥3:1 over any picture.
+     */
+    val heroButton = background.copy(alpha = 0.4f)
+
     /** Solid chips, secondary buttons, icon buttons, grouped rows: the text a little over the background. */
     val surfaceHigh = tonalRest.compositeOver(background)
 
@@ -103,6 +109,9 @@ class PlezyColorSet(val palette: Palette) {
 
     /** Errors: Apple's dark red on a dark theme; on a light one a deeper red that keeps 4.5:1 on its background. */
     val error = if (isDark) Color(0xFFFF453A) else Color(0xFFD70015)
+
+    /** Warnings, an update waiting: amber on a dark theme, on a light one a brown that keeps 4.5:1 on its fills. */
+    val warning = if (isDark) Color(0xFFFFB300) else Color(0xFF7A4A00)
 
     override fun equals(other: Any?): Boolean = other is PlezyColorSet && other.palette == palette
 
@@ -169,11 +178,17 @@ object PlezyColors {
     /** A text button's rest on TV and a round button's over a backdrop ([PlezyColorSet.tonalRest]), with [Text] on it. */
     val TonalRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.tonalRest
 
+    /** A round button's rest over the top of a narrow page's picture ([PlezyColorSet.heroButton]), with [Text] on it. */
+    val HeroButton: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.heroButton
+
     /** Dividers only: never an outline on a chip, button or badge. */
     val Hairline: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.outline
 
     /** Errors: failed states, destructive actions. */
     val Error: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.error
+
+    /** Warnings, and an update waiting. */
+    val Warning: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.warning
 
     /** The red of live: the player's live dot, beside LIVE in [OnVideo], and the Live TV guide's line at now. */
     val Live = Color(0xFFE5251B)

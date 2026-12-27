@@ -647,6 +647,24 @@ def current_version() -> tuple[str, int]:
     return parse_version_text((ROOT / VERSION_FILE).read_text(encoding="utf-8"))
 
 
+def highest_released_build() -> int:
+    """The highest CURRENT_PROJECT_VERSION any tag on origin was released with, 0 without one. A pre-release's tag may
+    lie on a branch of its own, whose numbers this tree's version.xcconfig doesn't know. The tags' objects are fetched,
+    the checkout's refs stay as they are."""
+    tags = [line.split()[0] for line in git_output(["ls-remote", "--refs", "--tags", "origin"]).splitlines()]
+    if not tags:
+        return 0
+    run(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", *tags], capture=True, echo=False)
+    # Exit 1: no tag has the file (the releases before it was added).
+    found = run(
+        ["git", "grep", "-h", "^CURRENT_PROJECT_VERSION = ", *tags, "--", VERSION_FILE],
+        capture=True, check=False, echo=False,
+    )
+    if found.returncode > 1:
+        raise DeployError(f"cannot read the released build numbers: {found.stderr.strip()}")
+    return max((int(line.rpartition("=")[2]) for line in found.stdout.splitlines()), default=0)
+
+
 def symbols_env(env: dict[str, str]) -> dict[str, str]:
     """tools/upload_symbols.sh's environment: the crash-report server, its organization and project, its token."""
     return {
@@ -710,6 +728,18 @@ def preflight_problems(ctx: Context) -> list[str]:
             "tracked files have uncommitted changes; commit or stash before releasing:\n  " + "\n  ".join(dirty),
         )
 
+    # A new release, whether bump still has to write its number or main has it already. Only a store push of a build
+    # main has, without the farm, may repeat a released number.
+    if "farm_start" in pending or (
+        "bump" in pending and parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number)
+    ):
+        released = highest_released_build()
+        check(
+            ctx.build_number > released,
+            f"build {ctx.build_number} is not above {released}, the highest already released: "
+            "an install of that release would never get this one",
+        )
+
     try:
         semver(ctx.version)
     except DeployError as error:
@@ -721,6 +751,16 @@ def preflight_problems(ctx: Context) -> list[str]:
         f"tag {ctx.tag} already exists; pick a new version, or drop the "
         "release phase for a store-only push that reuses it",
     )
+    if pending & {"bump", "farm_start"}:
+        check(not head_is_prerelease(),
+              f"{VERSION_FILE} sets VERSION_PRERELEASE, which build.yml refuses a release tag with; empty and commit it")
+    if "bump" not in pending and "farm_start" in pending:
+        committed = parse_version_text(head_text(VERSION_FILE))
+        check(
+            committed == (ctx.version, ctx.build_number),
+            f"{VERSION_FILE} is committed as {committed}, not ({ctx.version!r}, {ctx.build_number}); "
+            "the build farm builds the commit, so run bump first",
+        )
     if "bump" not in pending and pending & {"play", "amazon", "ios", "tvos"}:
         check(
             current_version() == (ctx.version, ctx.build_number),
@@ -886,6 +926,10 @@ def head_text(path: str) -> str:
     return run(["git", "show", f"HEAD:{path}"], capture=True, echo=False).stdout
 
 
+def head_is_prerelease() -> bool:
+    return re.search(r"^VERSION_PRERELEASE *= *\S", head_text(VERSION_FILE), re.M) is not None
+
+
 def bump_texts(ctx: Context) -> dict[str, str]:
     """The version file and the metainfo as bump writes them from HEAD's, by path."""
     github_notes = notes_path("github")
@@ -947,7 +991,9 @@ def phase_farm_start(ctx: Context) -> None:
         f"find the run titled 'Release {ctx.tag}' on the release commit and record its id",
     ):
         return
-    head = ctx.state.data.get("release_sha") or git_output(["rev-parse", "HEAD"])
+    if "release_sha" not in ctx.state.data:
+        ctx.state.data["release_sha"] = git_output(["rev-parse", "HEAD"])
+    head = ctx.state.data["release_sha"]
     dispatch = ctx.state.data.get("farm_dispatch")
     if isinstance(dispatch, dict) and dispatch.get("headSha") == head:
         previous_ids = set(dispatch.get("previousRunIds", []))
@@ -1026,12 +1072,31 @@ def phase_farm_wait(ctx: Context) -> None:
         )
         info = json.loads(result.stdout)
         if info["status"] == "completed":
-            if info["conclusion"] != "success":
+            if info["conclusion"] == "success":
+                break
+            head = git_output(["rev-parse", "HEAD"])
+            if head == ctx.state.data.get("release_sha"):
                 raise DeployError(
                     f"farm: run {run_id} concluded {info['conclusion']!r}; "
-                    f"see https://github.com/{REPO}/actions/runs/{run_id}"
+                    f"see https://github.com/{REPO}/actions/runs/{run_id}. Re-run its failed jobs there, or push a "
+                    "fix to main: the next `release` builds that commit"
                 )
-            break
+            # A fix was committed since: the failed run's commit is no longer the release's.
+            if parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number) or head_is_prerelease():
+                raise DeployError(
+                    f"farm: run {run_id} concluded {info['conclusion']!r}, and {head} is not {ctx.version} "
+                    f"({ctx.build_number}) without VERSION_PRERELEASE in {VERSION_FILE}: the stores have that build"
+                )
+            log(f"farm: run {run_id} concluded {info['conclusion']!r}; building {head} instead")
+            # farm_start is open again until the new run is known, so a resume in between looks for it.
+            ctx.state.done.remove("farm_start")
+            del ctx.state.data["farm_run_id"]
+            ctx.state.data["release_sha"] = head
+            ctx.state.save()
+            phase_farm_start(ctx)
+            ctx.state.mark_done("farm_start")
+            run_id = ctx.state.data["farm_run_id"]
+            continue
         time.sleep(30)
     if ARTIFACTS_DIR.exists():
         shutil.rmtree(ARTIFACTS_DIR)
@@ -1979,12 +2044,7 @@ PHASE_FUNCTIONS = {
 
 
 def initialize_state(args: argparse.Namespace) -> State:
-    if args.fresh:
-        state = None
-        if DEPLOY_DIR.exists() and not getattr(args, "dry_run", False):
-            shutil.rmtree(DEPLOY_DIR)
-    else:
-        state = State.load()
+    state = None if args.fresh else State.load()
     if state:
         if args.version and args.version != state.version:
             raise DeployError(
@@ -2002,9 +2062,11 @@ def initialize_state(args: argparse.Namespace) -> State:
     if not args.version:
         raise DeployError("--version is required for a new release")
     _, current_build = current_version()
-    build_number = args.build_number or current_build + 1
+    build_number = args.build_number or max(current_build, highest_released_build()) + 1
     state = State(version=args.version, build_number=build_number)
     if not getattr(args, "dry_run", False):
+        if args.fresh and DEPLOY_DIR.exists():
+            shutil.rmtree(DEPLOY_DIR)
         state.save()
     return state
 
@@ -2106,7 +2168,7 @@ def build_parser() -> argparse.ArgumentParser:
     release.add_argument("--version", help="semver for a new release (e.g. 2.27.0)")
     release.add_argument("--notes", help="path to the raw release notes file")
     release.add_argument("--build-number", type=int,
-                         help=f"use this build number instead of {VERSION_FILE}'s CURRENT_PROJECT_VERSION + 1 "
+                         help=f"use this build number instead of one above {VERSION_FILE}'s and every released tag's "
                               "(for a tree whose version was already bumped)")
     release.add_argument("--only", action="append", metavar="PHASE",
                          help="run only these phases (repeatable, comma-separated)")

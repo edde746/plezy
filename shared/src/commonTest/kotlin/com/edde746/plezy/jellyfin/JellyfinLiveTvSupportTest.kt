@@ -49,7 +49,7 @@ class JellyfinLiveTvSupportTest {
             assertEquals(expected, server.liveTv(this).isAvailable(), answer.body)
             val probe = server.calls.single()
             assertEquals("/LiveTv/Channels", probe.path)
-            assertEquals(mapOf("limit" to "1", "userId" to "user-1"), probe.query)
+            assertEquals(mapOf("limit" to "1", "userId" to "user-1", "addCurrentProgram" to "false"), probe.query)
         }
         assertFalse(JellyfinTestServer { throw IOException("down") }.liveTv(this).isAvailable())
     }
@@ -68,7 +68,10 @@ class JellyfinLiveTvSupportTest {
         val request = server.requests.single()
         assertEquals("/LiveTv/Channels", request.path)
         assertEquals(
-            mapOf("userId" to "user-1", "enableImages" to "true", "enableUserData" to "true", "sortBy" to "SortName", "sortOrder" to "Ascending"),
+            mapOf(
+                "userId" to "user-1", "enableImages" to "true", "enableUserData" to "true", "addCurrentProgram" to "false",
+                "sortBy" to "SortName", "sortOrder" to "Ascending",
+            ),
             request.query,
         )
         val news = channels[0]
@@ -95,6 +98,13 @@ class JellyfinLiveTvSupportTest {
         assertEquals("Overview", request.query["fields"])
         assertEquals("StartDate", request.query["sortBy"])
         assertFalse("minStartDate" in request.query)
+        assertFalse("channelIds" in request.query)
+    }
+
+    @Test fun oneChannelsScheduleAsksForItAlone() = runTest {
+        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[]}""") }
+        server.liveTv(this).fetchSchedule(Instant.parse("2026-08-20T19:00:00Z"), Instant.parse("2026-08-20T19:01:00Z"), channelKey = "ch-1")
+        assertEquals("ch-1", server.requests.single().query["channelIds"])
     }
 
     // The program id seeds recording; a timer key only while the airing records, the series key only beside it.
@@ -127,9 +137,9 @@ class JellyfinLiveTvSupportTest {
             val server = JellyfinTestServer { request ->
                 val overview = if (request.query["fields"]?.split(',')?.contains("Overview") == true) ""","Overview":"Headlines."""" else ""
                 FakeResponse(
-                    body = """{"Items":[{"Id":"p-1","Name":"News at Six","StartDate":"2026-08-20T18:00:00.0000000Z",
+                    body = """{"Items":[{"Id":"p-1","Name":"News","EpisodeTitle":"News at Six","StartDate":"2026-08-20T18:00:00.0000000Z",
                         "EndDate":"2026-08-20T19:00:00.0000000Z","ChannelId":"ch-1","ChannelName":"NWS","IsLive":true,"IsPremiere":false,
-                        "SeriesName":"News","IndexNumber":3,"ParentIndexNumber":1,"ProductionYear":2026,"ImageTags":{"Primary":"pt"}$overview}]}""",
+                        "IndexNumber":3,"ParentIndexNumber":1,"ProductionYear":2026,"ImageTags":{"Primary":"pt"}$overview}]}""",
                 )
             }
             val program = server.liveTv(this, dialect).fetchSchedule(Instant.parse("2026-08-20T18:00:00Z"), Instant.parse("2026-08-20T20:00:00Z")).single()

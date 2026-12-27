@@ -12,6 +12,7 @@ import io.ktor.utils.io.readLine
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -20,10 +21,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** URLSession ignores a connect timeout: the client bounds the connect itself, and only the connect. */
+@OptIn(ExperimentalAtomicApi::class)
 class AppleConnectTimeoutTest {
     private val http = PlezyHttpClient.create("test")
 
@@ -38,18 +44,39 @@ class AppleConnectTimeoutTest {
     }
 
     @Test
+    fun aServerThatAnswersAtOnceSeesOneConnection() = runBlocking {
+        withServer(answerAfter = Duration.ZERO) { client, connections ->
+            assertEquals(200, client.get("/identity").statusCode)
+            assertEquals(1, connections())
+        }
+    }
+
+    @Test
     fun aReachableServerThatAnswersAfterTheConnectTimeoutStillAnswers() = runBlocking {
+        withServer(answerAfter = 15.seconds) { client, _ ->
+            val started = TimeSource.Monotonic.markNow()
+            val response = client.get("/identity")
+            assertEquals(200, response.statusCode)
+            assertEquals(JsonObject(emptyMap()), response.data)
+            assertTrue(started.elapsedNow() >= 15.seconds)
+        }
+    }
+
+    /** Runs [block] with a client of a local server that answers `{}` [answerAfter] a request, and its connection count. */
+    private suspend fun withServer(answerAfter: Duration, block: suspend (MediaServerHttpClient, () -> Int) -> Unit) = coroutineScope {
         val selector = SelectorManager(Dispatchers.IO)
         val server = aSocket(selector).tcp().bind("127.0.0.1", 0)
+        val connections = AtomicInt(0)
         val serving = launch(Dispatchers.IO) {
             while (true) {
                 val socket = server.accept()
+                connections.incrementAndFetch()
                 launch {
                     socket.use {
                         val input = socket.openReadChannel()
                         if (input.readLine().isNullOrEmpty()) return@launch
                         while (!input.readLine().isNullOrEmpty()) Unit
-                        delay(15.seconds)
+                        delay(answerAfter)
                         val output = socket.openWriteChannel(autoFlush = true)
                         output.writeStringUtf8("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
                         output.flushAndClose()
@@ -58,12 +85,7 @@ class AppleConnectTimeoutTest {
             }
         }
         try {
-            val client = MediaServerHttpClient(http, "http://127.0.0.1:${server.port}")
-            val started = TimeSource.Monotonic.markNow()
-            val response = client.get("/identity")
-            assertEquals(200, response.statusCode)
-            assertEquals(JsonObject(emptyMap()), response.data)
-            assertTrue(started.elapsedNow() >= 15.seconds)
+            block(MediaServerHttpClient(http, "http://127.0.0.1:${server.port}"), connections::load)
         } finally {
             serving.cancel()
             server.close()

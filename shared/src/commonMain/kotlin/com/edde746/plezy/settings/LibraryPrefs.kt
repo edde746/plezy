@@ -74,9 +74,9 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
     }
 
     /** Removes [sectionId]'s sort, the unscoped one too, so it can't come back by adoption. */
-    suspend fun clearSort(sectionId: String) = db.write {
+    suspend fun clearSort(sectionId: String, profileId: String? = null) = db.write {
         val key = LibraryPreference.SORT.prefix + sectionId
-        activeScope()?.let { delete(it, key) }
+        scopeFor(profileId)?.let { delete(it, key) }
         delete(null, key)
     }
 

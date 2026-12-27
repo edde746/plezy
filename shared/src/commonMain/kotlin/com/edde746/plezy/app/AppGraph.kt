@@ -1,6 +1,7 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.crash.StartupFailures
+import com.edde746.plezy.data.ClientIdentifierCopy
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.settings.DeviceSetting
@@ -16,6 +17,8 @@ import com.edde746.plezy.presentation.player.PictureChoices
 import com.edde746.plezy.presentation.player.PlayerChoices
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.player.PlayerPreferences
+import com.edde746.plezy.importer.resetMarker
+import com.edde746.plezy.secrets.SecretDeletes
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPref
@@ -103,6 +106,8 @@ class AppGraph internal constructor(
     internal val development: Boolean = false,
     /** The build as a failed start's record names it (`AppBootstrap.product`'s `buildLabel`): `version+build`. */
     internal val buildLabel: String = appVersion,
+    /** This device's own copy of the client identifier ([DatabaseFactory.clientIdentifierCopy]); null for none. */
+    internal val clientIdentifierCopy: ClientIdentifierCopy? = null,
 ) : AutoCloseable {
     constructor(
         database: DatabaseFactory,
@@ -113,6 +118,9 @@ class AppGraph internal constructor(
         scope: CoroutineScope,
         clock: Clock = Clock.System,
     ) : this(LocalData(database), secrets, flavor, appVersion, http, scope, clock, database.filesDirectory())
+
+    /** Deletes of secrets no database row names, finished at a later start where the store refused them. */
+    internal val secretDeletes: SecretDeletes by lazy { SecretDeletes(secrets, data.deviceSettings, resetMarker(filesDirectory)) }
 
     /** The last failed start's record, kept beside the database; the Logs screen shows it. */
     val startupFailures: StartupFailures = StartupFailures(filesDirectory)

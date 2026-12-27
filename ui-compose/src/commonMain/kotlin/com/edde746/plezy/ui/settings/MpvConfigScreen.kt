@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -191,8 +192,7 @@ private fun lineKey(index: Int) = "line.$index"
 private fun ConfigText(text: String, store: MpvConfigStore) {
     val field = remember { TextFieldState(text) }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(text) { if (field.text.toString() != text) field.setTextAndPlaceCursorAtEnd(text) }
-    OnTextChange(field) { if (it != text) store.edit(it) }
+    StoreText(field, text, store::edit)
     OutlinedTextField(
         state = field,
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 12),
@@ -212,6 +212,31 @@ private fun ConfigText(text: String, store: MpvConfigStore) {
 }
 
 /**
+ * Keeps [field] and its store's [text] the same: each edit goes to [onEdit], and [text] replaces the field's only where
+ * it isn't the field's own edit coming back, by when more may be typed.
+ */
+@Composable
+internal fun StoreText(field: TextFieldState, text: String, onEdit: (String) -> Unit) {
+    // What the field last handed out or was given, and the store's text it last saw.
+    val sent = remember { arrayOf(text) }
+    val seen = remember { arrayOf(text) }
+    OnTextChange(field) {
+        if (it != sent[0]) {
+            sent[0] = it
+            onEdit(it)
+        }
+    }
+    SideEffect {
+        if (text == seen[0]) return@SideEffect
+        seen[0] = text
+        if (text != sent[0]) {
+            sent[0] = text
+            field.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
+}
+
+/**
  * One line of the TV line editor: its number in a 32 dp gutter, the line in a single-line field (the keyboard waits for
  * Select; a pasted text's lines become rows) and Remove line. [focusNow] (the row Add line added) takes focus with the
  * keyboard up, then calls [onFocused].
@@ -227,8 +252,7 @@ private fun ConfigLine(index: Int, line: String, store: MpvConfigStore, memory: 
         focus.requestFocus()
         onFocused()
     }
-    LaunchedEffect(line) { if (field.text.toString() != line) field.setTextAndPlaceCursorAtEnd(line) }
-    OnTextChange(field) { if (it != line) store.editLine(index, it) }
+    StoreText(field, line) { store.editLine(index, it) }
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("${index + 1}", Modifier.width(32.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = PlezyColors.TextMuted, textAlign = TextAlign.End)
         OutlinedTextField(

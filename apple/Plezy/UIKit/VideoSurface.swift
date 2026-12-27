@@ -392,5 +392,11 @@ final class VideoSurfaceSlot: UIView {
         }
         set {}
     }
+
+    /// Which window this is, for the tests to tell the player's places in several apart.
+    override var accessibilityValue: String? {
+        get { window?.windowScene?.session.persistentIdentifier }
+        set {}
+    }
     #endif
 }

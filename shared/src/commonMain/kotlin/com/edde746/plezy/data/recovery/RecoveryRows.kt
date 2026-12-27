@@ -120,6 +120,11 @@ internal data class OfflineWatchRecord(
     val updatedAt: Long,
     val syncAttempts: Long,
     val lastError: String?,
+    // Missing from an image an earlier version wrote.
+    val trackersTold: Boolean = false,
+    val watchCounted: Boolean = false,
+    val replayedAt: Long? = null,
+    val playback: Long? = null,
 )
 
 /** The image's format version; another one is rejected. 2 added the rows' secret versions, 3 the settings group. */
@@ -178,7 +183,8 @@ internal fun PlezyDatabase.pendingRows(): PendingRows = PendingRows(
     offlineWatchQueries.selectPending().executeAsList().sortedBy { it.id }.map {
         OfflineWatchRecord(
             it.id, it.profile_id, it.server_id, it.client_scope_id, it.rating_key, it.global_key, it.action_type, it.view_offset,
-            it.duration, it.should_mark_watched, it.created_at, it.updated_at, it.sync_attempts, it.last_error,
+            it.duration, it.should_mark_watched, it.created_at, it.updated_at, it.sync_attempts, it.last_error, it.trackers_told,
+            it.watch_counted, it.replayed_at, it.playback,
         )
     },
 )
@@ -216,7 +222,8 @@ internal fun PlezyDatabase.replaceCriticalRows(identity: IdentityRows, settings:
         offlineWatchQueries.insertRow(
             Offline_watch_progress(
                 row.id, row.profileId, row.serverId, row.clientScopeId, row.ratingKey, row.globalKey, row.actionType, row.viewOffset,
-                row.duration, row.shouldMarkWatched, row.createdAt, row.updatedAt, row.syncAttempts, row.lastError,
+                row.duration, row.shouldMarkWatched, row.createdAt, row.updatedAt, row.syncAttempts, row.lastError, row.trackersTold,
+                row.watchCounted, row.replayedAt, row.playback,
             ),
         )
     }

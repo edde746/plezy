@@ -25,6 +25,16 @@ dependencyResolutionManagement {
             forRepository { maven("https://maven.edde746.dev/") }
             filter { includeGroup("dev.edde746") }
         }
+        // SDL's Windows builds (the desktop app's game controllers) come only from SDL's GitHub releases.
+        exclusiveContent {
+            forRepository {
+                ivy("https://github.com/libsdl-org/SDL/releases/download") {
+                    patternLayout { artifact("release-[revision]/[module]-[revision]-[classifier].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule("org.libsdl", "SDL3") }
+        }
         google()
         mavenCentral()
     }

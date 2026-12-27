@@ -1,6 +1,10 @@
 package com.edde746.plezy.catalog
 
+import com.edde746.plezy.format.formatDurationTextual
+import com.edde746.plezy.format.formatMediumDate
 import com.edde746.plezy.strings.T
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 // Per-value wording of catalog enums shared by the detail screen and the card badges. Chip selection, precedence and
 // badge composition stay at each call site.
@@ -74,7 +78,8 @@ val CatalogRelationType.label: String
 
 /**
  * "#3 airing" for an all-time rank; a windowed rank keeps its window ("#3 in Fall 2025", "#3 in 2025"). Null for a
- * windowed rank with neither season nor year.
+ * windowed rank with neither season nor year, and for a windowed rating rank: AniList sends one beside the popularity
+ * rank, and nothing in the text would tell them apart.
  */
 val CatalogRank.label: String?
     get() {
@@ -87,6 +92,7 @@ val CatalogRank.label: String?
                 CatalogRankScope.TRENDING -> T.explore.badge.rankTrending(n)
             }
         }
+        if (scope == CatalogRankScope.RATED) return null
         val window = when {
             season != null && year != null -> T.explore.season.withYear(season.label, year.toString())
             season != null -> season.label
@@ -95,6 +101,17 @@ val CatalogRank.label: String?
         }
         return T.explore.badge.rankSeasonal(rank.toString(), window)
     }
+
+/**
+ * "Ep 5 in 2 d 3 h", "Next in 2 d 3 h" without an episode number ([formatDurationTextual]: its two largest units), or
+ * "Next on Aug 4, 2026" where only the day is known. Null once it has aired.
+ */
+fun CatalogNextEpisode.label(now: Instant): String? {
+    if (dayOnly) return if (airsAt + 1.days > now) T.explore.badge.nextAiringOn(formatMediumDate(airsAt, T.locale)) else null
+    if (airsAt <= now) return null
+    val duration = formatDurationTextual(airsAt - now)
+    return episode?.let { T.explore.badge.nextEpisodeIn(it.toString(), duration) } ?: T.explore.badge.nextAiringIn(duration)
+}
 
 /** The availability badge; with [is4k] only "available in 4K" is shown. Null when there is nothing to say. */
 fun CatalogAvailability.label(is4k: Boolean): String? {

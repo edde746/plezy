@@ -116,11 +116,12 @@ class MdblistCatalogSourceTest {
         assertEquals(false, h.source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)))
     }
 
+    /** `not_found` as api.mdblist.com/schema has it for `/watchlist/items/add`: a plain count. */
     @Test
     fun anAddMdblistCountsAsNotFoundFails() = runTest {
         val h = harness()
         h.source.ensureWatchlistLoaded()
-        h.handlers += { json("""{"added":{"movies":0,"shows":0},"existing":{"movies":0,"shows":0},"not_found":{"movies":1,"shows":0}}""") }
+        h.handlers += { json("""{"added":0,"existing":0,"not_found":1}""") }
 
         assertFailsWith<TrackerException.Unsupported> { h.source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)) }
 

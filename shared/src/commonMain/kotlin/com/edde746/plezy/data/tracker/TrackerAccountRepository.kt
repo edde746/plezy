@@ -3,7 +3,9 @@ package com.edde746.plezy.data.tracker
 import com.edde746.plezy.data.Db
 import com.edde746.plezy.data.db.SelectConnections
 import com.edde746.plezy.data.db.Tracker_account
+import com.edde746.plezy.importer.retireRefused
 import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.trackers.TrackerTokenStore
 import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -60,6 +62,7 @@ class TrackerAccountRepository internal constructor(private val db: Db) {
         val stored = q.trackerQueries.selectAccount(scope, service.id).executeAsOneOrNull()
         val row = Tracker_account(profile_id = scope, service = service.id, username = username, connected_at = connectedAt)
         q.trackerQueries.upsertAccount(row)
+        retireRefused { it == TrackerTokenStore.key(scope, service) }
         if (stored?.connected_at != connectedAt && !keepQueuedWrites) q.trackerQueries.deleteQueuedForService(scope, service.id)
         checkNotNull(row.toModel())
     }
@@ -77,6 +80,7 @@ class TrackerAccountRepository internal constructor(private val db: Db) {
         if (connectedAt != null && stored?.connected_at != connectedAt) return@write false
         q.trackerQueries.deleteAccount(scope, service.id)
         q.trackerQueries.deleteQueuedForService(scope, service.id)
+        retireRefused { it == TrackerTokenStore.key(scope, service) }
         stored != null
     }
 
@@ -131,14 +135,20 @@ class TrackerAccountRepository internal constructor(private val db: Db) {
                 q.trackerQueries.deleteAccountsForProfile(profileId)
                 q.trackerQueries.deleteQueuedForProfile(profileId)
             }
+            val sessions = scopes.flatMapTo(HashSet()) { scope -> TrackerService.entries.map { TrackerTokenStore.key(scope, it) } }
+            retireRefused { it in sessions }
         }
     }
 
-    /** Forgets every profile's connections and queued writes (a full logout); their sessions go after them. */
+    /**
+     * Forgets every profile's connections and queued writes (a full logout); their sessions go after them. Nothing the
+     * import couldn't store is stored later either.
+     */
     suspend fun clear() {
         db.write {
             q.trackerQueries.deleteAllAccounts()
             q.trackerQueries.deleteAllQueued()
+            retireRefused { true }
         }
     }
 }

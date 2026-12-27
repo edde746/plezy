@@ -50,8 +50,10 @@ object AndroidPlayers {
     /** The extras of the intent for [source], starting at [startPositionMs] (0: from the beginning). */
     fun extras(source: AndroidSource, startPositionMs: Long, title: String?, subtitles: List<AndroidSubtitle>): List<AndroidExtra> = buildList {
         val start = startPositionMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        // MX Player takes no position, and one of 0, as leave to go on from where it last had the file: a play from the
+        // beginning starts a millisecond in.
+        add(AndroidExtra.IntValue(POSITION, start.coerceAtLeast(1)))
         if (start > 0) {
-            add(AndroidExtra.IntValue(POSITION, start))
             add(AndroidExtra.IntValue(VIMU_START, start))
             add(AndroidExtra.Flag(FROM_START, false))
         } else {

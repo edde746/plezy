@@ -198,7 +198,7 @@ class ConnectionStoreTest {
         assertEquals(
             setOf(
                 ConnectionSummary("p", BackendKind.PLEX, mapOf("server-p" to "Server")),
-                ConnectionSummary("j", BackendKind.JELLYFIN, mapOf("machine-j" to "Home")),
+                ConnectionSummary("j", BackendKind.JELLYFIN, mapOf("machine-j" to "Home"), listOf("https://jellyfin.local")),
             ),
             summaries.toSet(),
         )

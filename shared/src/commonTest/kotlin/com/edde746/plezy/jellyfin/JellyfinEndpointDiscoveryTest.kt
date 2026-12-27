@@ -109,7 +109,7 @@ class JellyfinEndpointDiscoveryTest {
 
     @Test
     fun jellyfinBareHostExpansionTriesHttpsFirst() {
-        val expected = listOf("https://host.lan", "https://host.lan:8096", "http://host.lan:8096", "http://host.lan")
+        val expected = listOf("https://host.lan", "https://host.lan:8920", "https://host.lan:8096", "http://host.lan:8096", "http://host.lan")
         assertEquals(expected, JellyfinEndpointDiscovery.expandInputToBaseUrls("host.lan"))
         assertEquals(listOf(expected), JellyfinEndpointDiscovery.buildUserInputCandidates(listOf("host.lan")).bareEntryGuesses)
     }
@@ -136,7 +136,7 @@ class JellyfinEndpointDiscoveryTest {
         val candidates = JellyfinEndpointDiscovery.buildUserInputCandidates(listOf("host.lan", "https://jf.example.com"))
         assertEquals(listOf("https://jf.example.com"), candidates.explicitBaseUrls)
         assertEquals(
-            listOf(listOf("https://host.lan", "https://host.lan:8096", "http://host.lan:8096", "http://host.lan")),
+            listOf(listOf("https://host.lan", "https://host.lan:8920", "https://host.lan:8096", "http://host.lan:8096", "http://host.lan")),
             candidates.bareEntryGuesses,
         )
     }

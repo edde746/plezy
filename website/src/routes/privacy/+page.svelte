@@ -17,13 +17,13 @@
   </a>
 
   <h1>Privacy Policy</h1>
-  <p class="last-updated">Last updated: December 8, 2026</p>
+  <p class="last-updated">Last updated: December 25, 2026</p>
 
   <div class="prose">
     <section aria-labelledby="overview">
       <h2 id="overview">Overview</h2>
       <p>
-        Plezy is a third-party Plex and Jellyfin client. Most account, library, playback, streaming, and
+        Plezy is a third-party Plex, Jellyfin, and Emby client. Most account, library, playback, streaming, and
         download traffic travels directly between your device and the services or media servers you choose.
         Plezy servers are not in the normal media-streaming path.
       </p>
@@ -52,13 +52,15 @@
       <p>
         When you use a connected feature, Plezy sends the data needed for it to the relevant provider. This can
         include authentication data, searches, library requests, media identifiers, playback state, and changes
-        you make. Providers can include Plex, the Jellyfin or Seerr server you select, TMDB, Trakt, Simkl,
-        MyAnimeList, AniList, Discord, GitHub, jsDelivr, and artwork hosts returned by those services. They also
-        receive ordinary network information such as your IP address and user agent, and handle data under their
+        you make. Providers can include Plex, the Jellyfin, Emby, or Seerr server you select, TMDB, Trakt, Simkl,
+        MDBList, MyAnimeList, AniList, Discord, GitHub, jsDelivr, and artwork hosts returned by those services.
+        They also receive ordinary network information such as your IP address and user agent, and handle data under their
         own privacy terms.
       </p>
       <p>
-        Jellyfin and casting can send discovery traffic on your local network. If you use an external
+        Jellyfin, Emby, and casting can send discovery traffic on your local network. When you cast to another
+        device running Plezy, it receives, encrypted, your media server's addresses, an access credential for that
+        server and, on Jellyfin and Emby, your user name, and keeps them in memory only. If you use an external
         player, that app receives the media URL, which may contain a server access credential, together with
         playback details. TV home-screen features can automatically fetch artwork from your media server. A
         server or relay you configure may use HTTP instead of HTTPS.
@@ -87,10 +89,13 @@
       <p>
         Crash reporting is on by default and can be turned off in Settings under Crash Reporting. While it is
         on, the app sends a report when it crashes or stops responding and when it recovers from an error. A
-        report holds the error and where in the app it happened, the app's version and build, the device model,
-        operating system and its version, and recent app events leading up to it. Before a report leaves the
-        device, your home folder name, web addresses beyond their server name, and access tokens and keys are
-        removed; reports carry no account, device name or identifier, or IP address field.
+        report holds the error and where in the app it happened, the app's version and build, the device model and
+        hardware, operating system and its version, the state of memory, storage, screen, and network connection,
+        and recent app events leading up to it. On Android, the app also reports when the system ended it
+        unexpectedly, with its memory use and playback state at the time. Before a report leaves the device,
+        your home folder name, web addresses beyond their server name, and access tokens and keys are removed;
+        reports carry no account, device name or identifier, language, time zone, battery level, or IP address
+        field.
       </p>
       <p>
         Support logs are sent only when you tap Upload. They may still contain sensitive details
@@ -101,7 +106,8 @@
         While Discord Rich Presence is on, the artwork of the movie, series, or album you play (as your media
         server has it; an episode's or clip's own still is never sent) is copied to Plezy's server, which makes
         it available to Discord through a temporary public URL. Plezy-hosted services also keep limited
-        operational logs for security and reliability.
+        operational logs for security and reliability. They record the IP address each support log and artwork
+        upload came from, and the oldest entries are deleted as new ones fill the logs.
       </p>
     </section>
 
@@ -139,7 +145,8 @@
     <section aria-labelledby="contact">
       <h2 id="contact">Contact and changes</h2>
       <p>
-        For privacy questions or requests, contact us through the
+        For privacy questions or requests, such as deleting an uploaded support log, write to
+        <a href="mailto:contact@plezy.app">contact@plezy.app</a>, or contact us through the
         <a href="https://github.com/edde746/plezy" target="_blank" rel="noopener noreferrer">Plezy GitHub project</a>.
         GitHub activity is public, so do not include passwords, access tokens, support-log IDs, or other sensitive
         information. Material changes to this policy will be posted here with a new date.

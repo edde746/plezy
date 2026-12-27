@@ -184,10 +184,17 @@ struct MusicActions<Extras: View>: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
+        let rows = ViewThatFits(in: .horizontal) {
             row(.full)
             row(.iconShuffle)
             row(.compact)
+        }
+        // Moving into the row (Up from the first track) lands on Play, not on whichever button stands over the track's
+        // middle.
+        if let playFocus {
+            rows.defaultFocus(playFocus.binding, playFocus.key, priority: .userInitiated)
+        } else {
+            rows
         }
     }
 

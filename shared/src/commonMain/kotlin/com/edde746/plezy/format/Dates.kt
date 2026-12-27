@@ -22,3 +22,6 @@ private val ISO_DATE = Regex("""^(\d{4})-(\d{2})-(\d{2})""")
 
 /** Today's date in the device's time zone. */
 expect fun localToday(): com.edde746.plezy.model.CalendarDate
+
+/** Seconds east of UTC in the IANA time zone [zone] at [epochMillis]; 0 for a zone the platform doesn't know. */
+expect fun utcOffsetSeconds(zone: String, epochMillis: Long): Int

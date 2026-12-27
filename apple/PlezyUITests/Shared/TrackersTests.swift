@@ -234,8 +234,7 @@ final class TrackersTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer, "--dev-trackers", fakeTrackers, "--dev-trackers-connected"])
         require("search.screen", timeout: 90, "the Search screen")
         search("Subtitled Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == 'Subtitled Movie'")).firstMatch
+        let result = searchResult(titled: "Subtitled Movie")
         if !result.exists(within: 30) { fail("Search lists no Subtitled Movie") }
         // The results list again for the last keys typed: a tap on the first list's row goes nowhere.
         Thread.sleep(forTimeInterval: 2)
@@ -496,7 +495,8 @@ final class TrackersTests: PlezyUITestCase {
         openMenu(on: card)
         require("menu.watchlist_remove", timeout: 10, "the first menu after a relaunch offers Remove from Watchlist")
         shot("first menu on the watchlist")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        // Beside the menu, a few points in: an iPad's card menu starts 20 points in, where a tap at 2 % lands on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 4, dy: 0)).tap()
         _ = element("menu.watchlist_remove").waitForNonExistence(timeout: 5)
 
         openMenu(on: card)
@@ -513,8 +513,9 @@ final class TrackersTests: PlezyUITestCase {
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
         shot("rating sheet", settled: true)
         let unrated = trakt.value as? String ?? ""
-        trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
-        _ = waitUntil(5) { (trakt.value as? String ?? "") != unrated }
+        // The stars take the row's end: a tap toward theirs gives a score (at their leading edge it would be none).
+        trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil(5, { (trakt.value as? String ?? "") != unrated }), "the tap gives Trakt a score")
         shot("rated")
         dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
         requireGone("ratingSheet", timeout: 10, "the sheet closes")
@@ -535,15 +536,14 @@ final class TrackersTests: PlezyUITestCase {
         let json = try XCTUnwrap(log.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }, "the fake's log")
         let watchlist = (json["watchlistWrites"] as? [[String: Any]] ?? []).map { "\($0["service"] ?? "") \($0["op"] ?? "")" }
         XCTAssertEqual(watchlist, ["trakt add", "trakt remove", "simkl add"], "the fake's watchlist writes")
-        let ratings = (json["ratingWrites"] as? [[String: Any]] ?? []).compactMap { $0["service"] as? String }
-        XCTAssertEqual(ratings, ["trakt"], "the fake's rating writes")
+        let ratings = (json["ratingWrites"] as? [[String: Any]] ?? []).map { "\($0["service"] ?? "") \($0["op"] ?? "")" }
+        XCTAssertEqual(ratings, ["trakt add"], "the fake's rating writes")
     }
 
     /// Subtitled Movie's Search result, the keyboard gone (Home's shelves hold it only while it is among the newest).
     private func movieResult() throws -> XCUIElement {
         search("Subtitled Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == 'Subtitled Movie'")).firstMatch
+        let result = searchResult(titled: "Subtitled Movie")
         if !result.exists(within: 30) { fail("Search lists no Subtitled Movie") }
         let hide = app.keyboards.buttons["Hide keyboard"]
         if hide.exists {
@@ -554,7 +554,18 @@ final class TrackersTests: PlezyUITestCase {
             let search = app.keyboards.buttons["Search"]
             if search.exists(within: 5) { search.tap() } else { fail("the keyboard shows no Search key") }
         }
-        if !app.keyboards.firstMatch.waitForNonExistence(timeout: 5) { fail("the keyboard stays") }
+        let keyboard = app.keyboards.firstMatch
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // iPad keeps the hidden keyboard in the tree, of no height at the window's foot.
+            let hidden = waitUntil(5) {
+                guard keyboard.exists else { return true }
+                guard let frame = try? keyboard.snapshot().frame else { return false }
+                return frame.height < 1
+            }
+            if !hidden { fail("the keyboard stays") }
+        } else if !keyboard.waitForNonExistence(timeout: 5) {
+            fail("the keyboard stays")
+        }
         // The results lay out again as the keyboard leaves, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)
         return result

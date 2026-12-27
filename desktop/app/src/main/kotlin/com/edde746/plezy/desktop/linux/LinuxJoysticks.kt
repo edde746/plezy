@@ -20,7 +20,8 @@ import kotlin.io.path.readText
  * read on a thread of its own while resumed, the devices looked for again every second (a controller plugged in later),
  * a device that fails (unplugged) going to [events] as [GamepadEvents.disconnected]. Each device's buttons and axes are
  * named by the input device's capabilities in sysfs ([JoystickLayout]). Pausing closes every device, so other apps
- * have them. A device this user may not read is left out, said once on stderr each time reading resumes.
+ * have them. A device this user may not read is asked for again each second too, as a new one can't be read until udev
+ * has set its mode; that is said once on stderr while it stays plugged in.
  */
 internal class LinuxJoysticks(
     private val events: GamepadEvents,
@@ -59,14 +60,14 @@ internal class LinuxJoysticks(
         }
         while (scanner === me) {
             val found = Files.newDirectoryStream(devices, "js*").use { it.toList() }
+            refused.retainAll(found.toSet())
             for (path in found) {
-                if (open.containsKey(path) || path in refused) continue
+                if (open.containsKey(path)) continue
                 val (channel, layout) = try {
                     val layout = JoystickLayout.read(sysfs.resolve(path.fileName.toString()).resolve("device").resolve("capabilities"))
                     FileChannel.open(path, StandardOpenOption.READ) to layout
                 } catch (e: IOException) {
-                    System.err.println("plezy: can't read the game controller $path: $e")
-                    refused.add(path)
+                    if (refused.add(path)) System.err.println("plezy: can't read the game controller $path: $e")
                     continue
                 }
                 synchronized(this) {

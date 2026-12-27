@@ -152,7 +152,7 @@ fun TextFieldDialog(
                         else -> false
                     }
                 }
-                .remoteLeavesField(state, keyboard)
+                .remoteLeavesField(state, keyboard, inputTransformation)
                 .inViewAboveKeyboard()
                 .layoutProbe(fieldProbe),
         )

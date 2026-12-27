@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * `audio_normalization`,
  * `rotation_locked`, `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
- * `force_skip_marker_fallback`) take
+ * `force_skip_marker_fallback`, `download_on_wifi_only`) take
  * `true` or `false`, the Buffer Size (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
  * player's fit (`default_box_fit_mode`), audio channels (`audio_channel_limit`), Dolby Vision conversion
  * (`dv_conversion_mode`) and the default quality (`default_quality_preset`) a value by name (`default_box_fit_mode=cover`,
@@ -242,6 +242,7 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
     AppSettings.startInFullscreen,
     AppSettings.requireProfileSelectionOnOpen,
     AppSettings.forceSkipMarkerFallback,
+    AppSettings.downloadOnWifiOnly,
 )
 
 private val DEV_VALUE_KEYS: List<String> = listOf(

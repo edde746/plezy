@@ -11,7 +11,8 @@ enum FocusRestore {
     private(set) static var userMoves = 0
 
     #if os(tvOS)
-    /// Counts the user's moves (`userMoves`) from now on: once, as the app starts.
+    /// Counts the user's moves (`userMoves`) and keeps focus in what is presented (`DialogFocus`) from now on: once,
+    /// as the app starts.
     static func countUserMoves() {
         _ = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { notification in
             // Delivered on the main queue, where it is read.
@@ -20,6 +21,7 @@ enum FocusRestore {
                 guard let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 else { return }
                 SidebarPickClaim.update(context)
+                DialogFocus.update(context)
                 guard !context.focusHeading.isEmpty else { return }
                 userMoves += 1
             }
@@ -29,14 +31,16 @@ enum FocusRestore {
     /// Apple TV's sidebar holds focus the user put there (a move since launch): a screen's first focus would pull focus
     /// out of it mid-way. At launch, before any move, the system's own first focus there doesn't count.
     static var chromeHasFocus: Bool {
-        userMoves > 0 && focusInChrome
+        userMoves > 0 && inSidebar(focusedItem)
     }
 
-    /// Apple TV's sidebar holds focus, whoever put it there.
-    static var focusInChrome: Bool {
+    /// Something holds focus: nothing does for a moment as a cover goes.
+    static var hasFocus: Bool { focusedItem != nil }
+
+    private static var focusedItem: (any UIFocusItem)? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return false }
-        return inSidebar(UIFocusSystem.focusSystem(for: window)?.focusedItem)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
+        return UIFocusSystem.focusSystem(for: window)?.focusedItem
     }
 
     /// `item` is a row of Apple TV's sidebar (`TabViewSidebar`).
@@ -124,6 +128,60 @@ extension Binding {
 }
 
 #if os(tvOS)
+/// Focus back in what is presented (the system's dialog: a menu's entries, a question; a cover: a panel) that lost it: as
+/// it has shown, tvOS 26.5 now and then leaves focus on the page behind it, where the remote then moves instead. The
+/// window is asked for its focus again, which is the presented one's; asked of a dialog, which holds no focus, UIKit
+/// does nothing.
+@MainActor
+enum DialogFocus {
+    /// What was last helped: each is once, so an update that leaves focus on the page brings no other.
+    private static weak var helped: UIViewController?
+
+    static func update(_ context: UIFocusUpdateContext) {
+        guard let next = context.nextFocusedItem, let top = shown, top !== helped, isBehind(next, top) else { return }
+        helped = top
+        // Past the update that took it.
+        Task { @MainActor in
+            guard top === shown, let window = top.view.window,
+                  let focused = UIFocusSystem.focusSystem(for: window)?.focusedItem, isBehind(focused, top) else { return }
+            window.setNeedsFocusUpdate()
+            window.updateFocusIfNeeded()
+        }
+    }
+
+    /// What is on top, neither opening nor closing. Not a dialog with a field, whose keyboard takes focus out of it.
+    private static var shown: UIViewController? {
+        guard stack.count > 1, let top = stack.last, !top.isBeingPresented, !top.isBeingDismissed,
+              (top as? UIAlertController)?.textFields?.isEmpty ?? true else { return nil }
+        return top
+    }
+
+    /// `item` is on a page behind `top`: neither in it nor in something of the system's own (a field's keyboard, an open
+    /// context menu).
+    private static func isBehind(_ item: any UIFocusItem, _ top: UIViewController) -> Bool {
+        !holds(top, item) && !FocusRestore.inSystemMenu(item) && stack.dropLast().contains { holds($0, item) }
+    }
+
+    /// The dialog up, opening, closing or under its field's keyboard.
+    static var up: UIAlertController? { stack.lazy.compactMap { $0 as? UIAlertController }.first }
+
+    /// The key window's root and what is presented over it, bottom first.
+    private static var stack: [UIViewController] {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let root = windows.first(where: \.isKeyWindow)?.rootViewController else { return [] }
+        return Array(sequence(first: root, next: \.presentedViewController))
+    }
+
+    private static func holds(_ controller: UIViewController, _ item: any UIFocusItem) -> Bool {
+        var node: (any UIFocusEnvironment)? = item
+        while let current = node {
+            if current === controller { return true }
+            node = current.parentFocusEnvironment
+        }
+        return false
+    }
+}
+
 /// A library picked in the sidebar: its page puts focus on its first item once that item exists. Dropped as the user
 /// moves focus on the page or back into the sidebar.
 @MainActor

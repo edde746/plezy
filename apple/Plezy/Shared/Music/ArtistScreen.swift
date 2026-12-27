@@ -31,6 +31,9 @@ struct ArtistScreen: View {
                         ) {
                             MusicActions(onPlay: store.play, onShuffle: store.shuffle, onInstantMix: state.instantMix ? store.instantMix : nil)
                         }
+                        // The whole header, portrait included: Up from the first album, under the portrait, reaches the
+                        // actions.
+                        .shelfFocusSection()
                         .padding(.bottom, 8 * unit)
                     }
                     if state.load == .content {

@@ -47,6 +47,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import com.edde746.plezy.presentation.ratings.formatRating
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -129,7 +134,7 @@ private fun ServerRow(row: ServerRatingRow, backend: BackendKind, store: RatingS
         if (row.favoriteOnly) {
             FavoriteControl(row.favorite, enabled = !row.loading) { store.submit(key, if (row.favorite) 0 else 1) }
         } else {
-            StarControl(row.value, enabled = !row.loading, onChange = { store.change(key, it) }, onSubmit = { store.submit(key, it) })
+            StarControl(row.title, row.value, enabled = !row.loading, onStep = { store.step(key, it) }, onChange = { store.change(key, it) }, onSubmit = { store.submit(key, it) })
         }
     }
 }
@@ -148,7 +153,7 @@ private fun TrackerRow(row: TrackerRatingRow, store: RatingSheetStore, shape: Sh
         onStep = { store.step(key, it) },
         onSubmit = { store.submit(key) },
     ) {
-        StarControl(row.value, enabled = !row.loading, onChange = { store.change(key, it) }, onSubmit = { store.submit(key, it) })
+        StarControl(row.title, row.value, enabled = !row.loading, onStep = { store.step(key, it) }, onChange = { store.change(key, it) }, onSubmit = { store.submit(key, it) })
     }
 }
 
@@ -236,10 +241,12 @@ private fun RatingRow(
 /**
  * Five stars at the control's end, each half a point of [value] (0–10): lit in the row's content colour up to it (half
  * a star at an odd value), the rest a dim solid fill. A press sets the score at the finger ([starValueAt] across the
- * whole control) and so does each move of a drag ([onChange]); the release saves the last one ([onSubmit]).
+ * whole control) and so does each move of a drag ([onChange]); the release saves the last one ([onSubmit]). A screen
+ * reader gets a slider named [label] that reads the score in stars and [onStep]s it.
  */
 @Composable
-private fun StarControl(value: Int, enabled: Boolean, onChange: (Int) -> Unit, onSubmit: (Int) -> Unit) {
+private fun StarControl(label: String, value: Int, enabled: Boolean, onStep: (Int) -> Unit, onChange: (Int) -> Unit, onSubmit: (Int) -> Unit) {
+    val step by rememberUpdatedState(onStep)
     val change by rememberUpdatedState(onChange)
     val submit by rememberUpdatedState(onSubmit)
     BoxWithConstraints(
@@ -269,6 +276,12 @@ private fun StarControl(value: Int, enabled: Boolean, onChange: (Int) -> Unit, o
                     }
                     submit(score)
                 }
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = formatRating(value / 2.0)
+                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..10f, steps = 9)
+                if (enabled) setProgress { step(it.roundToInt() - value); true } else disabled()
             },
     ) {
         val starWidth = minOf(maxWidth / 5, 27.dp)

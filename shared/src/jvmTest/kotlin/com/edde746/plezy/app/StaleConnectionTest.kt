@@ -86,9 +86,9 @@ class StaleConnectionTest {
     @Test
     fun theFirstRequestAfterTheNetworkChangesOpensAFreshConnection() {
         boot().use { boot ->
-            boot.onNetworkChanged(online = true, metered = false)
+            boot.onNetworkChanged(online = true, metered = false, network = "wifi")
             assertEquals("ok", boot.fetch())
-            boot.onNetworkChanged(online = true, metered = true)
+            boot.onNetworkChanged(online = true, metered = true, network = "cellular")
             assertEquals("ok", boot.fetch())
             assertEquals(2, connections.get())
         }

@@ -139,7 +139,11 @@ struct LibrarySteps {
         #endif
         let format = label == nil ? "identifier BEGINSWITH %@" : "identifier BEGINSWITH %@ AND (label BEGINSWITH %@ OR title BEGINSWITH %@)"
         let arguments: [Any] = label.map { ["\(id).option.", $0, $0] } ?? ["\(id).option."]
-        return app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch
+        #if os(tvOS)
+        if let label { return named.orMenuRow(label, of: app) }
+        #endif
+        return named
     }
 
     /// Picks the open filter menu `id`'s option `label`.
@@ -410,3 +414,14 @@ struct LibrarySteps {
     }
     #endif
 }
+
+#if os(tvOS)
+extension XCUIElement {
+    /// This entry of the open menu; from tvOS 27, which gives an entry in a submenu or under a heading no identifier,
+    /// the menu's row that says `label` where no entry has the identifier.
+    func orMenuRow(_ label: String, of app: XCUIApplication) -> XCUIElement {
+        guard #available(tvOS 27, *), !exists else { return self }
+        return app.cells.containing(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+}
+#endif

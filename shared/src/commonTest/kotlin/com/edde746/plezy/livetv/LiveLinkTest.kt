@@ -6,6 +6,8 @@ import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.servers.ManagerHarness
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -13,6 +15,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class LiveLinkTest {
     private val channels = listOf(
@@ -84,6 +88,37 @@ class LiveLinkTest {
         assertEquals(LiveTvChannel(key = "c2", callSign = "TWO", serverId = "srv-1", liveDvrKey = "dvr-srv-1"), launch.channel)
         assertEquals(listOf("c1", "c2"), launch.channels.map { it.key })
         assertEquals(LiveTvStartPosition.LIVE, launch.startPosition)
+    }
+
+    @Test
+    fun aLinkWaitsForEveryServerWhenTheFirstToConnectHasNoLiveTv() = runTest {
+        val h = ManagerHarness(this)
+        val store = MultiServerStore(
+            h.manager,
+            { client -> if (client.serverId.value == "srv-2") listOf(LiveTvServerEntry(client.serverId, "dvr-2")) else emptyList() },
+            backgroundScope,
+        )
+        store.setExpectedVisibleServerIds(setOf(ServerId("srv-1"), ServerId("srv-2")))
+        h.addJellyfin("u", machineId = "srv-1")
+        backgroundScope.launch {
+            delay(3.seconds)
+            val client = h.addJellyfin("u", machineId = "srv-2")
+            (client.liveTv as FakeLiveTv).channels = { listOf(LiveTvChannel(key = "c1", callSign = "ONE")) }
+        }
+
+        val result = LiveLink("one").resolve(store, isOffline = false)
+
+        assertEquals(ServerId("srv-2"), assertIs<LiveTvLaunchResult.Ready>(result).launch.serverId)
+    }
+
+    @Test
+    fun aLinkFailsOnceEveryServerAnsweredWithoutLiveTv() = runTest {
+        val h = ManagerHarness(this)
+        val store = MultiServerStore(h.manager, { emptyList() }, backgroundScope)
+        h.addJellyfin("u", machineId = "srv-1")
+
+        assertEquals(LiveTvLaunchResult.Failed(T.deepLinks.noLiveTv), LiveLink("4").resolve(store, isOffline = false))
+        assertTrue(currentTime < 20_000)
     }
 
     @Test

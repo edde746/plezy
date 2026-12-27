@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackSessionTerminatedException
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.awaitCancellation
@@ -105,6 +106,15 @@ class PlexClientHttpContractTest {
         assertEquals("7", result.item?.libraryId)
         assertNull(result.onDeckEpisode)
         assertEquals(1, requests)
+        client.close()
+    }
+
+    @Test
+    fun `a lookup that wants the server only fails when it does not answer`() = runTest {
+        seedItem("live-only")
+        val client = testPlexClient({ throw ConnectTimeoutException("item lookup timed out") }, store)
+
+        assertFailsWith<MediaServerHttpException> { client.fetchItem("live-only", cached = false) }
         client.close()
     }
 
@@ -441,6 +451,9 @@ class PlexClientHttpContractTest {
         val unreachable = testPlexClient({ throw ConnectTimeoutException("down") }, store)
         assertEquals(HealthStatus.OFFLINE, unreachable.checkHealth())
         unreachable.close()
+        val portal = testPlexClient({ respond("<html>Sign in to this network</html>") }, store)
+        assertEquals(HealthStatus.OFFLINE, portal.checkHealth())
+        portal.close()
     }
 
     // Timeline termination.

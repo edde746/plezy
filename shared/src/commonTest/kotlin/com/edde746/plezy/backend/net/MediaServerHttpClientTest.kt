@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -47,6 +48,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -246,6 +248,16 @@ class MediaServerHttpClientTest {
     }
 
     @Test
+    fun aRedirectedWriteIsAnErrorNotAStoredOne() = runTest {
+        val server = MockServer(this) { respondRedirect("https://example.test/login") }
+
+        val answer = server.client().put("/:/scrobble")
+
+        assertEquals(307, assertFailsWith<MediaServerHttpException> { throwIfHttpError(answer) }.statusCode)
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
     fun theEffectiveUriIsWhereRedirectsEnded() = runTest {
         val server = MockServer(this) { request ->
             if (request.url.encodedPath == "/start") respondRedirect("https://example.test/final") else respondJson("{}")
@@ -336,6 +348,15 @@ class MediaServerHttpClientTest {
     }
 
     @Test
+    fun aDeadlineOfTheCallersEndsTheCallerNotTheRequest() = runTest {
+        val silent = MockServer(this) { awaitCancellation() }.client()
+        assertNull(withTimeoutOrNull(3.seconds) { silent.get("/Items") })
+
+        val stalled = MockServer(this) { respond(ByteChannel(), HttpStatusCode.OK) }.client()
+        assertNull(withTimeoutOrNull(3.seconds) { stalled.getBytes("/index.bif") })
+    }
+
+    @Test
     fun aTimeoutAbortsTheUnderlyingRequest() = runTest {
         var aborted = false
         val server = MockServer(this) {
@@ -410,6 +431,40 @@ class MediaServerHttpClientTest {
     fun aBodyExactlyAtTheLimitArrivesIntact() = runTest {
         assertContentEquals(body, fetch(contentLength = 9, maxBytes = 9))
         assertContentEquals(body, fetch(maxBytes = 9))
+    }
+
+    /** A body of [chunks], [pause] before each, that never ends when [ends] is false. */
+    private fun TestScope.slowServer(pause: Duration, ends: Boolean = true) = MockServer(this) {
+        val channel = ByteChannel(autoFlush = true)
+        launch {
+            for (chunk in chunks) {
+                delay(pause)
+                channel.writeFully(chunk)
+            }
+            if (ends) channel.flushAndClose()
+        }
+        respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "9"))
+    }
+
+    @Test
+    fun aSlowBodyArrivesHoweverLongItTakesWhileItKeepsComing() = runTest {
+        val client = slowServer(pause = 20.seconds).client()
+
+        assertContentEquals(body, client.getBytes("/index.bif", timeout = 30.seconds, maxBytes = 1024))
+        withTempDir { dir ->
+            val target = Path(dir, "index.bif")
+            client.downloadFile("/index.bif", target.toString(), timeout = 30.seconds)
+            assertContentEquals(body, SystemFileSystem.source(target).buffered().use { it.readByteArray() })
+        }
+    }
+
+    @Test
+    fun aBodyThatStopsComingTimesOut() = runTest {
+        val client = slowServer(pause = 20.seconds, ends = false).client()
+
+        runCatching { client.getBytes("/index.bif", timeout = 30.seconds, maxBytes = 1024) }.failure().assertType(MediaServerHttpErrorType.CONNECTION_TIMEOUT)
+
+        assertEquals(90_000, testScheduler.currentTime)
     }
 
     @Test

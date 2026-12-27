@@ -16,8 +16,8 @@ import java.io.File
 /**
  * Downloads on Windows and Linux: [KtorTransport] in this process, while the app runs (queued and interrupted tasks go
  * on at the next launch). The base directory is the earlier releases' ([supportDirectory], the app's data folder), so
- * the relative paths they stored keep resolving; a task's bytes arrive in `download_tasks` there. The desktop can't tell
- * a metered network: its network state is unmetered.
+ * the relative paths they stored keep resolving; a task's bytes arrive in `download_tasks` there, or beside its file in a
+ * folder the user chose. The desktop can't tell a metered network: its network state is unmetered.
  */
 internal class DesktopDownloads(
     http: HttpClient,

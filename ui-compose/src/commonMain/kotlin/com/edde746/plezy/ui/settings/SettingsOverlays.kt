@@ -3,6 +3,7 @@ package com.edde746.plezy.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -21,10 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import com.edde746.plezy.ui.components.sliderFocusHalo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +70,7 @@ import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.groupShape
 import dev.edde746.focus.OnTextChange
-import dev.edde746.focus.focusGrowth
+import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
@@ -249,31 +254,26 @@ internal fun ColorDot(color: Color, size: Int, modifier: Modifier = Modifier) {
 
 /**
  * [hex] (`#RRGGBB`) as an editable field of six hex digits after a fixed `#`; six typed digits are a colour for
- * [onColor]. A change of [hex] from elsewhere rewrites the field. On TV the keyboard waits for Select, and Up and Down
- * leave the field.
+ * [onColor]. A change of [hex] from elsewhere rewrites the field, which is no colour typed: the sliders keep their hue
+ * and saturation where the code can't hold them (a brightness of 0). On TV the keyboard waits for Select, and Up and
+ * Down leave the field.
  */
 @Composable
 private fun HexField(hex: String, modifier: Modifier, onColor: (Hsv) -> Unit) {
     val keyboard = rememberKeyboardOnSelect()
     val text = remember { TextFieldState(hex.removePrefix("#")) }
-    LaunchedEffect(hex) {
-        val typed = text.text.toString()
-        if (typed.length != 6 || !typed.equals(hex.removePrefix("#"), ignoreCase = true)) text.setTextAndPlaceCursorAtEnd(hex.removePrefix("#"))
-    }
+    StoreText(text, hex.removePrefix("#")) { typed -> if (typed.length == 6) onColor(Hsv.ofHex(typed)) }
     OutlinedTextField(
         state = text,
         lineLimits = TextFieldLineLimits.SingleLine,
         readOnly = keyboard.readOnly,
         label = { Text(T.accessibility.hexColor) },
         prefix = { Text("#") },
-        inputTransformation = {
-            if (asCharSequence().length > 6 || asCharSequence().any { it.digitToIntOrNull(16) == null }) revertAllChanges()
-        },
+        inputTransformation = HexDigitsInput,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard, HexDigitsInput).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
     )
-    OnTextChange(text) { typed -> if (typed.length == 6) onColor(Hsv.ofHex(typed)) }
 }
 
 /**
@@ -315,6 +315,7 @@ private class SliderLine(
 /**
  * Material's slider in the theme's colours, which a D-pad moves with Left and Right while Up and Down move focus on
  * (the slider would take them as steps too, and a remote could never leave it). [onChangeFinished]: a drag let go.
+ * With focus shown its thumb sits in a halo ([SliderThumb]).
  */
 @Composable
 internal fun PlezySlider(
@@ -328,17 +329,19 @@ internal fun PlezySlider(
 ) {
     val focusManager = LocalFocusManager.current
     val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val colors = SliderDefaults.colors(thumbColor = PlezyColors.Primary, activeTrackColor = PlezyColors.Primary, inactiveTrackColor = PlezyColors.SurfaceHighest)
+    val state = remember(range, steps) { SliderState(value.coerceIn(range), steps, range) }
+    state.value = value.coerceIn(range)
     Slider(
-        value = value.coerceIn(range),
+        state = state,
         onValueChange = onChange,
         onValueChangeFinished = onChangeFinished,
-        valueRange = range,
-        steps = steps,
         interactionSource = interactions,
-        colors = SliderDefaults.colors(thumbColor = PlezyColors.Primary, activeTrackColor = PlezyColors.Primary, inactiveTrackColor = PlezyColors.SurfaceHighest),
+        colors = colors,
+        thumb = { SliderThumb(interactions, colors, halo = focused && isFocusVisible()) },
         modifier = modifier
             .fillMaxWidth()
-            .focusGrowth(CircleShape, grows = false)
             .semantics { contentDescription = label }
             .onPreviewKeyEvent { event ->
                 val direction = when (event.key) {
@@ -352,4 +355,22 @@ internal fun PlezySlider(
     )
 }
 
+/** [PlezySlider]'s thumb: Material's, and with [halo] the sliders' focus halo ([sliderFocusHalo]) as tall as the thumb. */
+@Composable
+private fun SliderThumb(interactions: MutableInteractionSource, colors: SliderColors, halo: Boolean) {
+    Box(Modifier.sliderFocusHalo(halo, colors.thumbColor, ThumbHeight)) {
+        SliderDefaults.Thumb(interactions, colors = colors)
+    }
+}
+
+/** Material's slider thumb's height. */
+private val ThumbHeight = 44.dp
+
 internal fun Hsv.color(): Color = Color(toArgb())
+
+/** A colour as it is typed: hexadecimal digits, 6 at most. */
+private object HexDigitsInput : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        if (asCharSequence().length > 6 || asCharSequence().any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) revertAllChanges()
+    }
+}

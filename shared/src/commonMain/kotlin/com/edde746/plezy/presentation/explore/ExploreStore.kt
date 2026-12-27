@@ -168,11 +168,10 @@ class ExploreStore internal constructor(
     fun submitSearch(): Boolean = search.submit()
 
     /**
-     * Every item of a shelf, for its View All grid: pages of [VIEW_ALL_PAGE_LIMIT], at most [VIEW_ALL_MAX_PAGES]. A
-     * provider hub pages through its own endpoint. Throws when a page fails.
+     * Every item of a shelf of [source], for its View All grid: pages of [VIEW_ALL_PAGE_LIMIT], at most
+     * [VIEW_ALL_MAX_PAGES]. A provider hub pages through its own endpoint. Throws when a page fails.
      */
-    suspend fun loadAll(row: ExploreRow): List<MediaItem> {
-        val source = activeSource ?: return emptyList()
+    suspend fun loadAll(row: ExploreRow, source: CatalogSource): List<MediaItem> {
         row.row?.let { fixed ->
             return loadAllPages(fixed.id) { page -> source.fetchRow(fixed, page = page, limit = VIEW_ALL_PAGE_LIMIT) }
         }
@@ -226,7 +225,7 @@ class ExploreStore internal constructor(
     private fun followWatchlist() {
         watchlistChangesJob?.cancel()
         val source = activeSource ?: return
-        watchlistChangesJob = scope.launch { source.watchlistChanges.collect { onWatchlistChanged() } }
+        watchlistChangesJob = scope.launch { source.watchlistMutations.collect { onWatchlistChanged() } }
     }
 
     /** Starts a load of the rows, or returns the one running. */

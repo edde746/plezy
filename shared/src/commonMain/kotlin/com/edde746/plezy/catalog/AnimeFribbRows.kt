@@ -49,6 +49,8 @@ internal suspend fun FribbIndexSource.pickRow(kind: MediaKind, external: Externa
     return if (movie) {
         rows.firstOrNull { it.isMovie } ?: rows.first()
     } else {
-        rows.firstOrNull { it.tvdbSeason == 1 || it.tmdbSeason == 1 } ?: rows.first()
+        // TMDB files some specials as a season 1 of their own.
+        val firstSeason = rows.filter { it.tvdbSeason == 1 || it.tmdbSeason == 1 }
+        firstSeason.firstOrNull { it.isRegularSeries } ?: firstSeason.firstOrNull() ?: rows.first()
     }
 }

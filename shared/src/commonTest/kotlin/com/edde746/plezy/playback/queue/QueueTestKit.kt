@@ -19,7 +19,7 @@ import kotlinx.coroutines.test.TestScope
 internal class SeriesBackend(
     serverId: String = "srv-jf",
     backend: BackendKind = BackendKind.JELLYFIN,
-    private val seriesEpisodes: List<MediaItem> = emptyList(),
+    var seriesEpisodes: List<MediaItem> = emptyList(),
     private val fetchError: Exception? = null,
 ) : FakeMediaBackend(serverId, backend) {
     val seriesQueueCalls = mutableListOf<String>()

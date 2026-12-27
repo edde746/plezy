@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class MediaControlsTest {
@@ -282,6 +283,19 @@ class MediaControlsTest {
 
         player.dispatch(PlayerCommand.SetSpeed(1.5))
         assertEquals(1.5, last.rate)
+    }
+
+    /** The skip buttons of a lock screen, a headset or picture in picture: quick presses are one seek, soon after the last. */
+    @Test
+    fun theSystemsSkipsSeekSoonAfterTheLastPress() = controlsTest {
+        player.playing(position = 100.0, duration = 600.0)
+        perform(MediaCommand.SeekBy(10.0))
+        player.advance(200.milliseconds)
+        perform(MediaCommand.SeekBy(10.0))
+        player.advance(200.milliseconds)
+        assertEquals(emptyList(), player.engine.seeks)
+        player.advance(100.milliseconds)
+        assertEquals(listOf(120.0), player.engine.seeks.map { it.first })
     }
 
     @Test

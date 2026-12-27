@@ -6,8 +6,8 @@ import XCTest
 /// Items' menus and a playlist's screen against the server `PLEZY_DEV_SERVER` names (`--dev-server`'s
 /// `<kind>=<user>:<password>@<url>`, the default seeded Jellyfin or Emby). A Home card of the alphabet catalog (a movie no
 /// other seed touches) opens its menu (a long press, Select held on Apple TV, a right click on the Mac); Mark as Watched
-/// and Mark as Unwatched each go round, the menu reopened after each offering the other, so the server ends as it
-/// started. On iPhone and iPad a Browse card's menu keeps its entries' identifiers across its groups. The playlist Binge
+/// and Mark as Unwatched each go round, the menu reopened after each offering the other, as an account of the test's
+/// own. On iPhone and iPad a Browse card's menu keeps its entries' identifiers across its groups. The playlist Binge
 /// opens (`--dev-playlist`) with its rows, and a row's menu opens. On Apple TV the closed menu gives focus back to the
 /// playlist's row that opened it.
 final class MediaMenuTests: PlezyUITestCase {
@@ -17,7 +17,7 @@ final class MediaMenuTests: PlezyUITestCase {
     private static let catalog = NSPredicate(format: "identifier BEGINSWITH 'card.' AND label MATCHES %@", titles)
 
     func testMarksAHomeCardWatchedAndBack() throws {
-        launchDev(arguments: ["--dev-server", Self.testServer])
+        try launchAsNewAccount([])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         let title = card.label
@@ -69,6 +69,106 @@ final class MediaMenuTests: PlezyUITestCase {
         }
         shot("browse card menu")
         dismissMenu()
+    }
+    #endif
+
+    /// A new playlist's name, saved: the menu says how it went (the test's proxy sends it to a path the server
+    /// doesn't have, so nothing is made), and Add to… › Collection then opens its list, though the server answered while the name still closed.
+    /// Apple TV: the list closed, focus is back on the card, whose library took a moment to look up.
+    func testCollectionsOpenAfterANewPlaylist() throws {
+        let steps = LibrarySteps(test: self)
+        let upstream = try XCTUnwrap(ServerProxy.upstream(of: Self.testServer))
+        let proxy = try XCTUnwrap(ServerProxy(upstream: upstream), "no proxy on the loopback in front of \(Self.testServer)")
+        addTeardownBlock { proxy.stop() }
+        proxy.delay(path: "/Playlists", by: 0.55)
+        proxy.redirect(pathContaining: "/Playlists", to: "/NoSuchPlaylists")
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        #if os(tvOS)
+        let card = try XCTUnwrap(steps.focusedCard(within: 30), "a card has focus")
+        #else
+        let card = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(card.exists(within: 30), "the first title")
+        #endif
+        let id = card.identifier
+        let create = openAddTo("Playlist", of: card)
+        activate(create)
+        require("menu.text.cancel", timeout: 10, "the new playlist's name")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.keyboards.firstMatch.exists(within: 10), "the name's keyboard")
+        app.typeText("Test\n")
+        #else
+        let field = app.textFields.firstMatch
+        activate(field)
+        field.typeText("Test")
+        activate(element("menu.text.ok"))
+        #endif
+        require("menu.message", timeout: 15, "how the new playlist went")
+        #if os(tvOS)
+        if !waitUntil(10, { self.focusedId == id }) { fail("focus is on \(focusedId), not on the card, after the name") }
+        // Lets the alert finish closing: a held Select meanwhile opens no menu.
+        sleep(2)
+        #endif
+
+        let item = try XCTUnwrap(id.split(separator: ":").last)
+        proxy.delay(path: "/Items/\(item)/Ancestors", by: 2)
+        _ = openAddTo("Collection", of: card)
+        shot("collections after a new playlist")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10), "Menu closes the collections")
+        if !waitUntil(5, { self.focusedId == id }) { fail("focus is on \(focusedId), not on the card, after the collections") }
+        #endif
+    }
+
+    /// `card`'s Add to… › `kind`: its list's Create new, once it is there (Apple TV: once it has focus).
+    private func openAddTo(_ kind: String, of card: XCUIElement) -> XCUIElement {
+        openMenu(on: card, showing: ["menu.watch", "menu.unwatch"], "the card's menu")
+        activate(element("menu.add_to"))
+        // Lets the submenu open: a press meanwhile is dropped.
+        sleep(1)
+        #if os(tvOS)
+        let entry = element("menu.add_to_\(kind.lowercased())").orMenuRow(kind, of: app)
+        #elseif os(macOS)
+        let entry = app.menuItems[kind].firstMatch
+        #else
+        let entry = app.buttons[kind].firstMatch
+        #endif
+        XCTAssertTrue(entry.exists(within: 10), "Add to…'s \(kind)")
+        activate(entry)
+        let create = require("menu.picker.create", timeout: 20, "\(kind)'s Create new")
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", "Select \(kind)", "Select \(kind)")).firstMatch
+        XCTAssertTrue(title.exists(within: 5), "the list is Select \(kind)")
+        #if os(tvOS)
+        XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
+        #endif
+        return create
+    }
+
+    #if os(tvOS)
+    /// The name asked for a new playlist (a card's Add to… › Playlist › Create new), closed with Menu, gives focus back to
+    /// the card.
+    func testCancellingANewPlaylistsNameReturnsToTheCard() throws {
+        let steps = LibrarySteps(test: self)
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        XCTAssertNotNil(steps.focusedCard(within: 30), "a card has focus")
+        pressAndSettle(.right)
+        let card = try XCTUnwrap(steps.focusedCard(within: 5), "the next card has focus")
+        let id = card.identifier
+        let create = openAddTo("Playlist", of: card)
+        activate(create)
+        let cancel = require("menu.text.cancel", timeout: 10, "the new playlist's name")
+        shot("new playlist name", settled: true)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "Menu closes the name")
+        // Past the closing, whose last focus counts.
+        sleep(2)
+        shot("back from the name")
+        XCTAssertEqual(focusedId, id, "focus is back on the card")
     }
     #endif
 
@@ -204,13 +304,14 @@ final class MediaMenuTests: PlezyUITestCase {
         let path = require("menu.fileInfo.path.0.0", timeout: 20, "the file's path")
         shot("file info", settled: true)
         #if os(tvOS)
-        XCTAssertTrue(path.exists)
+        let top = path.frame.minY
         for index in 0..<8 {
             XCUIRemote.shared.press(.down)
             // Paces the presses: the focus engine drops presses that come too close together.
             usleep(500_000)
             if index % 3 == 2 { shot("file info down \(index)") }
         }
+        XCTAssertTrue(!path.exists || path.frame.minY < top, "Down scrolls the file info: its path is still at \(path.frame.minY)")
         #else
         #if os(macOS)
         let pathText = [path.label, path.value as? String ?? ""].joined()
@@ -251,6 +352,34 @@ final class MediaMenuTests: PlezyUITestCase {
         require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
         shot("editor from the menu")
     }
+
+    #if os(tvOS)
+    /// The editor's release date, typed on Apple TV, saves only a day the calendar has: 28 February takes Save, 30
+    /// February dims it.
+    func testAReleaseDateTheCalendarLacksCantBeSaved() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "after the launch")
+        let card = try catalogCard()
+        openMenu(on: card, showing: ["menu.edit_metadata"], timeout: 10, "Edit... in the menu of \(card.label)")
+        activate(element("menu.edit_metadata"))
+        require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
+        XCTAssertTrue(focus("metadata.field.originallyAvailableAt"), "the release date's row focused")
+        XCUIRemote.shared.press(.select)
+        let field = require("metadata.date.field", timeout: 10, "the release date's sheet")
+        let save = require("metadata.date.save", "the sheet's Save")
+        for (day, saves) in [("2001-02-28", true), ("2001-02-30", false)] {
+            XCTAssertTrue(focus("metadata.date.field"), "the date's field focused")
+            XCUIRemote.shared.press(.select)
+            if !app.keyboards.firstMatch.exists(within: 5) { return fail("Select on the date's field opens no keyboard") }
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + day)
+            XCUIRemote.shared.press(.menu)
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+            XCTAssertTrue(waitUntil(5) { field.value as? String == day }, "the field holds \(field.value ?? "nothing"), not \(day)")
+            shot("release date \(day)", settled: true)
+            XCTAssertEqual(save.isEnabled, saves, "Save with \(day)")
+        }
+    }
+    #endif
 
     /// Quick Tag... opens the tag sheet with its Add tag field focused (the keyboard up on iPhone and iPad); on Apple TV
     /// Down from the field goes to the first suggestion chip, the most recent. Cancel leaves the tags as they were.
@@ -481,8 +610,9 @@ final class MediaMenuTests: PlezyUITestCase {
     /// holds, not by frames: a menu scrolling to the focused entry moves its frames between two reads.
     private func entryHasFocus(_ target: XCUIElement) -> Bool {
         if (try? target.snapshot())?.hasFocus == true { return true }
+        let id = target.identifier
         let cell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return cell.descendants(matching: .any).matching(identifier: target.identifier).firstMatch.exists
+        return !id.isEmpty && cell.descendants(matching: .any).matching(identifier: id).firstMatch.exists
     }
     #endif
 
@@ -573,8 +703,9 @@ final class MediaMenuTests: PlezyUITestCase {
         #elseif os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
-        // Beside the system's menu (a card's context menu, a ⋯'s menu), which keeps clear of the screen's edges.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        // Beside the system's menu (a card's context menu, a ⋯'s menu), which keeps clear of the screen's edges: a few
+        // points in, since an iPad's card menu starts 20 points in, where a tap at 2 % of its width lands on it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 4, dy: 0)).tap()
         #endif
         let open = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.' AND identifier != 'menu.message'")).firstMatch
         _ = waitUntil(5) { !(open.exists && open.isHittable) }

@@ -17,6 +17,9 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 
 /** A typed address without a scheme, against the failures the JVM's TLS stack reports. */
@@ -32,7 +35,19 @@ class TypedAddressTest {
             if (request.url.protocol.name == "https") untrusted() else json("""{"initialized":true,"mediaServerType":2}""")
         }
         val error = assertFailsWith<SeerrException.Url> { authService(server).probeFirstReachable("seerr.lan:5055") }
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://seerr.lan:5055"), error.display)
+    }
+
+    @Test
+    fun aRejectedCertificateIsReportedWhenPlainHttpDoesNotAnswerEither() = runTest {
+        val server = MockServer(this) { request ->
+            if (request.url.protocol.name == "https") untrusted()
+            delay(1.seconds)
+            json("<html></html>")
+        }
+        val error = assertFailsWith<SeerrException.Url> { authService(server).probeFirstReachable("seerr.lan:5055") }
         assertEquals(T.addServer.untrustedCertificate(url = "https://seerr.lan:5055"), error.display)
+        assertNull(plaintextAddressIn(error))
     }
 
     @Test
@@ -44,7 +59,8 @@ class TypedAddressTest {
         val error = assertFailsWith<MediaServerUrlException> {
             discovery.raceUserInput(JellyfinEndpointDiscovery.buildUserInputCandidates(listOf("jf.lan:8096")))
         }
-        assertEquals(T.addServer.untrustedCertificate(url = "https://jf.lan:8096"), error.display)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://jf.lan:8096"), error.display)
+        assertEquals("http://jf.lan:8096", plaintextAddressIn(error))
     }
 
     @Test

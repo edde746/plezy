@@ -18,6 +18,9 @@ import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.net.NetworkState
@@ -25,8 +28,10 @@ import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.settings.AppSettings
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -34,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -106,6 +112,42 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a channel cast again while it plays opens anew and stays with its sender`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val answers = mutableListOf<CastMessage>()
+        backgroundScope.launch { sender.incoming.collect(answers::add) }
+        val plex = ServerAccess(BackendKind.PLEX, "machine-plex", "Plex", listOf("http://192.168.1.20:32400"), "token-plex")
+        repeat(2) {
+            sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+            runCurrent()
+            platform.playbacks.last().scripted.open(0.0)
+            // Past the receiver's wait for the player.
+            advanceTimeBy(20_000)
+            runCurrent()
+        }
+
+        // With one tuner, the server has none for the next until it let go of the last.
+        val tunes = { server.requests.count { it.path.endsWith("/tune") } }
+        val stop = CompletableDeferred<Unit>().also { held["192.168.1.20/:/timeline"] = it }
+        sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+        runCurrent()
+        assertEquals(2, tunes())
+        stop.complete(Unit)
+        runCurrent()
+        assertEquals(3, tunes())
+        platform.playbacks.last().scripted.open(0.0)
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(3, platform.playbacks.size)
+        assertTrue(platform.playbacks.first().scripted.released, "the first player ends before the second opens")
+        assertEquals(emptyList(), answers.filterIsInstance<CastMessage.Failed>())
+        assertEquals("One", answers.filterIsInstance<CastMessage.State>().last().state?.title)
+        app.close()
+    }
+
+    @Test
     fun `a cast from Jellyfin tells the sender the image path of a video and of a channel`() = runTest {
         val app = AppSession(testGraph(http = server.http), platform)
         val sender = link(app.castReceiver)
@@ -120,6 +162,7 @@ class AppCastReceiverTest {
             platform.playbacks.last().scripted.open(600.0)
             runCurrent()
             assertEquals("machine-a" to thumb, states.last().let { it.serverId to it.thumb })
+            assertEquals(thumb.split('/')[2], states.last().itemId)
         }
         app.close()
     }
@@ -154,6 +197,62 @@ class AppCastReceiverTest {
 
         assertEquals(CastMessage.Failed(CastFailure.PLAYBACK_FAILED), answer)
         assertEquals(MusicPlaybackStatus.IDLE, app.music.state.value.status)
+    }
+
+    @Test
+    fun `a cast that can not start leaves the one before playing and under control`() = runTest {
+        val casting = casting("movie-1")
+        val messages = mutableListOf<CastMessage>()
+        backgroundScope.launch { casting.sender.incoming.collect(messages::add) }
+        for (item in listOf(CastItem.Live("jellyfin", "gone"), CastItem.Music(listOf("gone"), 0, "Mix", MusicPlayContextKind.TRACKS))) {
+            messages.clear()
+            casting.sender.send(CastMessage.Load(access("a"), item))
+            runCurrent()
+            assertEquals(CastMessage.Failed(CastFailure.PLAYBACK_FAILED), messages.single { it is CastMessage.Failed }, "$item")
+            advanceTimeBy(1_001)
+            assertEquals("movie-1", (messages.last() as? CastMessage.State)?.state?.itemId, "$item")
+        }
+        assertNotNull(casting.app.castReceiver.handedOver)
+
+        control(casting, CastCommand.Stop)
+        assertNull(casting.app.playbacks.active.value)
+        assertEquals(1, messages.count { it == CastMessage.Ended })
+        casting.app.close()
+    }
+
+    @Test
+    fun `a player still starting goes when the cast after it can not start`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        sender.send(CastMessage.Load(access("a"), CastItem.Video("movie-1")))
+        runCurrent()
+        assertNotNull(app.playbacks.active.value, "its player is up and still loads")
+
+        sender.send(CastMessage.Load(access("a"), CastItem.Live("jellyfin", "gone")))
+        sender.incoming.first { it is CastMessage.Failed }
+        runCurrent()
+        assertNull(app.playbacks.active.value)
+        app.close()
+    }
+
+    @Test
+    fun `music started here while a cast track still loads plays on when the next cast fails`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val answer = CompletableDeferred<Unit>().also { held["a.test/Items/track-2/PlaybackInfo"] = it }
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-2"), 0, "Mix", MusicPlayContextKind.TRACKS)))
+        runCurrent()
+        assertEquals("track-2", app.music.state.value.currentTrack?.id)
+
+        val here = MediaItem("here", BackendKind.JELLYFIN, MediaKind.TRACK, title = "Here", serverId = "machine-here")
+        backgroundScope.launch { app.music.playFromList(listOf(here), null, MusicPlayContext("Here", MusicPlayContextKind.TRACKS)) }
+        runCurrent()
+        sender.send(CastMessage.Load(access("a"), CastItem.Live("jellyfin", "gone")))
+        sender.incoming.first { it is CastMessage.Failed }
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals("here", app.music.state.value.currentTrack?.id)
+        app.close()
     }
 
     @Test
@@ -238,6 +337,32 @@ class AppCastReceiverTest {
 
         assertSame(first, announced.live.value.single())
         assertEquals(1, announced.made)
+    }
+
+    @Test
+    fun `an Android TV offers itself only while Plezy shows or plays music`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        val platform = FakeAppPlatform(castDiscovery = announced, formFactor = FormFactor.TV)
+        val app = AppSession(graph, platform)
+        runCurrent()
+        assertEquals(emptyList(), announced.live.value, "not before it shows")
+        graph.setForeground(true)
+        announced.live.first { it.size == 1 }
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(emptyList(), announced.live.value, "a hidden app can't show a video")
+
+        graph.setForeground(true)
+        val shown = announced.live.first { it.size == 1 }
+        val sender = link(app.castReceiver)
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-1", "track-2", "track-3"), 1, "Mix", MusicPlayContextKind.TRACKS)))
+        assertEquals("track-2", app.music.state.first { it.currentTrack != null }.currentTrack?.id)
+        assertEquals(1, server.requests.count { it.path == "/Items" }, "the tracks come in one request")
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(shown, announced.live.value, "music plays on there")
+        app.close()
     }
 
     @Test
@@ -408,7 +533,7 @@ class AppCastReceiverTest {
         app.castReceiver.accept(receiverEnd)
         val pairing = backgroundScope.async {
             runCatching {
-                senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+                senderHandshake(senderEnd, PHONE, null, { null }, pair = true, confirm = { _, _ -> }, remember = {}, scope = backgroundScope)
             }
         }
         app.castReceiver.state.first { it.prompt != null }
@@ -426,9 +551,10 @@ class AppCastReceiverTest {
         receiver.accept(receiverEnd)
         backgroundScope.launch {
             receiver.state.first { it.prompt != null }
+            delay(1.seconds)
             receiver.approve()
         }
-        return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+        return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, confirm = { _, _ -> }, remember = {}, scope = backgroundScope)
     }
 
     /** This device's announcements of its receiver, as the network's senders find them: [live] now, [made] in all. */
@@ -464,7 +590,11 @@ class AppCastReceiverTest {
             "/Items/episode-2" -> FakeResponse(200, episode(2))
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+            // In an order of its own.
+            "/Items" -> FakeResponse(200, """{"Items":[${request.query["Ids"].orEmpty().split(',').filter { "gone" !in it }.reversed().joinToString(",") { TRACK.replace("track-1", it) }}]}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
+            "/Items/track-2" -> FakeResponse(200, PLAYABLE_TRACK)
+            "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","SupportsDirectPlay":true}]}""")
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
             "/media/providers" -> FakeResponse(200, PLEX_GUIDE)
             "/livetv/dvrs" -> FakeResponse(200, """{"MediaContainer":{"Dvr":[{"key":"dvr-1"}]}}""")
@@ -498,5 +628,6 @@ class AppCastReceiverTest {
 
         /** A track whose playback info the server refuses (404), so its start fails. */
         const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""
+        const val PLAYABLE_TRACK = """{"Id":"track-2","Type":"Audio","Name":"Two","IsFolder":false,"MediaSources":[{"Id":"track-2","Container":"mp3","MediaStreams":[]}]}"""
     }
 }

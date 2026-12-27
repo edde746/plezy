@@ -137,7 +137,7 @@ class GuideRecordingIndicatorTest {
         assertTrue(h.dot())
 
         h.serverA.liveTv.scheduled = { awaitCancellation() }
-        h.store.serversChanged()
+        h.store.reload()
         runCurrent()
         assertFalse(h.state.isLoading)
         assertTrue(h.dot())
@@ -190,6 +190,22 @@ class GuideRecordingIndicatorTest {
         // The servers' word counts again, and with it the grid's attributes.
         h.comeBack(this)
         assertTrue(h.dot())
+    }
+
+    /** The airings carry their rule: with it deleted they are read again, and the dot stays gone. */
+    @Test
+    fun aRuleDeletedFromTheGuideTakesItsDotsOffForGood() = runTest {
+        var rule = ""","grandparentSubscriptionID": "1106""""
+        val h = guide(airing = { gridAiring(it, extra = rule) })
+        assertTrue(h.dot())
+
+        rule = ""
+        h.store.setRecordingOverride(h.cell(title).second.program, scheduled = false)
+        runCurrent()
+        assertFalse(h.state.isLoading)
+        assertEquals(null, h.cell(title).second.program.recordingRuleKey, "its details offer Record again")
+        h.comeBack(this)
+        assertFalse(h.dot())
     }
 
     @Test

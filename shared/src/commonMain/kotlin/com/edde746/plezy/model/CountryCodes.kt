@@ -13,10 +13,10 @@ import com.edde746.plezy.strings.T
 object CountryCodes {
     /**
      * The name for [code] in the interface language ("Royaume-Uni" in French), the English name where the platform has
-     * none, or the normalized code when it isn't a known alpha-2 value (`SU`).
+     * none, or [code] as [normalizeCode] has it when it isn't a known alpha-2 value (`SU`, "Czechoslovakia").
      */
     fun getDisplayName(code: String): String {
-        val normalized = code.uppercase().trim()
+        val normalized = normalizeCode(code)
         val english = getCountryName(normalized) ?: return normalized
         return localizedRegionName(normalized, T.locale) ?: english
     }
@@ -36,8 +36,9 @@ object CountryCodes {
         return COUNTRY_CODES_BY_NAME[normalized.lowercase()]
     }
 
-    /** The alpha-2 code for a value that may be a code or a name; else the trimmed, upper-cased value. */
-    fun normalizeCode(value: String): String = getCountryCode(value) ?: value.uppercase().trim()
+    /** The alpha-2 code for a value that may be a code or a name; else the trimmed value, a code's length in capitals. */
+    fun normalizeCode(value: String): String =
+        getCountryCode(value) ?: value.trim().let { if (it.length <= 3) it.uppercase() else it }
 }
 
 /** Alpha-2 code → English short name, for all 249 ISO 3166-1 entries. */
@@ -443,6 +444,7 @@ val COUNTRY_CODES_BY_NAME: Map<String, String> = mapOf(
     "lithuania" to "LT",
     "luxembourg" to "LU",
     "macao" to "MO",
+    "macau" to "MO",
     "macao sar china" to "MO",
     "macedonia" to "MK",
     "madagascar" to "MG",
@@ -471,6 +473,7 @@ val COUNTRY_CODES_BY_NAME: Map<String, String> = mapOf(
     "namibia" to "NA",
     "nauru" to "NR",
     "nepal" to "NP",
+    "netherlands" to "NL",
     "netherlands, kingdom of the" to "NL",
     "new caledonia" to "NC",
     "new zealand" to "NZ",
@@ -551,6 +554,7 @@ val COUNTRY_CODES_BY_NAME: Map<String, String> = mapOf(
     "tonga" to "TO",
     "trinidad and tobago" to "TT",
     "tunisia" to "TN",
+    "turkey" to "TR",
     "turkmenistan" to "TM",
     "turks and caicos islands" to "TC",
     "tuvalu" to "TV",

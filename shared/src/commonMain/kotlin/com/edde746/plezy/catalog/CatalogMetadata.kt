@@ -1,6 +1,5 @@
 package com.edde746.plezy.catalog
 
-import kotlin.time.Duration
 import kotlin.time.Instant
 
 // Provider-neutral catalog facts beside [CatalogItem].
@@ -112,11 +111,8 @@ internal fun weekdayFor(raw: String?): Int? = when (raw?.lowercase()) {
     else -> null
 }
 
-/** The next episode's actual air time (AniList `nextAiringEpisode`). */
-data class CatalogNextEpisode(val airsAt: Instant, val episode: Int? = null) {
-    /** Remaining time from [now], clamped at zero once the slot has passed. */
-    fun timeUntil(now: Instant): Duration = (airsAt - now).coerceAtLeast(Duration.ZERO)
-}
+/** The next episode's actual air time (AniList `nextAiringEpisode`), or with [dayOnly] only its day, as UTC midnight. */
+data class CatalogNextEpisode(val airsAt: Instant, val episode: Int? = null, val dayOnly: Boolean = false)
 
 /** Whether the title exists on the user's own media servers, per quality tier. */
 enum class CatalogAvailability {

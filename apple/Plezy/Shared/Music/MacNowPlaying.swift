@@ -284,11 +284,11 @@ private struct MacBarScrubber: View {
     let progress: StoreObserver<MusicProgress>
     let store: NowPlayingStore
 
-    @State private var dragFraction: Double?
+    @State private var drag: SeekDrag?
 
     var body: some View {
         let progress = progress.state
-        let fraction = dragFraction ?? Double(progress.fraction)
+        let fraction = drag?.fraction(on: progress) ?? Double(progress.fraction)
         GeometryReader { proxy in
             let width = proxy.size.width
             ZStack(alignment: .leading) {
@@ -302,11 +302,11 @@ private struct MacBarScrubber: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         guard progress.durationMillis > 0, width > 0 else { return }
-                        dragFraction = min(max(value.location.x / width, 0), 1)
+                        drag = SeekDrag(drag, at: value.location.x / width, on: progress)
                     }
                     .onEnded { _ in
-                        if let dragFraction { store.seekToFraction(fraction: Float(dragFraction)) }
-                        dragFraction = nil
+                        if let fraction = drag?.fraction(on: self.progress.state) { store.seekToFraction(fraction: Float(fraction)) }
+                        drag = nil
                     }
             )
         }

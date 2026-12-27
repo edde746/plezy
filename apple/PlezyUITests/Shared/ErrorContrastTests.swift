@@ -36,6 +36,9 @@ final class ErrorContrastTests: PlezyUITestCase {
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !hub.exists(within: 60) { return fail("Home shows none of the server's hubs") }
         proxy.respondNotFound(pathContaining: "/")
+        // The error toast goes after 4 s. On iPad XCTest waits for the app's animations after the pull until the
+        // refresh's spinner stops, seconds of the toast's time: it stops waiting for them (`waitForAnimations`).
+        if UIDevice.current.userInterfaceIdiom == .pad { waitForAnimations(false) }
         // Pull to refresh, again while a pull lands on a refresh still going.
         let window = app.windows.firstMatch
         let message = element("home.message")
@@ -47,10 +50,12 @@ final class ErrorContrastTests: PlezyUITestCase {
         let toast = require("home.message", timeout: 20, "the failed Refresh's toast")
         // The toast's slide in ends first.
         Thread.sleep(forTimeInterval: 0.6)
-        shot("error toast \(theme)")
-        // Its capsule's middle, clear of the rounded ends where the screen under it shows.
+        // Its capsule's middle, clear of the rounded ends where the screen under it shows; read before the shot, which
+        // takes most of a second on iPad.
         let frame = toast.frame
-        guard let ratio = contrast(in: frame.insetBy(dx: frame.height / 2, dy: 2), "error toast \(theme)") else { return }
+        let ratio = contrast(in: frame.insetBy(dx: frame.height / 2, dy: 2), "error toast \(theme)")
+        shot("error toast \(theme)")
+        guard let ratio else { return }
         XCTAssertGreaterThanOrEqual(ratio, 4.5, "the error toast in the \(theme) theme reads \(ratio):1")
     }
 

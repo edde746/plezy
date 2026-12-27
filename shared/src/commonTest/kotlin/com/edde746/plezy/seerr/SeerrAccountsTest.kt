@@ -6,6 +6,7 @@ import com.edde746.plezy.profiles.ControllableSecretStore
 import com.edde746.plezy.profiles.plexHomeProfileId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.trackers.FailingSecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,8 +16,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -205,7 +209,7 @@ class SeerrAccountsTest {
 
         accounts.onActiveProfileChanged("profile-2")
         assertNull(accounts.session.value)
-        accounts.adoptSession(stale.copy(cookie = "new-account-cookie", permissions = SeerrPermission.REQUEST))
+        accounts.adoptSession("profile-2", stale.copy(cookie = "new-account-cookie", permissions = SeerrPermission.REQUEST))
         response.complete(Unit)
         advanceUntilIdle()
 
@@ -222,7 +226,7 @@ class SeerrAccountsTest {
         val server = MockServer(this) { throw IOException("offline") }
         val old = accounts(server, secrets)
         old.onActiveProfileChanged(PROFILE)
-        val save = async { old.adoptSession(stale.copy(cookie = "rotated-cookie", secret = "pass-rotated")) }
+        val save = async { old.adoptSession(PROFILE, stale.copy(cookie = "rotated-cookie", secret = "pass-rotated")) }
         saving.await()
         old.close()
 
@@ -244,9 +248,9 @@ class SeerrAccountsTest {
         val saving = secrets.holdNextPut()
         val accounts = accounts(MockServer(this) { throw IOException("offline") }, secrets)
         accounts.onActiveProfileChanged(PROFILE)
-        val save = async { accounts.adoptSession(stale.copy(secret = "pass-deferred")) }
+        val save = async { accounts.adoptSession(PROFILE, stale.copy(secret = "pass-deferred")) }
         saving.await()
-        val clear = async { accounts.disconnect() }
+        val clear = async { accounts.disconnect(PROFILE) }
         runCurrent()
         secrets.release()
         listOf(save, clear).awaitAll()
@@ -262,13 +266,13 @@ class SeerrAccountsTest {
         val server = MockServer(this) { throw IOException("offline") }
         val old = accounts(server, secrets)
         old.onActiveProfileChanged(PROFILE)
-        val oldSave = async { old.adoptSession(stale.copy(cookie = "old-binding-cookie", secret = "pass-old")) }
+        val oldSave = async { old.adoptSession(PROFILE, stale.copy(cookie = "old-binding-cookie", secret = "pass-old")) }
         saving.await()
         old.close()
 
         val current = accounts(server, secrets)
         val load = async { current.onActiveProfileChanged(PROFILE) }
-        val newSave = async { current.adoptSession(stale.copy(cookie = "new-binding-cookie", secret = "pass-new")) }
+        val newSave = async { current.adoptSession(PROFILE, stale.copy(cookie = "new-binding-cookie", secret = "pass-new")) }
         runCurrent()
         secrets.release()
         listOf(oldSave, load, newSave).awaitAll()
@@ -290,7 +294,7 @@ class SeerrAccountsTest {
         advanceUntilIdle()
         val client = accounts.client.value!!
 
-        accounts.disconnect()
+        accounts.disconnect(PROFILE)
 
         assertNull(accounts.session.value)
         assertNull(accounts.client.value)
@@ -299,6 +303,22 @@ class SeerrAccountsTest {
         assertEquals(cookieHeader("stored-cookie"), server.requests.last().cookie)
         // The unbound client is done: a late caller holding it can't send as the forgotten session.
         assertTrue(runCatching { client.getMe() }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
+    fun disconnectSignsOutThoughTheScreenThatAskedCloses() = runTest {
+        val secrets = storedStale()
+        val server = MockServer(this) { json(user(0)) }
+        val accounts = accounts(server, secrets)
+        accounts.onActiveProfileChanged(PROFILE)
+        advanceUntilIdle()
+
+        val screen = launch { accounts.disconnect(PROFILE) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { accounts.session.first { it == null }; screen.cancel() }
+        screen.join()
+
+        assertNull(stored(secrets))
+        assertEquals("/api/v1/auth/logout", server.requests.last().path)
     }
 
     @Test
@@ -323,7 +343,7 @@ class SeerrAccountsTest {
         val secrets = MemorySecretStore()
         val accounts = accounts(MockServer(this) { throw IOException("offline") }, secrets)
         accounts.onActiveProfileChanged(plexHomeProfileId("account-1", HOME_USER))
-        accounts.adoptSession(stale)
+        accounts.adoptSession(plexHomeProfileId("account-1", HOME_USER), stale)
 
         assertTrue("seerr_session.$HOME_USER" in secrets.entries)
         accounts.onActiveProfileChanged(plexHomeProfileId("account-2", HOME_USER))
@@ -342,6 +362,20 @@ class SeerrAccountsTest {
         assertNull(accounts.client.value)
         accounts.onActiveProfileChanged("profile-without-seerr")
         assertNull(accounts.session.value)
+    }
+
+    @Test
+    fun aFailedReadOfTheStoredSessionBindsNothingAndKeepsItForTheNextTime() = runTest {
+        val secrets = FailingSecretStore(storedStale()).apply { failReads = true }
+        val accounts = accounts(MockServer(this) { json(user()) }, secrets)
+
+        accounts.onActiveProfileChanged(PROFILE)
+        assertNull(accounts.session.value)
+        assertNull(accounts.client.value)
+
+        secrets.failReads = false
+        accounts.onActiveProfileChanged(PROFILE)
+        assertEquals("stored-cookie", accounts.session.value?.cookie)
     }
 
     @Test

@@ -82,6 +82,7 @@ class SeerrHttp(baseUrl: String, private val http: HttpClient, cookie: String? =
         }
 
     init {
+        LogRedaction.registerServerUrl(this.baseUrl)
         this.cookie = cookie
     }
 

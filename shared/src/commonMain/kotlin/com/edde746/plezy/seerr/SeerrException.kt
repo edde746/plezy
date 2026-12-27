@@ -38,6 +38,9 @@ sealed class SeerrException(override val message: String, cause: Throwable? = nu
         override val display: String? get() = null
     }
 
+    /** Seerr took a request but had nothing left to request (HTTP 202): no request was made. */
+    class NothingToRequest(message: String, override val display: String) : SeerrException(message)
+
     /**
      * Seerr's permission middleware refused a live session the action's permission bit. Its answer is the same as a
      * session rejection's; only the `GET /auth/me` probe tells them apart. The session stays linked.

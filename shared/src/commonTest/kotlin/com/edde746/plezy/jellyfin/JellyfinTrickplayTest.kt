@@ -19,8 +19,10 @@ class JellyfinTrickplayTest {
         JellyfinUrls.trickplayTile("http://jf", "tok-abc", "ApiKey", "dev", "item-99", width, sheet, sourceId)
     }
 
-    private fun make(manifest: Map<Int, TrickplayInfo> = mapOf(320 to info()), warmed: MutableList<String>? = null) =
-        JellyfinTrickplay.create(manifest, warm = warmed?.let { list -> { u: String -> list += u } }, sheetUrl = url(null))!!
+    private fun make(manifest: Map<Int, TrickplayInfo> = mapOf(320 to info())) = JellyfinTrickplay.create(manifest, sheetUrl = url(null))!!
+
+    /** The sheets named to load ahead ([ScrubFrame.SheetTile.nextSheetUrl]) as the scrub passes [seconds]. */
+    private fun JellyfinTrickplay.nextSheets(vararg seconds: Int) = seconds.map { frameAt(it.seconds)!!.nextSheetUrl }
 
     private fun ScrubFrame.SheetTile.cell() = Triple(sheetColumns.let { 0 } + tileColumn, tileRow, sheetUrl.substringAfter("/Trickplay/").substringBefore('?'))
 
@@ -67,27 +69,19 @@ class JellyfinTrickplayTest {
 
     private val small = mapOf(320 to info(tileWidth = 2, tileHeight = 2, thumbnailCount = 12))
 
-    @Test fun warmsNextSheetScrubbingForward() {
-        val warmed = mutableListOf<String>()
-        val svc = make(small, warmed)
-        svc.frameAt(0.seconds)
-        svc.frameAt(4.seconds)
-        assertEquals(listOf(svc.sheetUrl(1), svc.sheetUrl(2)), warmed)
+    @Test fun namesTheNextSheetScrubbingForward() {
+        val svc = make(small)
+        assertEquals(listOf<String?>(svc.sheetUrl(1), svc.sheetUrl(2)), svc.nextSheets(0, 4))
     }
 
-    @Test fun warmsPreviousSheetScrubbingBackward() {
-        val warmed = mutableListOf<String>()
-        val svc = make(small, warmed)
-        svc.frameAt(8.seconds)
-        svc.frameAt(4.seconds)
-        assertEquals(listOf(svc.sheetUrl(0)), warmed)
+    @Test fun namesThePreviousSheetScrubbingBackward() {
+        val svc = make(small)
+        assertEquals(listOf(null, svc.sheetUrl(0)), svc.nextSheets(8, 4))
     }
 
-    @Test fun neverWarmsPastEitherEnd() {
-        val warmed = mutableListOf<String>()
-        val svc = make(small, warmed)
-        listOf(0, 4, 8).forEach { svc.frameAt(it.seconds) }
-        assertFalse(svc.sheetUrl(3) in warmed)
+    @Test fun namesNoSheetPastEitherEnd() {
+        val svc = make(small)
+        assertEquals(listOf(svc.sheetUrl(1), svc.sheetUrl(2), null, svc.sheetUrl(0), null), svc.nextSheets(0, 4, 8, 4, 0))
     }
 
     @Test fun aManifestWithoutIntervalCountOrTilesHasNoFrame() {
@@ -97,10 +91,10 @@ class JellyfinTrickplayTest {
         }
     }
 
-    @Test fun scrubbingWithinASheetWarmsItsNeighbourOnce() {
-        val warmed = mutableListOf<String>()
-        val svc = make(small, warmed)
-        listOf(0, 1, 2, 3, 1).forEach { svc.frameAt(it.seconds) }
-        assertEquals(listOf(svc.sheetUrl(1)), warmed)
+    /** Either way within a sheet: the direction it was entered in counts, so a UI that misses a frame still learns it. */
+    @Test fun aSheetKeepsItsNeighbourWhileTheScrubStaysInIt() {
+        val svc = make(small)
+        assertEquals(List(5) { svc.sheetUrl(1) }, svc.nextSheets(0, 1, 2, 3, 1))
+        assertEquals(List(3) { svc.sheetUrl(2) }, svc.nextSheets(4, 7, 5))
     }
 }

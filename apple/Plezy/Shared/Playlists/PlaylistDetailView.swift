@@ -173,6 +173,11 @@ struct PlaylistDetailView: View {
         }
         .padding(.vertical, 8)
         .shelfFocusSection()
+        #if os(tvOS)
+        // Up from the first row lands on Play, not on whichever action stands over the row's middle (Delete); in Edit
+        // mode, on the action nearest.
+        .defaultFocus($focus, state.canPlay && !state.editing ? Self.playKey : nil, priority: .userInitiated)
+        #endif
     }
 
     private func actions(_ state: PlaylistDetailState, _ store: PlaylistDetailStore, _ level: ActionLevel) -> some View {

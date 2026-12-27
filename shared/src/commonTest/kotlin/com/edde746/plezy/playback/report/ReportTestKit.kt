@@ -6,6 +6,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.servers.WatchPatchPromotion
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -117,11 +118,30 @@ internal open class ReportingBackend(
     }
 }
 
-/** An offline queue that records `serverId:itemId@offset/duration`. */
+/** An offline queue that records `serverId:itemId@offset/duration`; from 90 % on the item counts as watched. */
 internal class RecordingOfflineQueue : OfflineProgressQueue {
     val queued = mutableListOf<String>()
-    override suspend fun queueProgress(serverId: ServerId, itemId: String, viewOffsetMs: Long, durationMs: Long?) {
+
+    /** What each queued position said of its playback, in order: its watch recorded already, the trackers told. */
+    val watchRecorded = mutableListOf<Boolean>()
+    val trackersTold = mutableListOf<Boolean>()
+
+    /** Holds the next position while open. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun queueProgress(
+        serverId: ServerId,
+        itemId: String,
+        viewOffsetMs: Long,
+        durationMs: Long?,
+        watchRecorded: Boolean,
+        trackersTold: Boolean,
+    ): Boolean {
+        gate?.also { gate = null }?.await()
         queued += "$serverId:$itemId@$viewOffsetMs/$durationMs"
+        this.watchRecorded += watchRecorded
+        this.trackersTold += trackersTold
+        return durationMs != null && WatchedRule.Plex().isWatched(viewOffsetMs, durationMs)
     }
 }
 

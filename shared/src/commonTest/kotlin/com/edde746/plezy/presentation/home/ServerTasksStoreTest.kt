@@ -25,6 +25,9 @@ private class FakeTaskServers : ServerTaskServers {
     var inFlight = 0
     var maxInFlight = 0
     var fail = false
+
+    /** The servers that fail alone. */
+    var down = emptySet<ServerId>()
     val cancelled = mutableListOf<String>()
     var cancelAttempts = 0
     var refuse = false
@@ -35,7 +38,7 @@ private class FakeTaskServers : ServerTaskServers {
         maxInFlight = maxOf(maxInFlight, inFlight)
         try {
             delay(LATENCY)
-            check(!fail) { "server error" }
+            check(!fail && serverId !in down) { "server error" }
             return tasks[serverId].orEmpty().toList()
         } finally {
             inFlight--
@@ -176,6 +179,29 @@ class ServerTasksStoreTest {
         servers.fail = false
         advanceTimeBy(poll + latency)
         assertEquals(4, servers.fetches)
+    }
+
+    @Test
+    fun `a server that fails keeps the tasks it showed while the others follow theirs`() = runTest {
+        val servers = FakeTaskServers()
+        val (alpha, beta) = listOf(ServerId("alpha"), ServerId("beta"))
+        servers.list.value = listOf(NamedServer(alpha, "Alpha"), NamedServer(beta, "Beta"))
+        servers.tasks[alpha] = mutableListOf(task("a"))
+        servers.tasks[beta] = mutableListOf(task("b"))
+        servers.down = setOf(alpha)
+        val store = store(servers)
+        fun shown() = store.state.value.groups.associate { it.name to it.tasks.map { task -> task.uuid } }
+
+        store.toggle()
+        advanceTimeBy(latency + 1)
+        assertEquals(mapOf("Beta" to listOf("b")), shown(), "one server failing leaves the others' tasks")
+
+        servers.down = emptySet()
+        advanceTimeBy(poll + latency)
+        servers.down = setOf(alpha)
+        servers.tasks[beta] = mutableListOf(task("c"))
+        advanceTimeBy(poll + latency)
+        assertEquals(mapOf("Alpha" to listOf("a"), "Beta" to listOf("c")), shown())
     }
 
     @Test

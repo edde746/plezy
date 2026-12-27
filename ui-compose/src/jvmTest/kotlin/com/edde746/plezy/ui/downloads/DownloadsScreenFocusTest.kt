@@ -77,7 +77,7 @@ class DownloadsScreenFocusTest {
     fun retryFailedShowsOnlyWhileADownloadFailedAndHandsFocusToSyncRules() = runComposeUiTest {
         val failed = DownloadsUiState(retryFailed = true)
         var state by androidx.compose.runtime.mutableStateOf(failed)
-        setContent { frame { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, { null }, actions) } }
+        setContent { frame { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, actions) } }
                 onAllNodesWithText(DownloadsTab.MUSIC.label)[0].requestFocus()
         onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         onNodeWithContentDescription(failed.retryFailedLabel).assertIsFocused()
@@ -95,7 +95,7 @@ class DownloadsScreenFocusTest {
         val state = moviesState(4)
         setContent {
             CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
-                TvFrame(back) { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, { null }, actions) }
+                TvFrame(back) { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, actions) }
             }
         }
         val chip = onNode(hasText(state.tab!!.options.filtersLabel) and hasClickAction())
@@ -168,7 +168,7 @@ class DownloadsScreenFocusTest {
     )
 
     private fun ComposeUiTest.screen(state: DownloadsUiState, list: Boolean = false) = setContent {
-        frame(list) { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, { null }, actions) }
+        frame(list) { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, actions) }
     }
 
     @androidx.compose.runtime.Composable

@@ -5,6 +5,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.profiles.ProfilePinPrompt
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.strings.T
@@ -37,9 +38,6 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
 
     private val queue = DeepLinks(scope, ::report, { returnFromExternalPlayer(it) })
 
-    /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
-    val selectsProfile: Boolean get() = queue.selectsProfile
-
     /** Takes a link the OS handed the app. */
     fun open(url: String) = queue.receive(url)
 
@@ -62,8 +60,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
      * downloaded copies, no wait for a server while [isOffline], the connected Plex catalog ([plexCatalog]) for a
      * catalogue link's Plex GUID) and handed to [launch] once the screens are the profile's ([screensFor]) and the app
      * is [entered] (read again at each of [enteredChanges]), external player returns to [externalPlayerReturn]. A
-     * link's profile switch first ends the video playing ([beforeSwitch]), so its last progress report goes out as the
-     * profile it played for.
+     * link's profile switch, its PIN accepted, first ends the video playing ([beforeSwitch]), so its last progress
+     * report goes out as the profile it played for; backing out of the PIN leaves the video.
+     * Under the picker a return owes ([picking]) a link picks its profile, and [picked] closes the picker.
      */
     internal fun start(
         servers: AppServers,
@@ -73,6 +72,8 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         beforeSwitch: suspend () -> Unit,
         screensFor: suspend (profileId: String) -> Unit,
         entered: () -> Boolean,
+        picking: () -> Boolean,
+        picked: suspend () -> Unit,
         enteredChanges: Flow<*>,
         launch: suspend (DeepLink, PlayLinkResolver) -> Unit,
         externalPlayerReturn: suspend (String) -> Unit,
@@ -81,12 +82,22 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         returnFromExternalPlayer = externalPlayerReturn
         queue.host = object : LinkProfiles {
             override val entered: Boolean get() = entered()
+            override val picking: Boolean get() = picking()
             override val profiles: List<Profile> get() = profiles.profiles.value
             override val activeProfileId: String? get() = profiles.active.value?.id
 
             override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
-                beforeSwitch()
-                return profiles.switchProfile(profile, profiles.pinPrompt ?: { _, _ -> null })
+                // Only a choice made in the picker, its PIN typed over it, closes it: not one from before the return.
+                var inPicker = this.picking
+                val prompt: ProfilePinPrompt = { target, incorrect ->
+                    // In the picker a wrong PIN ends the link; the viewer goes on there.
+                    if (incorrect && inPicker) null else profiles.pinPrompt?.invoke(target, incorrect)?.also { inPicker = this.picking }
+                }
+                val result = profiles.switchProfile(profile, prompt) {
+                    if (profile.id != activeProfileId) beforeSwitch()
+                }
+                if (result == ProfileSwitchResult.SWITCHED && inPicker) picked()
+                return result
             }
 
             override val switchCommitted: Boolean get() = profiles.switching.value

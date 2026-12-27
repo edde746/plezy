@@ -6,6 +6,7 @@ import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.plex.PlexMetadataType
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.presentation.livetv.LiveTvRecordingsTab
 import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
@@ -90,6 +91,8 @@ class RecordingsStore(
     private var use24HourClock: Boolean,
     appForeground: StateFlow<Boolean>,
     parentScope: CoroutineScope,
+    /** A recording was cancelled or a rule changed here: the guide's airings carry their rules. */
+    private val onChanged: () -> Unit = {},
     private val now: () -> Instant = { Clock.System.now() },
     private val utcOffset: (Long) -> Int = ::localUtcOffsetSeconds,
 ) : LiveTvRecordingsTab {
@@ -199,7 +202,10 @@ class RecordingsStore(
         scope.launch {
             val change = action.change()
             update { it.copy(message = change.message) }
-            if (change.done) reload().join()
+            if (change.done) {
+                onChanged()
+                reload().join()
+            }
             action.busy -= action.key
             publish()
         }
@@ -229,7 +235,10 @@ class RecordingsStore(
         val options = RecordOptionsStore(rule.client, serverSettings, RecordOptionsMode.Edit(rule.rule), scope) { outcome ->
             state.value.recordOptions?.release()
             update { it.copy(recordOptions = null, message = editOutcomeMessage(outcome) ?: it.message) }
-            if (outcome == RecordOutcome.UPDATED) reload()
+            if (outcome == RecordOutcome.UPDATED) {
+                onChanged()
+                reload()
+            }
         }
         update { it.copy(recordOptions = options) }
     }
@@ -271,6 +280,8 @@ class RecordingsStore(
                 loadedRules += Rule("$key\u0000$equal", client, rule)
             }
         }
+        // A refresh no server answered keeps the lists.
+        if (answered && !anyAnswered && otherError && !adminError) return
         grabs = loadedGrabs.sortedBy { it.operation.program?.beginsAt ?: 0 }
         rules = loadedRules.sortedWith(compareBy<Rule> { it.rule.type ?: 0 }.thenBy { it.rule.title.orEmpty() })
         answered = anyAnswered
@@ -329,7 +340,11 @@ class RecordingsStore(
     private fun ruleRow(rule: Rule): RuleRow {
         val subscription = rule.rule
         val parts = listOfNotNull(
-            if (subscription.type == MediaSubscription.TYPE_SERIES) T.liveTv.recordSeries else T.liveTv.recordEpisode,
+            when (subscription.type) {
+                MediaSubscription.TYPE_SERIES -> T.liveTv.recordSeries
+                PlexMetadataType.MOVIE -> null
+                else -> T.liveTv.recordEpisode
+            },
             subscription.airingsType?.takeIf { it.isNotEmpty() },
             subscription.grabOperations.size.takeIf { it > 0 }?.let(T.liveTv::recordingsCount),
         )

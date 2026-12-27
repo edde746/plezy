@@ -26,6 +26,7 @@ import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.RefreshPacer
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -224,6 +225,18 @@ class DiscoverStore(
             libraryContent.events.collect { if (it.hasChanges && !closed) pacer.schedule() }
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { removals.collect(::onRemoval) }
+        watchState?.let { known -> scope.launch(start = CoroutineStart.UNDISPATCHED) { known.changes.collect { settleHubs(known) } } }
+    }
+
+    /**
+     * Writes the marks the servers took into the hubs' items: Continue Watching, read more often, retires their patches
+     * for everyone ([WatchStateStore.settled]).
+     */
+    private fun settleHubs(known: WatchStateStore) {
+        val settled = hubs.map { it.copy(items = known.settled(it.items)) }
+        if (settled == hubs) return
+        hubs = settled
+        publish()
     }
 
     /**
@@ -289,6 +302,17 @@ class DiscoverStore(
     }
 
     /**
+     * The servers took the watch state queued offline: as [onShown], once the passes under way, which may have read them
+     * before, are in.
+     */
+    fun onWatchStateReplayed() {
+        scope.launch {
+            coordinator.requestDelta(emptySet()).await()
+            onShown()
+        }
+    }
+
+    /**
      * The servers online now: one that came online mid-session is fetched alone and merged (everything reloads when
      * nothing loaded yet). Ignored while the profile binder runs, which primes its own load when it settles.
      */
@@ -325,8 +349,8 @@ class DiscoverStore(
         val fetched = aggregation.getOnDeckFromAllServers(hiddenLibraryKeys = hiddenLibraries.hiddenLibraryKeys)
         if (closed) return emptyList()
         recordObservations(observation, fetched.observedItems, fetched.succeededServerIds)
-        copies = copies + fetched.copies
-        return fetched.items
+        copies = copies + observation.land(fetched.copies)
+        return observation.land(fetched.items)
     }
 
     /**
@@ -346,6 +370,7 @@ class DiscoverStore(
     }
 
     private suspend fun refreshHubItem(serverId: ServerId, itemId: String, key: String) {
+        val observation = beginObservation()
         val updated = try {
             servers.client(serverId)?.fetchItem(itemId)
         } catch (e: CancellationException) {
@@ -353,7 +378,7 @@ class DiscoverStore(
         } catch (e: Exception) {
             Log.w(TAG, e) { "Refreshing $key failed; the next load brings it" }
             null
-        } ?: return
+        }?.let { observation.land(listOf(it)).single() } ?: return
         if (closed) return
         replaceHubs(hubs.map { hub -> if (hub.items.none { it.globalKey == key }) hub else hub.copy(items = hub.items.map { if (it.globalKey == key) updated else it }) })
         publish()
@@ -446,7 +471,7 @@ class DiscoverStore(
                 // server can answer yet: Home stays loading until the profile's own store takes over. A profile whose
                 // servers are all unreachable shows the error with Retry.
                 if (profileId == null && previousOnDeck.isEmpty() && previousHubs.isEmpty()) return
-                fail(T.errors.unableToLoad(T.discover.title))
+                fail(T.errors.unableToLoad(T.common.home))
                 return
             }
             hiddenLibraries.ensureInitialized()
@@ -477,7 +502,7 @@ class DiscoverStore(
             observedServers += fetchedOnDeck.succeededServerIds
             if (closed) return
             fun finishOnDeck(items: List<MediaItem>, copies: Map<String, List<MediaItem>>) {
-                commitOnDeck(items, copies)
+                commitOnDeck(observation.land(items), observation.land(copies))
                 missing += fetchedOnDeck.failedServerIds
                 expectedCommit++
                 onDeckLoad = DiscoverLoad.LOADED
@@ -525,7 +550,7 @@ class DiscoverStore(
             }
             if (onDeckFailedEverywhere && fetchedHubs.succeededServerIds.isEmpty() && fetchedHubs.failedServerIds.isNotEmpty()) {
                 // Every server tried failed and none answered: the error with Retry, not an empty Home.
-                fail(T.errors.unableToLoad(T.discover.title))
+                fail(T.errors.unableToLoad(T.common.home))
                 return
             }
             if (onDeckFailedEverywhere) {
@@ -533,9 +558,9 @@ class DiscoverStore(
                 finishOnDeck(emptyList(), emptyMap())
             }
 
-            val sorted = withoutPlaybackHubs(fetchedHubs.hubs).toMutableList()
+            val sorted = withoutPlaybackHubs(fetchedHubs.hubs).map { it.copy(items = observation.land(it.items)) }.toMutableList()
             sortMediaHubsByLibraryOrder(sorted, libraries.value)
-            replaceHubs(sorted)
+            replaceHubs(hubsWithoutHiddenLibraries(sorted, hiddenLibraries.hiddenLibraryKeys))
             missing += fetchedHubs.failedServerIds
             // Said with the rows that leave those servers out, so the notice never comes in under rows already drawn.
             failedServerIds = missing
@@ -552,7 +577,7 @@ class DiscoverStore(
         } catch (e: Exception) {
             if (closed) return
             Log.e(TAG, e) { "Loading Home failed" }
-            fail(localizedLoadErrorText(e, T.discover.title))
+            fail(localizedLoadErrorText(e, T.common.home))
         } finally {
             lastOutcome = outcome
             if (cleared && commitRevision == expectedCommit && !closed) {
@@ -601,7 +626,7 @@ class DiscoverStore(
             if (closed) return
             if (freshOnDeck != null) {
                 val hadMore = hasMore
-                val merged = aggregation.mergeContinueWatching(onDeck, freshOnDeck.items, copies, freshOnDeck.copies, PROBE_LIMIT)
+                val merged = aggregation.mergeContinueWatching(onDeck, observation.land(freshOnDeck.items), copies, observation.land(freshOnDeck.copies), PROBE_LIMIT)
                 if (closed) return
                 commitOnDeck(merged.items, merged.copies)
                 // The kept list is already cut, so the merge can't see rows past it: a "more" stays.
@@ -613,9 +638,10 @@ class DiscoverStore(
                 // A server whose promoted hubs failed keeps its rows, and its music rows can still come: those it shows already stay as they are.
                 val kept = hubs.filter { it.serverId == null || it.serverId !in answered }
                 val shown = kept.mapTo(HashSet()) { it.serverId to it.id }
-                val merged = (kept + withoutPlaybackHubs(freshHubs.hubs).filter { (it.serverId to it.id) !in shown }).toMutableList()
+                val fresh = withoutPlaybackHubs(freshHubs.hubs).filter { (it.serverId to it.id) !in shown }
+                val merged = (kept + fresh.map { it.copy(items = observation.land(it.items)) }).toMutableList()
                 sortMediaHubsByLibraryOrder(merged, libraries.value)
-                replaceHubs(merged)
+                replaceHubs(hubsWithoutHiddenLibraries(merged, hiddenLibraries.hiddenLibraryKeys))
                 loadedHubServerIds = loadedHubServerIds + freshHubs.succeededServerIds - freshHubs.failedServerIds - freshHubs.cancelledServerIds
             }
             failedServerIds = failedServerIds - fullyLoadedServerIds
@@ -648,7 +674,7 @@ class DiscoverStore(
             }
             loadedOnDeckServerIds = fetched.authoritative()
             if (fetched.succeededServerIds.isEmpty()) return
-            commitOnDeck(fetched.items, fetched.copies)
+            commitOnDeck(observation.land(fetched.items), observation.land(fetched.copies))
             recordObservations(observation, fetched.observedItems, fetched.succeededServerIds)
             publish()
             syncShelf(onDeck)
@@ -669,6 +695,11 @@ class DiscoverStore(
     private fun onHiddenLibrariesChanged(keys: Set<String>) {
         if (keys == lastSeenHiddenKeys) return
         lastSeenHiddenKeys = keys
+        // Its titles leave at once; the load brings what takes their places, and the rows of a library shown again.
+        val before = onDeck
+        filterCurrentContentForHiddenLibraries()
+        publish()
+        if (onDeck != before) syncShelf(onDeck)
         load()
     }
 
@@ -731,7 +762,7 @@ class DiscoverStore(
                 Log.w(TAG, e) { "Refreshing ${item.globalKey} failed" }
                 null
             } ?: continue
-            fresh[item.globalKey] = mergeFetchedMediaItem(fetched, event.serverId, item)
+            fresh[item.globalKey] = observation.land(listOf(mergeFetchedMediaItem(fetched, event.serverId, item))).single()
         }
         if (closed || fresh.isEmpty()) return
         recordObservations(observation, fresh.values.map { ObservedRow(it, client.cacheServerId) }, setOf(event.serverId))
@@ -828,13 +859,17 @@ class DiscoverStore(
      * place and the rest after them in their own order, each merged row showing the copy it shows now while it still
      * holds it.
      */
-    private fun commitOnDeck(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
+    /** Commits [fetched], without what was hidden while it was on its way. */
+    private fun commitOnDeck(fetched: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
+        val hidden = hiddenLibraries.hiddenLibraryKeys
+        val rows = fetched.filter { it.isVisible(hidden) }
         if (reorder) {
             applyOnDeck(rows, groups)
         } else {
             val (kept, keptGroups) = keepingShownCopies(rows, groups)
             applyOnDeck(keepingOrder(kept, keptGroups), keptGroups)
         }
+        if (hidden.isNotEmpty()) keepCopies { it.isVisible(hidden) }
         reorder = false
     }
 
@@ -916,9 +951,14 @@ class DiscoverStore(
         mutableShelf.value = items
     }
 
-    private class Observation(val watermark: Long, val epoch: Any)
+    private class Observation(val watermark: Long, val epoch: Any, val landing: WatchLanding)
 
-    private fun beginObservation(): Observation? = watchState?.let { Observation(it.observationWatermark, it.observationEpoch) }
+    private fun beginObservation(): Observation? = watchState?.let { Observation(it.observationWatermark, it.observationEpoch, it.landing()) }
+
+    /** The [items] read since the observation began, over what the servers took of the watch state meanwhile. */
+    private fun Observation?.land(items: List<MediaItem>): List<MediaItem> = this?.landing?.invoke(items) ?: items
+
+    private fun Observation?.land(copies: Map<String, List<MediaItem>>): Map<String, List<MediaItem>> = copies.mapValues { land(it.value) }
 
     /** Tells the overlay which rows a committed pass re-observed, so stale local patches yield to the fresh rows. */
     private fun recordObservations(observation: Observation?, rows: List<ObservedRow>, answered: Set<ServerId>) {

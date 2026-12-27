@@ -122,10 +122,12 @@ data class DownloadsOptionsState(
  * A downloads content tab's grouping, sort and filters ([state]), restored from and saved to [prefs] under the tab's
  * section. Filters keep only the downloads' fields (unwatched, library) and never take the legacy shared library
  * filters; a stored library value is kept even before the downloads load (it then matches nothing until cleared).
+ * Choices are saved for [profileId], the profile whose screen this is, though another is active by the time a save
+ * runs (null: the active one).
  *
  * Call everything on the main thread.
  */
-class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs, private val scope: CoroutineScope) {
+class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs, private val profileId: String?, private val scope: CoroutineScope) {
     private val sectionId = requireNotNull(tab.sectionId) { "$tab has no options" }
     private val mutableState = MutableStateFlow(DownloadsOptionsState(tab.groupings.first()))
     val state: StateFlow<DownloadsOptionsState> = mutableState.asStateFlow()
@@ -189,7 +191,7 @@ class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs
     fun selectGrouping(grouping: DownloadsGrouping) {
         if (grouping == mutableState.value.grouping || grouping !in tab.groupings) return
         mutableState.value = mutableState.value.copy(grouping = grouping)
-        save { prefs.setGrouping(sectionId, grouping.id) }
+        save { prefs.setGrouping(sectionId, grouping.id, profileId) }
     }
 
     /** Picks [sort]: the active one turns around, another starts in its own default direction. */
@@ -203,19 +205,19 @@ class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs
         val current = mutableState.value
         if (current.sort?.key == sort.key && current.sortDescending == descending) return
         mutableState.value = current.copy(sort = sort, sortDescending = descending)
-        save { prefs.setSort(sectionId, sort.key, descending) }
+        save { prefs.setSort(sectionId, sort.key, descending, profileId) }
     }
 
     /** Back to the items' own order; the stored sort goes too, so it can't come back. */
     fun clearSort() {
         mutableState.value = mutableState.value.copy(sort = null, sortDescending = false)
-        save { prefs.clearSort(sectionId) }
+        save { prefs.clearSort(sectionId, profileId) }
     }
 
     fun setFilters(filters: List<LibraryFilter>) {
         if (filters == mutableState.value.filters) return
         mutableState.value = mutableState.value.copy(filters = filters.toList())
-        save { prefs.setFilters(filters, sectionId) }
+        save { prefs.setFilters(filters, sectionId, profileId) }
     }
 
     /** The filtered-empty state's action, and the filters' Clear all. */

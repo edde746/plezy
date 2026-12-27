@@ -121,18 +121,14 @@ class DownloadManagerServiceReportsTest {
         storageFailureStopsEverything("Download storage capacity could not be determined")
 
     @Test
-    fun `downloads stopped by the reset after storage exhaustion stay failed with the storage error`() = runTest {
+    fun `downloads stopped after storage exhaustion stay failed with the storage error`() = runTest {
         harness = DmsHarness.create()
         val first = downloadTask("task-1", globalKey)
         val second = downloadTask("task-2", "srv:item-2")
         seed(DOWNLOADING, taskId = first.taskId)
         seed(DOWNLOADING, taskId = second.taskId, key = "srv:item-2")
-        // The reset reports every task it stops as canceled.
-        downloader.resetHandler = {
-            downloader.callbacks.onStatus(TaskStatusUpdate(second, TaskStatus.CANCELED))
-            1
-        }
         started(harness.manager(downloader = downloader), first, second)
+        downloader.cancelHandler = { downloader.callbacks.onStatus(TaskStatusUpdate(second, TaskStatus.CANCELED)) }
 
         report(TaskStatusUpdate(first, TaskStatus.FAILED, TaskException.General("No space left on device")))
 
@@ -140,6 +136,25 @@ class DownloadManagerServiceReportsTest {
             assertEquals(FAILED.code, row(key).status, key)
             assertEquals(T.downloads.storageFull, row(key).error_message, key)
         }
+    }
+
+    @Test
+    fun `a full device stops the running tasks and leaves a paused one what it has`() = runTest {
+        harness = DmsHarness.create()
+        val running = downloadTask("task-1", globalKey)
+        val paused = downloadTask("task-2", "srv:item-2")
+        started(harness.manager(downloader = downloader))
+        seed(DOWNLOADING, taskId = running.taskId)
+        seed(DownloadedMediaStatus.PAUSED, taskId = paused.taskId, key = "srv:item-2")
+        downloader.holds(running, paused)
+        downloader.cancelledIds.clear()
+
+        report(TaskStatusUpdate(running, TaskStatus.FAILED, TaskException.General("No space left on device")))
+
+        assertTrue("task-1" in downloader.cancelledIds)
+        assertFalse("task-2" in downloader.cancelledIds)
+        assertEquals(DownloadedMediaStatus.PAUSED.code, row("srv:item-2").status)
+        assertEquals("task-2", row("srv:item-2").bg_task_id)
     }
 
     /** [key] downloading until the downloader refuses it for storage, which stops the queue. */

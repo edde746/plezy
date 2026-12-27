@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,6 +66,29 @@ class DesktopPlayerAppsTest {
         assertEquals(listOf<Pair<ExternalPlayerAttempt?, ExternalLaunchStatus>>(null to ExternalLaunchStatus.NOT_INSTALLED), observed)
         assertEquals(ExternalLaunchStatus.LAUNCHED, launch(linux, "system_default"))
         assertEquals(listOf("open $url"), linux.did)
+    }
+
+    @Test
+    fun aPlayersOwnLinkReachesTheSystemAsItIsAndAFileOrPathDoesNot() {
+        val opened = mutableListOf<String>()
+        val system = DesktopSystem.Real(windows = true) { opened += it; true }
+        assertTrue(system.open("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"))
+        assertEquals(listOf("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"), opened)
+        val refused = listOf("file:///C:/setup.exe", "C:\\setup.exe", "\\\\host\\share\\setup.exe", "potplayer://http://srv/a\" /x \"b", "potplayer://http://srv/a\nb")
+        for (link in refused) assertFalse(system.open(link), link)
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun theSystemDefaultOpensOnlyAWebLinkWhateverSchemeTheStreamHas() {
+        val system = FakeSystem(ExternalPlayerPlatform.WINDOWS, schemes = setOf("ms-settings"))
+        fun play(stream: String) = runBlocking {
+            val attempts = KnownPlayers.attempts(KnownPlayers.systemDefault.choice, system.platform, stream, emptyMap())
+            DesktopPlayerApps(system).launch(ExternalPlayerLaunch(stream, attempts = attempts)) {}
+        }
+        assertEquals(ExternalLaunchStatus.NOT_INSTALLED, play("ms-settings:display"))
+        assertEquals(ExternalLaunchStatus.LAUNCHED, play(url))
+        assertEquals(listOf("open $url"), system.did)
     }
 
     @Test

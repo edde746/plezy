@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -147,13 +148,13 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
             )
             val server = state.server
             if (server == null) {
+                // Enabled while busy, so a remote's focus stays on it; the store ignores a second press.
                 PlezyButton(
                     T.addServer.findServer,
                     store::findServer,
                     Modifier.layoutProbe("addserver.find"),
                     style = ButtonStyle.PRIMARY,
                     icon = PlezyIcons.Search,
-                    enabled = enabled,
                     fill = true,
                 )
             } else {
@@ -182,13 +183,13 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
                     secure = true,
                     onSubmit = store::signIn,
                 )
+                // As Find server: enabled while busy, so focus stays on it through a refused sign-in.
                 PlezyButton(
                     T.addServer.signIn,
                     store::signIn,
                     Modifier.layoutProbe("addserver.signin"),
                     style = ButtonStyle.PRIMARY,
                     icon = PlezyIcons.Login,
-                    enabled = enabled,
                     fill = true,
                 )
                 if (state.quickConnectAvailable) {
@@ -339,7 +340,8 @@ fun EditConnectionScreen(store: EditConnectionStore, onBack: () -> Unit, modifie
                 multiLine = true,
                 onSubmit = store::save,
             )
-            PlezyButton(T.common.save, store::save, Modifier.layoutProbe("editconnection.save"), style = ButtonStyle.PRIMARY, enabled = !state.busy, fill = true)
+            // As Find server: enabled while busy.
+            PlezyButton(T.common.save, store::save, Modifier.layoutProbe("editconnection.save"), style = ButtonStyle.PRIMARY, fill = true, busy = state.busy)
             state.error?.let { InlineError(it, Modifier.layoutProbe("editconnection.error")) }
         }
     }
@@ -350,7 +352,8 @@ fun EditConnectionScreen(store: EditConnectionStore, onBack: () -> Unit, modifie
  * A text field of the account screens: [label] over it, [icon] before the text, [placeholder] while empty, [supporting]
  * or [error] under it. It keeps its own text and tells [onValueChange] each edit; a [value] the store sets otherwise
  * (an address filled in, the probe's addresses) replaces it. Enter (the keyboard's, or the soft keyboard's [imeAction])
- * runs [onSubmit], else moves on to the next control; Down leaves a one-line field. [secure] makes it a [PasswordField]. On
+ * runs [onSubmit], else moves on to the next control; Down leaves a one-line field, Tab and Shift+Tab a multi-line one too
+ * (no tab is typed in an address). [secure] makes it a [PasswordField]. On
  * TV the keyboard waits for Select ([rememberKeyboardOnSelect]) and the arrows leave the field ([remoteLeavesField]).
  */
 @Composable
@@ -403,6 +406,7 @@ internal fun AccountField(
                     true
                 }
                 Key.DirectionDown -> !multiLine && focusManager.moveFocus(FocusDirection.Down)
+                Key.Tab -> multiLine && focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                 else -> false
             }
         }

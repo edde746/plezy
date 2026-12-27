@@ -1,5 +1,10 @@
 package com.edde746.plezy.ui.libraries
 
+import androidx.compose.ui.Modifier
+import dev.edde746.focus.rememberFocus
+import com.edde746.plezy.ui.components.PlezyButton
+import androidx.compose.foundation.layout.Row
+import androidx.navigationevent.DirectNavigationEventInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -78,6 +83,10 @@ class LibrariesFocusTest {
     // Recommended's one hub, and the card whose menu is open.
     private var hubCards by mutableStateOf(CARDS.take(8))
     private var menuFor by mutableStateOf<String?>(null)
+    private val back = DirectNavigationEventInput()
+
+    // Genres among the tabs, its tiles two genres.
+    private var genres = false
 
     /** A tab that has loaded also starts on its chip: Left reaches the library chip, Down the first item, one move each. */
     @Test
@@ -282,6 +291,39 @@ class LibrariesFocusTest {
         assertEquals(nearest.boundsInRoot, focused.boundsInRoot, what)
     }
 
+    /** A genre picked on Genres puts focus on the first title it shows; Back returns to Genres, on that genre. */
+    @Test
+    fun aGenrePickedFocusesItsFirstTitleAndBackReturnsToIt() = runComposeUiTest {
+        genres = true
+        tab = LibraryTab.GENRES
+        libraries()
+        onNodeWithText("Drama").requestFocus()
+        key(Key.Enter)
+        onNode(card("Alpha")).assertIsFocused()
+        runOnIdle { back.backCompleted() }
+        waitForIdle()
+        onNodeWithText("Drama").assertIsFocused()
+        runOnIdle { assertEquals(LibraryTab.GENRES, tab) }
+    }
+
+    /** Going to Genres by its chip and back to Browse forgets the genre: Back then is not the genre's. */
+    @Test
+    fun leavingBrowseByItsChipForgetsTheGenre() = runComposeUiTest {
+        genres = true
+        tab = LibraryTab.GENRES
+        libraries()
+        onNodeWithText("Drama").requestFocus()
+        key(Key.Enter)
+        onNode(card("Alpha")).assertIsFocused()
+        tab = LibraryTab.GENRES
+        waitForIdle()
+        tab = LibraryTab.BROWSE
+        waitForIdle()
+        runOnIdle { back.backCompleted() }
+        waitForIdle()
+        runOnIdle { assertEquals(LibraryTab.BROWSE, tab) }
+    }
+
     private fun ComposeUiTest.key(key: Key) {
         onRoot().performKeyInput { pressKey(key) }
         waitForIdle()
@@ -293,16 +335,17 @@ class LibrariesFocusTest {
      * focus placement.
      */
     private fun ComposeUiTest.libraries() = setContent {
-        TvFrame {
+        TvFrame(back) {
             val memory = rememberFocusMemory()
             val focus = remember { LibrariesFocus(memory) }
+            GenrePickFocus(tab, focus, touch = false) { tab = LibraryTab.GENRES }
             // The tab's saved state (its rows' scroll), kept while covered as the navigation keeps a covered screen's.
             val saved = rememberSaveableStateHolder()
             val state = LibrariesUiState(
                 load = LibrariesLoad.CONTENT,
                 libraries = listOf(MOVIES),
                 selected = MOVIES,
-                tabs = listOf(LibraryTab.RECOMMENDED, LibraryTab.BROWSE, LibraryTab.COLLECTIONS, LibraryTab.PLAYLISTS),
+                tabs = listOf(LibraryTab.RECOMMENDED, LibraryTab.BROWSE, LibraryTab.COLLECTIONS, LibraryTab.PLAYLISTS) + listOfNotNull(LibraryTab.GENRES.takeIf { genres }),
                 tab = tab,
             )
             LibrariesBar(
@@ -325,7 +368,15 @@ class LibrariesFocusTest {
                 more = { PlezyIconButton(PlezyIcons.Refresh, "Refresh", onClick = {}) },
             ) {
                 if (!covered) saved.SaveableStateProvider(tab) {
-                    if (loaded && tab == LibraryTab.RECOMMENDED) {
+                    if (tab == LibraryTab.GENRES) {
+                        // Genres' tiles: one picked filters Browse and shows it, as the screen's store does.
+                        Row {
+                            for (genre in listOf("Comedy", "Drama")) {
+                                val key = itemKey("genre/$genre")
+                                PlezyButton(genre, { focus.pickGenre(key); tab = LibraryTab.BROWSE }, Modifier.rememberFocus(memory, key))
+                            }
+                        }
+                    } else if (loaded && tab == LibraryTab.RECOMMENDED) {
                         val hub = HubUi("recent", "Recently Added", hubCards, CardShape.POSTER, more = true)
                         HubShelves(listOf(hub), LocalAppearance.current, focus, onOpen = {}, onMenu = { menuFor = it.title }, onViewAll = { covered = true })
                         SideEffect { focus.report(tab, "${hub.id}/${CARDS.first().id}") }

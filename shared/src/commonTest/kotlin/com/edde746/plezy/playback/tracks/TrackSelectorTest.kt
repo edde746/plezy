@@ -44,6 +44,21 @@ class TrackSelectorTest {
     }
 
     @Test
+    fun `codes of one language match whatever region they carry`() {
+        assertTrue(languageMatches("pob", "por"))
+        assertTrue(languageMatches("zht", "chi"))
+        assertTrue(languageMatches("nob", "nor"))
+        assertFalse(languageMatches("nno", "nob"))
+    }
+
+    @Test
+    fun `profile audio prefers the region asked for`() {
+        val tracks = listOf(audio("1", lang = "por"), audio("2", lang = "pob"))
+        assertEquals(tracks[1], selector().findAudioTrackByProfile(tracks, profile(defaultAudioLanguage = "pt-BR")))
+        assertEquals(tracks[0], selector().findAudioTrackByProfile(tracks, profile(defaultAudioLanguage = "por")))
+    }
+
+    @Test
     fun `different languages do not match`() {
         assertFalse(languageMatches("en", "fr"))
         assertFalse(languageMatches("eng", "fre"))

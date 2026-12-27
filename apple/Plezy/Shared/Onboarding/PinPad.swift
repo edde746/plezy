@@ -77,7 +77,8 @@ struct TileButtonStyle: ButtonStyle {
 /// `message` (a wrong PIN), digits 0–9 and backspace, and Cancel (not on tvOS, where the remote's Back is the way out).
 /// Digit and Delete keys work from a keyboard; Back and Escape cancel. While `acceptsInput` is false the keys stay
 /// focusable, so focus stays on the pad, and show dimmed. In a tvOS `TrailingPanel` it lies on the panel's surface;
-/// focus goes to 1 when it shows (from the screen under the panel too). The message is announced as it shows.
+/// focus goes to 1 when it shows (from the screen under the panel too), and where no key takes focus to the pad itself.
+/// The message is announced as it shows.
 /// Accessibility identifiers: `pin.entered` (the dots), `pin.error`, `pin.digit.<0-9>`, `pin.backspace`, `pin.cancel`.
 struct PinPad<Header: View>: View {
     let title: String
@@ -96,6 +97,11 @@ struct PinPad<Header: View>: View {
     @Environment(\.isInSheet) private var inSheet
     #endif
     @FocusState private var focusedKey: Int?
+    #if os(macOS)
+    /// The pad takes the keys typed, as a text field does, where no button takes focus: the system's keyboard navigation
+    /// is off.
+    @FocusState private var typing: Bool
+    #endif
 
     /// A key's diameter: larger on a TV, read from across the room.
     private var keySize: CGFloat {
@@ -166,19 +172,25 @@ struct PinPad<Header: View>: View {
         }
         .background(inPanel ? Color.clear : Palette.background)
         .backAction(onCancel)
-        #if !os(tvOS)
+        #if os(macOS)
+        .focusable(!NSApp.isFullKeyboardAccessEnabled, interactions: .edit)
+        .focused($typing)
+        .focusEffectDisabled(!NSApp.isFullKeyboardAccessEnabled)
+        .onAppear { if NSApp.isFullKeyboardAccessEnabled { focusedKey = 1 } else { typing = true } }
         .onKeyPress(characters: .decimalDigits) { press in
             guard let digit = Int(press.characters) else { return .ignored }
             onDigit(digit)
             return .handled
         }
-        .onKeyPress(.delete) {
+        // A Mac's Delete key types DEL, not the backspace `.delete` stands for.
+        .onKeyPress(keys: [.delete, "\u{7F}"]) { _ in
             onBackspace()
             return .handled
         }
-        #endif
+        #elseif os(iOS)
+        .background { TypedPin(onDigit: onDigit, onBackspace: onBackspace) }
+        #else
         .onAppear { focusedKey = 1 }
-        #if os(tvOS)
         .firstFocus($focusedKey, to: 1)
         #endif
     }
@@ -222,3 +234,45 @@ struct PinPad<Header: View>: View {
         #endif
     }
 }
+
+#if os(iOS)
+/// A hardware keyboard's digits and Delete, typed into the pad: a UIKit view that is first responder while the pad shows,
+/// as SwiftUI gives no view but a text field the keys on iPhone and iPad. Every other key goes on (Escape to Cancel).
+private struct TypedPin: UIViewRepresentable {
+    let onDigit: (Int) -> Void
+    let onBackspace: () -> Void
+
+    func makeUIView(context: Context) -> KeyView { KeyView() }
+
+    func updateUIView(_ view: KeyView, context: Context) { view.pin = self }
+
+    final class KeyView: UIView {
+        var pin: TypedPin?
+
+        override var canBecomeFirstResponder: Bool { true }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            // Once SwiftUI's update has ended.
+            DispatchQueue.main.async { [weak self] in
+                if self?.window != nil { self?.becomeFirstResponder() }
+            }
+        }
+
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let others = presses.filter { press in
+                guard let key = press.key else { return true }
+                if key.keyCode == .keyboardDeleteOrBackspace {
+                    pin?.onBackspace()
+                } else if let digit = Int(key.characters), (0...9).contains(digit) {
+                    pin?.onDigit(digit)
+                } else {
+                    return true
+                }
+                return false
+            }
+            if !others.isEmpty { super.pressesBegan(others, with: event) }
+        }
+    }
+}
+#endif

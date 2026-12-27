@@ -2,6 +2,7 @@ package com.edde746.plezy.ui.focus
 
 import dev.edde746.focus.LocalSoftKeyboardShown
 import dev.edde746.focus.KeyboardOnSelect
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -15,12 +16,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.TvFrame
@@ -130,5 +133,35 @@ class KeyboardOnSelectTest {
         onNodeWithTag("password").performTextInput("secret")
         onRoot().performKeyInput { pressKey(Key.Enter) }
         runOnIdle { assertEquals("secret", signedInWith) }
+    }
+
+    /** Tab and Shift+Tab leave the multi-line Server URLs field for the controls around it; no tab is typed. */
+    @Test
+    fun tabLeavesAMultiLineField() = runComposeUiTest {
+        var urls = ""
+        setContent {
+            PlezyTheme {
+                Column {
+                    BasicTextField(TextFieldState(), Modifier.testTag("before"))
+                    AccountField(
+                        value = "",
+                        onValueChange = { urls = it },
+                        label = "Server URLs",
+                        probe = "urls",
+                        modifier = Modifier.focusRequester(field).testTag("urls"),
+                        multiLine = true,
+                    )
+                    BasicTextField(TextFieldState(), Modifier.testTag("after"))
+                }
+            }
+        }
+        runOnIdle { field.requestFocus() }
+        onNodeWithTag("urls").performTextInput("http://a")
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        onNodeWithTag("after").assertIsFocused()
+        runOnIdle { field.requestFocus() }
+        onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        onNodeWithTag("before").assertIsFocused()
+        runOnIdle { assertEquals("http://a", urls) }
     }
 }

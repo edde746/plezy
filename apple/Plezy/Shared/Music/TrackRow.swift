@@ -24,6 +24,8 @@ struct TrackRow: View {
     var onMenu: (() -> Void)?
     var onRemove: (() -> Void)?
     var removeLabel = T.shared.common.delete
+    /// Whether × takes a press now (a playlist takes one change at a time).
+    var removeEnabled = true
     /// The row's key in its list's focus state (the queue sheet puts focus on the current row).
     var focus: (binding: FocusState<String?>.Binding, key: String)?
     var id: String
@@ -85,6 +87,7 @@ struct TrackRow: View {
     private var trailing: some View {
         if let onRemove {
             RowRemoveButton(label: removeLabel, id: "\(id).remove", action: onRemove)
+                .disabled(!removeEnabled)
         } else if let onMenu {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
@@ -227,6 +230,8 @@ struct MoveModeHandle: View {
     let id: String
     let moving: Bool
     let moveMode: Bool
+    /// The last change still saves and no move starts: the handle dims, enabled, so it keeps the focus it has.
+    var waiting = false
     let onSelect: () -> Void
     let onStep: (Int32) -> Void
 
@@ -241,6 +246,7 @@ struct MoveModeHandle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: Radius.medium))
+        .opacity(waiting ? 0.5 : 1)
         .disabled(moveMode && !moving)
         .onMoveCommand { direction in
             guard moving else { return }

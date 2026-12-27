@@ -89,11 +89,12 @@ targetTemplates:
         INFOPLIST_PREPROCESS: YES
         INFOPLIST_OTHER_PREPROCESSOR_FLAGS: -traditional -Wno-invalid-pp-token
         INFOPLIST_KEY_CFBundleDisplayName: Plezy
-        # The local network prompt's purpose (iPhone, iPad; the Mac from macOS 15): reaching a media server at home. This English text is the key's base value; the prompt shows i18n's app.localNetworkUsage in
+        # The local network prompt's purpose (iPhone, iPad; the Mac from macOS 15): reaching a media server and cast devices at home. This English text is the key's base value; the prompt shows i18n's app.localNetworkUsage in
         # the app's language, from the InfoPlist.strings the Kotlin phase below copies in.
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Plezy connects to your media servers on your local network.
-        # Export compliance: Plezy's own code only hashes, and its encryption is HTTPS (URLSession,
-        # and MPVKit's OpenSSL for FFmpeg's streams), which is exempt; App Store Connect then asks nothing at upload.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Plezy connects to your media servers and cast devices on your local network.
+        # Export compliance: its encryption is HTTPS (URLSession, and MPVKit's OpenSSL for FFmpeg's streams) and the
+        # cast links' AES-GCM and ECDH, which are the system's own (CryptoKit): both exempt, so App Store Connect asks
+        # nothing at upload.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         # Where the build is distributed (Info.plist's PlezyFlavor, a BuildFlavor name): the App Store's iOS and tvOS
         # builds by default; the release workflow builds the GitHub release's IPA with PLEZY_APPLE_FLAVOR=SIDELOADED, and the

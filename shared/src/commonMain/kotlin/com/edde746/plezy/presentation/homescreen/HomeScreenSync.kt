@@ -7,6 +7,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.strings.InterfaceLocale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
  * setting the app opens straight into the active profile, so the shelf shows nothing opening the app wouldn't. The
  * items are Home's Continue Watching ([continueWatching], every change Home commits, with the profile it was read for),
  * so the shelf shows what Home's row shows; a list read for another profile than the shelf's owner is dropped. The
- * poster settings (Hide Spoilers, Episode Poster) apply at each publish, and a change to them publishes again. Nothing
+ * poster settings (Hide Spoilers, Episode Poster) and the interface language (the heading's) apply at each publish, and
+ * a change to them publishes again. Nothing
  * runs without a home screen.
  */
 internal class HomeScreenSync(
@@ -42,9 +44,10 @@ internal class HomeScreenSync(
                 profiles,
                 continueWatching,
                 settings.observe(listOf(AppSettings.requireProfileSelectionOnOpen, AppSettings.hideSpoilers, AppSettings.episodePosterMode)),
-            ) { active, all, cw, values ->
+                InterfaceLocale.tag,
+            ) { active, all, cw, values, language ->
                 val askOnOpen = values[AppSettings.requireProfileSelectionOnOpen] && all.size > 1
-                Publication(active?.id, active != null && (!active.isPinProtected || !askOnOpen), cw, values[AppSettings.hideSpoilers], values[AppSettings.episodePosterMode])
+                Publication(active?.id, active != null && (!active.isPinProtected || !askOnOpen), cw, values[AppSettings.hideSpoilers], values[AppSettings.episodePosterMode], language)
             }.distinctUntilChanged().collect { p ->
                 shelf.sessionProfile?.let { if (it != p.profileId) shelf.endProfileSession(it) }
                 p.profileId?.let { shelf.beginProfileSession(it, p.mayPublish) }
@@ -60,5 +63,7 @@ internal class HomeScreenSync(
         val continueWatching: ContinueWatchingShelf?,
         val hideSpoilers: Boolean,
         val episodePosterMode: EpisodePosterMode,
+        /** The shelf's heading is in it. */
+        val language: String,
     )
 }

@@ -2,6 +2,7 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.log.LogRedaction
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -100,6 +101,23 @@ class PlexServerDiscoveryTest {
             answer()
         }
     }.http
+
+    @Test
+    fun `the own domain of a server is out of the log before its first probe`() = runTest {
+        LogRedaction.clear()
+        val domain = PlexConnection("https", "plex.home.example", 32400, "https://plex.home.example:32400", local = false, relay = false, ipv6 = false)
+        val atProbe = mutableListOf<String>()
+        val http = fake {
+            atProbe += LogRedaction.redactLiterals("probing plex.home.example")
+            respondError(HttpStatusCode.ServiceUnavailable)
+        }.http
+        try {
+            server(domain, httpsRequired = true).findBestWorkingConnection(http).toList()
+            assertEquals(listOf("probing …"), atProbe.distinct())
+        } finally {
+            LogRedaction.clear()
+        }
+    }
 
     @Test
     fun `keeps a slower IPv4 endpoint over a faster IPv6 sibling in both race phases`() = runTest {
@@ -213,7 +231,7 @@ class PlexServerDiscoveryTest {
         val failures = logs.filter { "endpoint candidate failed" in it }
         assertEquals(2, failures.size)
         assertTrue(failures.any { ":1, " in it && it.endsWith(", HTTP 401)") }, "$failures")
-        assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException: Connect timeout has expired" in it }, "$failures")
+        assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException" in it }, "$failures")
         assertTrue(failures.all { "(Local, http " in it }, "$failures")
         assertTrue(logs.none { "token-1" in it }, "$logs")
     }

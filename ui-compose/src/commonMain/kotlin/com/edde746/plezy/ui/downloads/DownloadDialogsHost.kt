@@ -116,7 +116,7 @@ fun DownloadDialogView(
             hint = dialog.hint,
             error = dialog.error,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            inputTransformation = { if (!asCharSequence().all(Char::isDigit)) revertAllChanges() },
+            inputTransformation = { if (!asCharSequence().all { it in '0'..'9' }) revertAllChanges() },
             submitLabel = dialog.confirmLabel,
             fieldProbe = "downloads.dialog.count",
             submitProbe = "downloads.dialog.confirm",

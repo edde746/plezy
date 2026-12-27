@@ -21,7 +21,10 @@ interface DownloadPlatform {
      */
     fun baseDirectoryPath(base: BaseDirectory): String
 
-    /** Where file tasks' bytes arrive before they move to their file; the downloader creates it. */
+    /**
+     * Where the bytes of file tasks into the app's own storage arrive before they move to their file; the downloader
+     * creates it. A task into a folder the user chose ([BaseDirectory.ROOT]) keeps them beside its file.
+     */
     val tempDirectory: String
 
     /** The volume holding [path] (its nearest existing directory); null when it can't be told. */
@@ -38,6 +41,12 @@ interface DownloadPlatform {
      * ([wifiOnly]). Android keeps its foreground worker running while active. Main thread.
      */
     fun onActive(active: Boolean, wifiOnly: Boolean) {}
+
+    /**
+     * No task is about to start: each one transfers, or waits for the network, its server or the user (or none is left).
+     * Said each time the downloader looked for the next one and found this. Main thread.
+     */
+    fun onSettled() {}
 
     /** A task's notification changed. Main thread. */
     fun notify(notification: TaskNotification) {}

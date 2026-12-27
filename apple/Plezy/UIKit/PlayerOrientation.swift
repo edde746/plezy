@@ -185,10 +185,12 @@ enum PlayerOrientation {
         }
     }
 
+    /// The app's window in use: of several in the foreground (an iPad's) the frontmost.
     static var activeScene: UIWindowScene? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .filter { !ExternalDisplay.isExternal($0.session.role) }
-        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let active = scenes.filter { $0.activationState == .foregroundActive }
+        return active.first { $0.traitCollection.activeAppearance == .active } ?? active.first ?? scenes.first
     }
 }
 

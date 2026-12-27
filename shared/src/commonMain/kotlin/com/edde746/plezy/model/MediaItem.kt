@@ -40,6 +40,8 @@ data class MediaItem(
     val parentThumbPath: String? = null,
     val parentIndex: Int? = null,
     val index: Int? = null,
+    /** The last episode of a file that holds several, [index] being its first; else null. */
+    val indexEnd: Int? = null,
     val grandparentId: String? = null,
     val grandparentTitle: String? = null,
     val grandparentThumbPath: String? = null,

@@ -94,6 +94,32 @@ class RecordingsStoreTest {
     }
 
     @Test
+    fun aRefreshNoServerAnswersKeepsTheLists() = runTest {
+        val server = Server("server-a")
+        server.liveTv.scheduled = { emptyList() }
+        server.liveTv.rules = { _, _ -> listOf(RULE) }
+        val store = store(server)
+        runCurrent()
+
+        server.liveTv.rules = { _, _ -> error("offline") }
+        store.reload()
+        runCurrent()
+
+        assertEquals(listOf(RULE.title), lists(store).rules.map { it.title })
+    }
+
+    @Test
+    fun aMoviesRuleIsNotCalledAnEpisode() = runTest {
+        val server = Server("server-a")
+        server.liveTv.scheduled = { emptyList() }
+        server.liveTv.rules = { _, _ -> listOf(MediaSubscription(key = "rule-2", type = 1, title = "Heat")) }
+        val store = store(server)
+        runCurrent()
+
+        assertEquals("", lists(store).rules.single().subtitle)
+    }
+
+    @Test
     fun selectingTheTabReloadsAtOnceAndTheGateRefreshesEveryThirtySeconds() = runTest {
         val server = Server("server-a")
         var loads = 0

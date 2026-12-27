@@ -324,6 +324,66 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(5, { !self.element("player.stillWatching").exists }) { fail("Continue leaves the question up") }
     }
 
+    #if os(iOS)
+    /// The options menu tells the sleep timer's time as it opens, paused since the timer was set, when nothing but the
+    /// time changes: 15 minutes set, 20 s later its entry shows less than that.
+    func testAPausedPlayersMenuTellsTheTimeLeft() throws {
+        try openPlayer()
+        pickOption(label: "Sleep Timer", id: "player.option.sleepTimer", choice: "15 minutes")
+        if !waitUntil(5, { self.minutes(self.state("sleep")) > 0 }) { return fail("picking 15 minutes starts no sleep timer: \(stateReading)") }
+        raiseControls()
+        if transportLabel != "Play" { activate(transport) }
+        // The timer's own time passes; nothing else marks it.
+        sleep(20)
+        // iPhone's submenu opens under its entry, at its head; iPad's opens beside the options, whose entries then leave
+        // the tree: there the entry is read in the options.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            openOptionsMenu()
+        } else {
+            openOption(label: "Sleep Timer", id: "player.option.sleepTimer")
+        }
+        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sleep Timer, '")).firstMatch
+        guard entry.exists(within: 5) else { return fail("the sleep timer's entry shows no time left: \(stateReading)") }
+        let told = minutes(entry.label.replacingOccurrences(of: ",", with: ""))
+        shotOfMenu("sleep timer paused")
+        XCTAssertLessThan(told, 14 * 60 + 50, "the entry's time left (\(entry.label)) is from before the menu opened")
+        dismissMenu()
+    }
+
+    /// A finger that goes up from the timeline scrubs, whichever way it leaves it; from the title over it the same drag
+    /// opens the bottom bar's list (the chapters, else the queue).
+    func testAnUpwardDragFromTheTimelineOpensNoList() throws {
+        try openPlayer()
+        func drag(from start: XCUICoordinate) {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 6, dy: -140)), withVelocity: .fast, thenHoldForDuration: 0)
+            _ = waitUntil(3) { self.state("menu") != "none" }
+        }
+        raiseControls()
+        drag(from: require("player.scrub", timeout: 5, "the timeline").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        if state("menu") != "none" { return fail("a drag up from the timeline opened \(state("menu"))") }
+        raiseControls()
+        let bar = require("player.bar.bottom", timeout: 5, "the bottom bar")
+        drag(from: bar.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 12)))
+        if state("menu") == "none" { fail("a drag up from the title opened no list: \(stateReading)") }
+        shot("list by a swipe")
+    }
+    #endif
+
+    #if os(macOS)
+    /// The keypad's Enter over the video does what Return does.
+    func testTheKeypadsEnterIsReturn() throws {
+        try openPlayer()
+        for key in [XCUIKeyboardKey.return, .enter] {
+            // In the credits the first Escape takes down the next episode's offer, the second the controls.
+            app.typeKey(.escape, modifierFlags: [])
+            if !waitUntil(2, { self.state("controls") == "false" }) { app.typeKey(.escape, modifierFlags: []) }
+            if !waitUntil(5, { self.state("controls") == "false" }) { return fail("Escape left the controls up: \(stateReading)") }
+            app.typeKey(key, modifierFlags: [])
+            if !waitUntil(5, { self.state("controls") == "true" }) { return fail("\(key == .enter ? "Enter" : "Return") did nothing: \(stateReading)") }
+        }
+    }
+    #endif
+
     /// The playback info's switch shows its card over the video; with auto-hide (on by default) the card fades with the
     /// controls as they go down and the state says it is hidden, and the switch turns it off. Zoom 150 % from the
     /// options zooms; Reset goes back to 100 %. On iPhone and iPad a pinch on the video zooms too, with its message
@@ -779,6 +839,111 @@ final class PlayerSheetsTests: PlezyUITestCase {
             fail("Previous didn't come back on as Restart within 8 s: '\(previous.label)', \(stateReading)")
         }
         shot("previous focused back on")
+    }
+
+    /// Seeking on the timeline with Right into the credits of Second Season Finale (75–90 s), the controls up: the prompt
+    /// button (skip credits, or up next) comes up and focus stays on the timeline, so the next press seeks again (Left,
+    /// out of the credits, the button going); back in, once the controls go down by themselves, the button takes focus.
+    func testPromptButtonLeavesFocusOnTheTimelineWhileTheViewerSeeks() throws {
+        let account = try newAccount()
+        try openPlaying("jellyfin:574dda91cc4c19f4bd706b42897b3deb", on: account.spec, from: 57)
+        XCUIRemote.shared.press(.up)
+        if !waitUntil(3, { self.state("controls") == "true" && self.focusedId == "player.scrub" }) {
+            return fail("Up doesn't bring the controls up on the timeline: \(stateReading)")
+        }
+        let prompt = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["player.skip", "player.upNext"])).firstMatch
+        func seekIntoTheCredits(_ when: String) -> Bool {
+            for _ in 0..<4 where !prompt.exists {
+                guard let before = enginePosition(), before < 75 else { break }
+                XCUIRemote.shared.press(.right)
+                _ = waitUntil(3) { (self.enginePosition() ?? 0) > before + 5 }
+                _ = prompt.exists(within: 1)
+            }
+            guard prompt.exists(within: 3) else {
+                fail("no prompt button in the credits \(when): \(enginePosition() ?? -1) s, \(stateReading)")
+                return false
+            }
+            // The button's focus move comes with the next update.
+            Thread.sleep(forTimeInterval: 1)
+            shot("prompt button \(when)")
+            if focusedId != "player.scrub" {
+                fail("the prompt button coming up \(when) took focus from the timeline: on \(focusedId)")
+                return false
+            }
+            return true
+        }
+        guard seekIntoTheCredits("mid-seek") else { return }
+        guard let inCredits = enginePosition() else { return fail("no engine position: \(stateReading)") }
+        XCUIRemote.shared.press(.left)
+        if !waitUntil(4, { (self.enginePosition() ?? 100) < inCredits - 5 }) {
+            fail("Left on the timeline after the skip button came up seeks nothing: \(enginePosition() ?? -1) s")
+        }
+        if focusedId != "player.scrub" { fail("Left moved focus off the timeline to \(focusedId)") }
+        guard seekIntoTheCredits("seeking back in") else { return }
+        let id = prompt.identifier
+        if !waitUntil(8, { self.state("controls") == "false" && self.focusedId == id }) {
+            fail("the prompt button doesn't take focus once the controls go down: on \(focusedId), \(stateReading)")
+        }
+    }
+
+    /// The audio card open as Maestro Episode 2 plays on into Episode 3 (from 60 s, the card opened before the credits
+    /// count down, so nothing stops it): the card stays, and focus stays on the selected track, as the new episode's
+    /// tracks come.
+    func testAudioCardKeepsFocusOnTheTrackAsTheNextEpisodeStarts() throws {
+        executionTimeAllowance = 300
+        let account = try newAccount()
+        try openPlaying("jellyfin:b18dffe6dedf0bd83157a3f2fa0da3fe", on: account.spec, from: 60)
+        let before = state("item")
+        raiseControls()
+        activate("player.audio")
+        require("player.menu", timeout: 5, "the audio button opens its card")
+        guard waitUntil(3, { self.focusedId.hasPrefix("player.menu.item.") }) else {
+            return fail("the audio card opens with focus on \(focusedId), not a track")
+        }
+        let track = focusedId
+        shot("audio card before the next episode")
+        // Focus and the card's tracks through the change, for the failure message.
+        var trace: [String] = []
+        func look() {
+            let now = "\(focusedId) \(element(track).exists ? "with" : "without") \(track)"
+            if trace.last != now { trace.append(now) }
+        }
+        if !waitUntil(60, { look(); let now = self.state("item"); return !now.isEmpty && now != before }) {
+            return fail("Episode 3 never started: \(stateReading)")
+        }
+        guard waitUntil(20, { look(); return self.element(track).exists }) else {
+            return fail("the audio card lists no \(track) for Episode 3: \(stateReading)")
+        }
+        // Whatever tvOS moves focus to as the tracks go and come, it has moved by now.
+        _ = waitUntil(2) { look(); return false }
+        shot("audio card after the next episode")
+        if !element("player.menu").exists { return fail("the audio card closed as the next episode started") }
+        if focusedId != track { fail("focus moved from \(track) to \(focusedId) as the next episode started: \(trace)") }
+    }
+
+    /// The cast picker opened from the controls' Cast as the video plays, left open past the controls' own timer, then
+    /// closed with Menu: the controls are still up and focus is back on Cast.
+    func testCastPickerGivesFocusBackToCast() throws {
+        try openPlaying()
+        raiseControls()
+        activate("player.cast")
+        require("cast.picker.panel", timeout: 10, "Cast opens the picker")
+        // At a viewer's pace: longer than the controls stay up by themselves.
+        sleep(8)
+        shot("cast picker over the player")
+        XCUIRemote.shared.press(.menu)
+        if !element("cast.picker.panel").waitForNonExistence(timeout: 5) { return fail("Menu doesn't close the picker") }
+        _ = waitUntil(3) { self.focusedId == "player.cast" }
+        shot("cast picker closed")
+        if focusedId != "player.cast" { fail("the picker closing leaves focus on \(focusedId), not Cast: \(stateReading)") }
+    }
+
+    /// Opens the player on `item` of the server `spec` from `seconds` in, and waits for its first frame, playing.
+    private func openPlaying(_ item: String, on spec: String, from seconds: Int) throws {
+        launchDev(arguments: ["--dev-server", spec, "--dev-play", item], playFrom: seconds)
+        require("player.video", timeout: 90, "the player opening on \(item)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        _ = waitUntil(10) { (self.enginePosition() ?? 0) >= Double(seconds) + 1 }
     }
 
     /// Opens the player on `PLEZY_PLAY` and waits for its first frame, playing.

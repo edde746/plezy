@@ -55,6 +55,26 @@ class TrackMatchingTest {
         assertEquals(61, findSourceTrackForNativeSubtitle(regular, rows, all)?.id)
     }
 
+    // The language's region.
+
+    @Test
+    fun `the region of the row wins over the place and never over another fact`() {
+        // Its region under another name, after a track of the bare language or of the other region.
+        for ((code, natives) in listOf("pt-BR" to listOf("pt", "pob"), "pob" to listOf("por", "pt-BR"))) {
+            val row = sourceAudio(1, languageCode = code, codec = "aac")
+            val tracks = natives.mapIndexed { index, lang -> audio("$index", lang = lang, codec = "aac") }
+            assertEquals("1", findNativeTrackForSourceAudio(row, tracks)?.id, code)
+            assertEquals("1", findNativeTrackForSourceAudio(row, tracks, listOf(row, sourceAudio(2, languageCode = "en")))?.id, code)
+            val subtitleRow = sourceSub(1, languageCode = code, codec = "srt")
+            val subtitles = natives.mapIndexed { index, lang -> sub("$index", lang = lang, codec = "srt") }
+            assertEquals("1", findNativeTrackForSourceSubtitle(subtitleRow, subtitles)?.id, code)
+            assertEquals("1", findNativeTrackForSourceSubtitle(subtitleRow, subtitles, listOf(subtitleRow, sourceSub(2, languageCode = "en")))?.id, code)
+        }
+        val forced = sourceSub(1, languageCode = "pob", codec = "srt", forced = true)
+        val subtitles = listOf(sub("0", lang = "pob", codec = "srt"), sub("1", lang = "por", codec = "srt", isForced = true))
+        assertEquals("1", findNativeTrackForSourceSubtitle(forced, subtitles, listOf(forced))?.id)
+    }
+
     // findNativeTrackForIntent
 
     private val forcedIntent = SubtitlePreference.Track(language = "fre", forced = true, title = "FR Forced [ASS]", codec = "ass")

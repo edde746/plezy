@@ -8,7 +8,7 @@
       "database": "Åpner databasen…",
       "migration": "Oppdaterer databasen…"
     },
-    "localNetworkUsage": "Plezy kobler til medieserverne dine på det lokale nettverket."
+    "localNetworkUsage": "Plezy kobler til medieserverne og cast-enhetene dine på det lokale nettverket."
   },
   "appIcon": {
     "title": "Appikon",
@@ -55,7 +55,7 @@
     "useBrowser": "Bruk nettleser",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Bruk Quick Connect",
-    "quickConnectInstructions": "Åpne Quick Connect i Jellyfin og skriv inn denne koden.",
+    "quickConnectInstructions": "Åpne Hurtigkobling (Quick Connect) i Jellyfin og skriv inn denne koden.",
     "quickConnectWaiting": "Venter på godkjenning…",
     "quickConnectCancel": "Avbryt",
     "quickConnectExpired": "Quick Connect er utløpt. Prøv igjen.",
@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Vis hver sesongs plakat over fanen",
     "visualEffects": "Visuelle effekter",
     "visualEffectsAuto": "Automatisk",
-    "visualEffectsAutoDescription": "Reduser effekter automatisk på enheter med lavt strømforbruk",
+    "visualEffectsAutoDescription": "Reduser effekter automatisk på enheter med lav ytelse",
     "visualEffectsFull": "Full",
     "visualEffectsReduced": "Redusert",
     "visualEffectsReducedDescription": "Færre animasjoner og grafikk med lavere oppløsning",
@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Bruk piltaster for å navigere videospillerkontroller",
     "watchTogetherRelay": "Reléserver for Se sammen",
     "watchTogetherRelayPublic": "Offentlig reléserver",
-    "watchTogetherRelayHint": "https://min-relay.eksempel.no",
+    "watchTogetherRelayHint": "https://min-relay.example.com",
     "watchTogetherRelayInvalid": "Angi en gyldig HTTP- eller HTTPS-adresse til reléserveren.",
     "crashReporting": "Krasjrapportering",
     "crashReportingDescription": "Sender krasj og feil til Plezy med appversjon, enhetsmodell og operativsystem. Filstier, adresser og tokens fjernes.",
@@ -451,8 +451,8 @@
     "showNavBarLabels": "Vis etiketter i navigasjonsfeltet",
     "showNavBarLabelsDescription": "Vis tekstetiketter under ikonene i navigasjonsfeltet",
     "startupSection": "Startseksjon",
-    "showExploreTab": "Vis Oppdag-fanen",
-    "showExploreTabDescription": "Vis Oppdag-fanen med Plex Discover og sporingstjenester",
+    "showExploreTab": "Vis Utforsk-fanen",
+    "showExploreTabDescription": "Vis Utforsk-fanen med Plex Discover og sporingstjenester",
     "liveTvDefaultFavorites": "Vis favorittkanaler som standard",
     "liveTvDefaultFavoritesDescription": "Vis bare favorittkanaler når du åpner Direkte-TV",
     "general": "Generelt",
@@ -708,7 +708,6 @@
     "showMenu": "Vis meny",
     "goToSeries": "Gå til serie",
     "shufflePlay": "Tilfeldig avspilling",
-    "shuffleNotAvailableOffline": "Tilfeldig avspilling er ikke tilgjengelig uten nett",
     "fileInfo": "Filinformasjon",
     "deleteEpisodeFromServer": "Slett episode fra serveren",
     "deleteSeasonFromServer": "Slett sesong fra serveren",
@@ -727,7 +726,7 @@
     "confirmDeleteTarget": "Slette ${title} permanent fra serveren din?",
     "deleteMultipleWarning": "Dette inkluderer alle episoder og deres filer.",
     "deleteEpisodeCountWarning": {
-      "one": "Dette sletter ${n} episode i den, og filen.",
+      "one": "Dette sletter den eneste episoden i den, og filen dens.",
       "other": "Dette sletter alle ${n} episodene i den, og filene deres."
     },
     "deleteMultiPartWarning": {
@@ -906,7 +905,7 @@
     "sleepTimerSet": "Innsovningstimer satt til ${label}",
     "noItemsAvailable": "Ingen elementer tilgjengelig",
     "failedToCreatePlayQueueNoItems": "Kunne ikke opprette avspillingskø – ingen elementer",
-    "failedPlayback": "Kunne ikke ${action}: ${error}",
+    "failedPlayback": "Kunne ikke starte avspillingen: ${error}",
     "serverLimitTitle": "Avspilling mislyktes",
     "serverLimitBody": "Serverfeil (HTTP 500). En båndbredde-/transkodingsgrense avviste trolig økten. Be eieren justere den.",
     "serverLimitTranscode": "Prøv transkoding",
@@ -976,7 +975,7 @@
     "presetLoaded": "Forhåndsinnstilling lastet inn",
     "presetDeleted": "Forhåndsinnstilling slettet",
     "confirmDeletePreset": "Er du sikker på at du vil slette denne forhåndsinnstillingen?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# kommentar",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# kommentar",
     "lineHint": "option=value",
     "addLine": "Legg til linje",
     "removeLine": "Fjern linje",
@@ -1150,7 +1149,6 @@
     }
   },
   "discover": {
-    "title": "Oppdag",
     "noContentAvailable": "Ikke noe innhold tilgjengelig",
     "addMediaToLibraries": "Legg til medier i bibliotekene dine",
     "continueWatching": "Fortsett å se",
@@ -1170,7 +1168,6 @@
     "cast": "Skuespillere",
     "extras": "Trailere og ekstramateriale",
     "studio": "Studio",
-    "rating": "Vurdering",
     "director": "Regissør",
     "directors": "Regissører",
     "movie": "Film",
@@ -1309,7 +1306,6 @@
       "playCount": "Avspillinger",
       "productionYear": "Produksjonsår",
       "runtime": "Varighet",
-      "officialRating": "Offisiell vurdering",
       "premiereDate": "Premieredato",
       "airTime": "Sendetid",
       "studio": "Studio",
@@ -1390,6 +1386,7 @@
   },
   "startup": {
     "failedTitle": "Plezy kunne ikke starte",
+    "windowFailed": "Plezy kunne ikke åpne vinduet sitt. Det krever en Wayland-økt på Linux, eller et skjermkort med Direct3D 12 på Windows.",
     "failedBody": "Noe gikk galt under oppstart. Detaljene nedenfor viser hva som feilet.",
     "phaseLabel": "Trinn",
     "copyDetails": "Kopier detaljer",
@@ -1401,7 +1398,10 @@
     "resetData": "Tilbakestill appdata",
     "resetConfirmTitle": "Tilbakestill appdata?",
     "resetExplanation": "Tilbakestilling fjerner serverne og profilene du er logget inn på, innstillingene dine og nedlastingene dine med filene deres. Filer i en nedlastingsmappe du har valgt selv, beholdes. Du logger inn på nytt etterpå.",
-    "resetFailed": "Appdataene kunne ikke tilbakestilles."
+    "resetFailed": "Appdataene kunne ikke tilbakestilles.",
+    "skipImport": "Start uten de gamle dataene",
+    "skipImportConfirmTitle": "Starte uten de gamle dataene?",
+    "skipImportExplanation": "Plezy kunne ikke ta med serverne, profilene, innstillingene og nedlastingene fra den forrige versjonen. Du kan starte på nytt og logge inn igjen; Plezy prøver ikke å ta dem med senere. De gamle filene blir liggende på denne enheten."
   },
   "navigation": {
     "libraries": "Biblioteker",
@@ -1444,11 +1444,12 @@
     "characters": "Figurer",
     "addToWatchlist": "Legg til i ønskeliste",
     "removeFromWatchlist": "Fjern fra ønskeliste",
-    "addedToWatchlist": "Lagt til i overvåkningslisten",
-    "removedFromWatchlist": "Fjernet fra overvåkningslisten",
+    "addedToWatchlist": "Lagt til i ønskelisten",
+    "removedFromWatchlist": "Fjernet fra ønskelisten",
     "watchlistUpdateFailed": "Kunne ikke oppdatere ønskelisten",
     "alreadyOnList": "Allerede på listen din",
-    "watchlistNoMatch": "Kunne ikke koble dette elementet til en overvåkningsliste",
+    "entryInUse": "Ikke fjernet: oppføringen har fremdrift eller en vurdering som ville blitt slettet sammen med den.",
+    "watchlistNoMatch": "Kunne ikke koble dette elementet til en ønskeliste",
     "watchlistLookupFailed": "Kunne ikke sjekke ønskelistene dine. Sjekk tilkoblingen og prøv igjen.",
     "notInLibrary": "Ikke i biblioteket ditt",
     "inTheseLibraries": "I disse bibliotekene",
@@ -1484,6 +1485,7 @@
       "seasonsAvailable": "${available}/${total} sesonger",
       "nextEpisodeIn": "Ep ${episode} om ${duration}",
       "nextAiringIn": "Neste om ${duration}",
+      "nextAiringOn": "Neste den ${date}",
       "episodesShort": {
         "one": "${n} ep.",
         "other": "${n} ep."
@@ -1639,7 +1641,6 @@
     "serverUnavailable": "Direkte-TV-serveren er ikke tilgjengelig.",
     "serverNotConnected": "Direkte-TV-serveren er ikke tilkoblet.",
     "noPrograms": "Ingen programdata tilgjengelig",
-    "liveStreamFailed": "Direktesending mislyktes",
     "unknownProgram": "Ukjent program",
     "unknownHub": "Ukjent",
     "channelNumber": "Kanal ${number}",
@@ -1725,7 +1726,7 @@
     },
     "startingInMinutes": "Starter om ${minutes} min",
     "dayAtTime": "${day} kl. ${time}",
-    "invalidPlaybackData": "${product} returnerte ugyldige avspillingsdata for direkte-TV",
+    "invalidPlaybackData": "${product} returnerte ugyldige avspillingsdata for Direkte-TV",
     "failedToStartChannel": "Kunne ikke starte direktekanalen",
     "failedToBuildStreamUrl": "Kunne ikke opprette strømme-URL-en",
     "playbackStartFailed": "Kunne ikke starte kanalen: ${reason}",
@@ -1817,7 +1818,7 @@
     "repeat": "Gjenta",
     "repeatAll": "Gjenta alle",
     "repeatOne": "Gjenta ett spor",
-    "instantMixNoServer": "Ingen server er tilgjengelig for en hurtigmiks",
+    "instantMixNoServer": "Ingen server er tilgjengelig for en direktemiks",
     "instantMixFailed": "Kunne ikke laste inn direktemiksen",
     "instantMixEmpty": "Direktemiksen ga ingen spor",
     "noAudioUrl": "Ingen lyd-URL er tilgjengelig for ${track}",
@@ -2059,6 +2060,7 @@
     "keepSynced": "Hold synkronisert",
     "downloadOnce": "Last ned én gang",
     "keepNUnwatched": {
+      "one": "Behold ${n} usett",
       "other": "Behold ${n} usette"
     },
     "editSyncRule": "Rediger synkroniseringsregel",
@@ -2157,6 +2159,7 @@
       "other": "${completed}/${n} episoder"
     },
     "errorFileNotFound": "Filen ble ikke funnet (404)",
+    "errorFileGone": "Filen er ikke lenger på denne enheten. Prøv igjen for å laste den ned på nytt.",
     "errorDownloadNotAllowed": "Serveren tillater ikke nedlasting (403)",
     "errorDownloadFailed": "Nedlastingen mislyktes",
     "errorDownloadFailedWithReason": "Nedlastingen mislyktes: ${reason}",
@@ -2415,6 +2418,7 @@
     "requestFailed": "Forespørsel mislyktes: ${error}",
     "requestsLoadFailed": "Kunne ikke laste forespørselsalternativer",
     "nothingToRequest": "Alt er allerede tilgjengelig eller forespurt.",
+    "seriesUnknown": "Seerr kan ikke avgjøre hvilken serie dette er. Be om den på Seerr-nettstedet ditt.",
     "statusAvailable": "Tilgjengelig",
     "statusPartiallyAvailable": "Delvis tilgjengelig",
     "statusRequested": "Forespurt",
@@ -2529,6 +2533,7 @@
     "quickConnectPollRejected": "Quick Connect-spørringen ble avvist av serveren",
     "serverTimedOut": "Serveren svarte ikke i tide",
     "untrustedCertificate": "${url} har et sertifikat denne enheten ikke stoler på. Rett sertifikatet, eller skriv http:// i starten av adressen for å koble til uten kryptering.",
+    "onlyUnencrypted": "Denne serveren svarer bare uten kryptering, på ${url}. Prøv igjen for å bruke den adressen.",
     "responseNotJson": "Serversvaret var ikke gyldig JSON",
     "responseMissingIdentity": "Svaret mangler en ID eller et servernavn – er dette en ${product}-server?",
     "probeFailed": "Kunne ikke nå serveren: ${error}",
@@ -2715,7 +2720,7 @@
     "skip": {
       "intro": "Hopp over intro",
       "recap": "Hopp over sammendrag",
-      "credits": "Hopp over slutttekster"
+      "credits": "Hopp over rulletekst"
     },
     "prompt": {
       "playNext": "Spill av neste episode: ${episode}",

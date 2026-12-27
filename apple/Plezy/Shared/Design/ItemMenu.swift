@@ -72,7 +72,7 @@ extension View {
 
 /// An item's context menu (none without entries: an empty one would stand in front of the shared menu's), and the same
 /// entries for a game controller's X while the item has focus (`itemMenuOpener`), which no context menu opens from code:
-/// in an `entriesDialog` until a pick or a cancel. Apple TV's menus are the system's alone.
+/// in an `entriesDialog` until a pick or a cancel.
 private struct ItemMenuTrigger: ViewModifier {
     let entries: [ItemMenuEntry]
     let probe: String
@@ -83,14 +83,10 @@ private struct ItemMenuTrigger: ViewModifier {
         if entries.isEmpty {
             content
         } else {
-            #if os(tvOS)
-            content.contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
-            #else
             content
                 .contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
                 .entriesDialog(nil, isPresented: open, entries: entries.map { $0.wrapped { action in open = false; action() } }, probe: probe) { open = false }
                 .itemMenuOpener { open = true }
-            #endif
         }
     }
 }
@@ -256,6 +252,9 @@ private struct EntriesDialog: ViewModifier {
     let identity: AnyHashable?
     let onCancel: () -> Void
 
+    @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
+
     #if os(macOS)
     /// The menu asked for last, which its own entries' changes reach while it is yet to show.
     @State private var asked = AskedMenu()
@@ -275,7 +274,7 @@ private struct EntriesDialog: ViewModifier {
     /// qualities) shows them anew, as the system has closed the dialog it was picked in. So does another `identity`: the
     /// same menu opened again before a view drew it closed.
     private var key: String? {
-        isPresented ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
+        isPresented && !hold.now(underPicker) ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
     }
 
     func body(content: Content) -> some View {
@@ -323,7 +322,7 @@ private struct EntriesDialog: ViewModifier {
             // The system closes the dialog before or after it runs the picked button's action: past both.
             let closed = presented
             Task { @MainActor in
-                if picked != closed { onCancel() }
+                if picked != closed, !hold.held { onCancel() }
             }
         })
     }

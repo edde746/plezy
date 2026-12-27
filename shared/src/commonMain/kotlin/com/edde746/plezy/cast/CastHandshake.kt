@@ -6,6 +6,7 @@ import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -111,6 +112,7 @@ private fun welcome(
     scope: CoroutineScope,
 ): Admission {
     val link = CastLink(sender, transport, CastCrypto.sessionKey(secret, nonce, senderNonce), CastCrypto.Direction.RECEIVER, scope)
+    transport.allowLargeFrames()
     link.send(CastMessage.Welcome)
     return Admission.Linked(link)
 }
@@ -134,8 +136,10 @@ internal class CastHandshakeException(val reason: Reason, message: String) : Exc
 
 /**
  * The sender's side of a handshake over [transport] with the receiver [expectedId] (any when null): a remembered
- * receiver's proof, else (when [pair]) a pairing whose code goes to [onCode] while the receiver's user decides. A
- * receiver that forgot this device is forgotten here too. Throws [CastHandshakeException]. Unless a link takes it, the
+ * receiver's proof, else (when [pair]) a pairing that both sides decide: the receiver's user, and [confirm] with the
+ * code, which returns once this side's user says the receiver shows it. Until then the receiver isn't remembered, and a
+ * link would hand it a server's access: whatever answers under a receiver's id may be another device. The entry of a
+ * receiver that says it doesn't know this device stays until a pairing replaces it. Throws [CastHandshakeException]. Unless a link takes it, the
  * connection closes as the handshake ends, cancelled too: the receiver's question goes at once.
  */
 internal suspend fun senderHandshake(
@@ -144,9 +148,8 @@ internal suspend fun senderHandshake(
     expectedId: String?,
     known: suspend (receiverId: String) -> RememberedPeer?,
     pair: Boolean,
-    onCode: (receiver: CastPeerInfo, code: String) -> Unit,
+    confirm: suspend (receiver: CastPeerInfo, code: String) -> Unit,
     remember: suspend (RememberedPeer) -> Unit,
-    forget: suspend (receiverId: String) -> Unit,
     scope: CoroutineScope,
     limits: HandshakeLimits = HandshakeLimits(),
 ): CastLink {
@@ -167,13 +170,11 @@ internal suspend fun senderHandshake(
                 is Frame.Binary -> {
                     if (!welcomed(answer, key)) fail(CastHandshakeException.Reason.FAILED, "no welcome")
                     if (peer.device != receiver) remember(peer.copy(device = receiver))
+                    transport.allowLargeFrames()
                     return CastLink(receiver, transport, key, CastCrypto.Direction.SENDER, scope, received = 1)
                 }
                 is Frame.Text -> when (decode(answer, limits)) {
-                    Handshake.Unknown -> {
-                        forget(receiver.id)
-                        if (!pair) fail(CastHandshakeException.Reason.NOT_PAIRED, "the receiver forgot this device")
-                    }
+                    Handshake.Unknown -> if (!pair) fail(CastHandshakeException.Reason.NOT_PAIRED, "the receiver doesn't know this device")
                     Handshake.Refused -> fail(CastHandshakeException.Reason.REFUSED, "the receiver refused the proof")
                     else -> fail(CastHandshakeException.Reason.FAILED, "unexpected answer")
                 }
@@ -193,17 +194,19 @@ internal suspend fun senderHandshake(
         }
         // This side's key goes only now that the receiver's came, so the receiver's couldn't be picked to match it.
         transport.send(text(Handshake.PairReveal(Base64.encode(key.publicKey))))
-        onCode(receiver, pairing.code)
         val sessionKey = CastCrypto.sessionKey(pairing.secret, receiverNonce, nonce)
-        when (val answer = transport.nextFrame(limits.approvalTimeoutMs)) {
-            is Frame.Binary -> {
-                if (!welcomed(answer, sessionKey)) fail(CastHandshakeException.Reason.FAILED, "no welcome")
-                remember(RememberedPeer(receiver, Base64.encode(pairing.secret)))
-                return CastLink(receiver, transport, sessionKey, CastCrypto.Direction.SENDER, scope, received = 1)
+        coroutineScope {
+            val confirmed = async(start = CoroutineStart.UNDISPATCHED) { confirm(receiver, pairing.code) }
+            when (val answer = transport.nextFrame(limits.approvalTimeoutMs)) {
+                is Frame.Binary -> if (!welcomed(answer, sessionKey)) fail(CastHandshakeException.Reason.FAILED, "no welcome")
+                is Frame.Text -> fail(CastHandshakeException.Reason.REFUSED, "refused")
+                else -> fail(CastHandshakeException.Reason.REFUSED, "closed while asking")
             }
-            is Frame.Text -> fail(CastHandshakeException.Reason.REFUSED, "refused")
-            else -> fail(CastHandshakeException.Reason.REFUSED, "closed while asking")
+            withTimeoutOrNull(limits.approvalTimeoutMs) { confirmed.await() } ?: fail(CastHandshakeException.Reason.FAILED, "the code wasn't confirmed here")
         }
+        remember(RememberedPeer(receiver, Base64.encode(pairing.secret)))
+        transport.allowLargeFrames()
+        return CastLink(receiver, transport, sessionKey, CastCrypto.Direction.SENDER, scope, received = 1)
     } catch (e: Throwable) {
         transport.close()
         throw e

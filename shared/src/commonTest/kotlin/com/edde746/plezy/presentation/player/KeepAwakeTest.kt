@@ -42,6 +42,19 @@ class KeepAwakeTest {
         assertFalse(state.keepAwake, "a file opening paused")
     }
 
+    /** The next video on its way: the last one is paused at its end meanwhile, but the new one plays by itself. */
+    @Test
+    fun theDisplayStaysAwakeWhileTheNextVideoResolves() = playerTest {
+        playing()
+        engineState { it.copy(paused = true, eof = true) }
+        session.opens = true
+        sessionInfo { it.copy(resolving = true) }
+        assertTrue(state.keepAwake)
+        session.opens = false
+        sessionInfo { it.copy(title = "Opens paused") }
+        assertFalse(state.keepAwake, "one that opens paused")
+    }
+
     @Test
     fun outOfSightTheDisplayMaySleepUnlessThePlayerIsInPictureInPicture() = playerTest {
         playing()

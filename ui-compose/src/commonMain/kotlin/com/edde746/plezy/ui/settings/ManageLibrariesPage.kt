@@ -94,7 +94,7 @@ internal fun ManageLibrariesPane(
         }
     }
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
-    val reorder = rememberReorderState(GroupGap)
+    val reorder = rememberReorderState(list, GroupGap)
     val multiple = libraries.mapNotNullTo(HashSet()) { it.serverId }.size > 1
     var asking by remember { mutableStateOf<Pair<MediaLibrary, LibraryAdminAction>?>(null) }
     SettingsList(state = list) {

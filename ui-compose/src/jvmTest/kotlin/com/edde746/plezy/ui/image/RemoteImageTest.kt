@@ -22,6 +22,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.asCoroutineDispatcher
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import okio.Path.Companion.toOkioPath
 import androidx.compose.material3.Text
@@ -101,6 +102,39 @@ class RemoteImageTest {
 
         assertEquals("red", colourAt(20, 20))
         assertEquals(2, asked.get())
+    }
+
+    /** What a card remembers for good: a poster the server doesn't have or that is no image, not one it couldn't get. */
+    @Test
+    fun `an image is missing when its server lacks it or it cannot be read and not when the server was away`() = runComposeUiTest {
+        SingletonImageLoader.setUnsafe(
+            loader(
+                HttpClient(
+                    MockEngine { request ->
+                        when (request.url.encodedPath) {
+                            "/none" -> respond("missing", HttpStatusCode.NotFound)
+                            "/page" -> respond("<html></html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html"))
+                            "/busy" -> respond("starting", HttpStatusCode.ServiceUnavailable)
+                            else -> throw IOException("no route to the server")
+                        }
+                    },
+                ),
+            ),
+        )
+        val failed = mutableSetOf<String>()
+        val missing = mutableSetOf<String>()
+        setContent {
+            for (path in listOf("none", "page", "busy", "away")) {
+                RemoteImage(
+                    Artwork.fixed("https://srv/$path"), null, Modifier.size(40.dp),
+                    onResult = { _, loaded -> if (!loaded) failed += path },
+                    onMissing = { missing += path },
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { failed.size == 4 }
+
+        assertEquals(setOf("none", "page"), missing)
     }
 
     /** A card without its own artwork whose stand-in fails too: its placeholder, not an empty box. */

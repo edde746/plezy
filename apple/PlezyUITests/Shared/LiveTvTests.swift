@@ -124,6 +124,35 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
     }
 
+    #if os(tvOS)
+    /// The Guide and Scheduled chips keep their place as Scheduled is picked, which drops the guide's time navigation
+    /// and its own actions from the row, and as Guide is picked again.
+    func testTabsKeepTheirPlaceAcrossTabs() {
+        openGuide()
+        let guide = element("livetv.tab.guide")
+        let recordings = require("livetv.tab.recordings", timeout: 5, "the Scheduled tab")
+        focusHeader(recordings, "the Scheduled chip")
+        let frames = { [guide.frame, recordings.frame] }
+        // By their middles: a focused chip grows about its middle.
+        let moved = { (from: [CGRect], to: [CGRect]) in zip(from, to).contains { abs($0.midX - $1.midX) > 2 } }
+        let onGuide = frames()
+        shot("livetv tabs on the guide", settled: true)
+        activate(recordings)
+        if !waitUntil(10, { !self.element("livetv.guide.day").exists }) { return fail("Scheduled doesn't replace the guide") }
+        // At a viewer's pace: the row has settled.
+        sleep(2)
+        shot("livetv tabs on scheduled", settled: true)
+        let onScheduled = frames()
+        if moved(onGuide, onScheduled) { return fail("the tabs move as Scheduled is picked: \(onGuide) to \(onScheduled)") }
+        focus(guide, pressing: .left, "the Guide chip")
+        activate(guide)
+        if !waitUntil(10, { self.element("livetv.guide.day").exists }) { return fail("Guide doesn't come back") }
+        sleep(2)
+        let back = frames()
+        if moved(onGuide, back) { fail("the tabs move as Guide is picked again: \(onGuide) to \(back)") }
+    }
+    #endif
+
     /// Apple TV: the day pill names what is in view. It opens on "Now"; walking the airings hours on scrolls now out of
     /// view, and the pill names the day and time the view starts at.
     func testDayPillFollowsTheView() throws {
@@ -229,7 +258,8 @@ final class LiveTvTests: PlezyUITestCase {
         let tomorrow = element("livetv.guide.menu.2")
         focus(tomorrow, pressing: .down, limit: 4, "Tomorrow")
         activate(tomorrow)
-        let morning = require("livetv.guide.menu.2.2", timeout: 10, "Tomorrow's time slots")
+        let morning = element("livetv.guide.menu.2.2").orMenuRow("Morning", of: app)
+        XCTAssertTrue(morning.exists(within: 10), "Tomorrow's time slots")
         shot("livetv day slots", settled: true)
         focus(morning, pressing: .down, limit: 4, "Morning")
         activate(morning)
@@ -306,7 +336,10 @@ final class LiveTvTests: PlezyUITestCase {
         let favoritesBefore = try api.favoriteChannels()
         addTeardownBlock {
             XCTAssertNoThrow(try api.favoriteChannels().subtracting(favoritesBefore).forEach { try api.setFavorite($0, false) }, "the favourites taken off")
+            XCTAssertNoThrow(try favoritesBefore.forEach { try api.setFavorite($0, true) }, "the earlier favourites back")
         }
+        // The app lists the server's favourites, so one from before would come first.
+        try favoritesBefore.forEach { try api.setFavorite($0, false) }
         openGuide()
         let first = element("livetv.guide.channel.0")
         let second = element("livetv.guide.channel.1")
@@ -386,7 +419,7 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertTrue(element("livetv.reorder").waitForNonExistence(timeout: 10), "the sheet closes with the last favourite")
         let showAll = require("livetv.favorites.showAll", timeout: 10, "no favourites left")
         shot("livetv no favorites")
-        XCTAssertTrue(try api.favoriteChannels().subtracting(favoritesBefore).isEmpty, "the server's favourites removed")
+        XCTAssertTrue(try api.favoriteChannels().isEmpty, "the server's favourites removed")
         #if os(tvOS)
         focus(showAll, pressing: .down, "Show all channels")
         #endif
@@ -455,7 +488,11 @@ final class LiveTvTests: PlezyUITestCase {
         try api.noteMadeRule(rule.id)
         XCTAssertEqual(rule.name, show, "the rule records the show")
 
-        // Back to Live TV, its Recordings tab: the rule.
+        // Back to Live TV, its Recordings tab: the rule. Menu goes nowhere while the sheet closes, until the schedule
+        // has focus again.
+        #if os(tvOS)
+        if !waitUntil(10, { hasFocus(record) }) { fail("Record show has focus again once the sheet closed") }
+        #endif
         goBack()
         let tab = require("livetv.tab.recordings", timeout: 15, "the Live TV screen under the schedule")
         #if os(tvOS)

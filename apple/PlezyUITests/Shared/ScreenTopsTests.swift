@@ -32,6 +32,7 @@ final class ScreenTopsTests: PlezyUITestCase {
         shot("home scrolled")
         requireNothingUnderBar("Home's shelves scrolled")
         #if os(iOS)
+        requireCardUnderTheTop("Home")
         let brightness = topBrightness()
         XCTAssertLessThan(brightness, 0.1, "Home's shelves fade into the black under the top of the window (brightness \(brightness))")
         #endif
@@ -145,6 +146,7 @@ final class ScreenTopsTests: PlezyUITestCase {
         scrollDown()
         shot("explore scrolled")
         #if !os(tvOS)
+        requireCardUnderTheTop("Discover")
         let brightness = topBrightness()
         XCTAssertLessThan(brightness, 0.1, "Discover's shelves fade into the black under the top of the window (brightness \(brightness))")
         #endif
@@ -422,9 +424,22 @@ final class ScreenTopsTests: PlezyUITestCase {
     }
 
     /// The mean brightness (0 black to 1 white) of a strip across the window's top, mid-width.
-    private func topBrightness() -> Double {
-        let frame = app.windows.firstMatch.frame
-        return brightness(of: CGRect(x: frame.width * 0.35, y: 2, width: frame.width * 0.3, height: 4))
+    private func topBrightness() -> Double { brightness(of: topStrip) }
+
+    private var topStrip: CGRect {
+        let width = app.windows.firstMatch.frame.width
+        return CGRect(x: width * 0.35, y: 2, width: width * 0.3, height: 4)
+    }
+
+    /// `page` scrolled on, by a few steps at most, until a card lies under the window's top strip: with none there, black
+    /// says nothing of a fade.
+    private func requireCardUnderTheTop(_ page: String) {
+        let origin = app.windows.firstMatch.frame.origin
+        let strip = topStrip.offsetBy(dx: origin.x, dy: origin.y)
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
+        let under = { cards.allElementsBoundByIndex.contains { $0.exists && $0.frame.intersects(strip) } }
+        for _ in 0..<8 where !under() { drag(from: 0.6, to: 0.5) }
+        XCTAssertTrue(under(), "\(page): no card lies under the top of the window after scrolling")
     }
 
     /// The mean brightness (0 black to 1 white) of `strip`, in points from the window's top leading corner.

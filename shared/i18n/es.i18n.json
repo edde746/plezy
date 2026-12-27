@@ -8,7 +8,7 @@
       "database": "Abriendo la base de datos…",
       "migration": "Actualizando la base de datos…"
     },
-    "localNetworkUsage": "Plezy se conecta a tus servidores multimedia en tu red local."
+    "localNetworkUsage": "Plezy se conecta a tus servidores multimedia y a los dispositivos de transmisión en tu red local."
   },
   "appIcon": {
     "title": "Icono de la aplicación",
@@ -55,7 +55,7 @@
     "useBrowser": "Usar navegador",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Usar Quick Connect",
-    "quickConnectInstructions": "Abre Quick Connect en Jellyfin e introduce este código.",
+    "quickConnectInstructions": "Abre «Conexión rápida» (Quick Connect) en Jellyfin e introduce este código.",
     "quickConnectWaiting": "Esperando aprobación…",
     "quickConnectCancel": "Cancelar",
     "quickConnectExpired": "Quick Connect caducó. Inténtalo de nuevo.",
@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Mostrar el póster de cada temporada sobre su pestaña",
     "visualEffects": "Efectos visuales",
     "visualEffectsAuto": "Automático",
-    "visualEffectsAutoDescription": "Reduce automáticamente los efectos en dispositivos de bajo consumo",
+    "visualEffectsAutoDescription": "Reduce automáticamente los efectos en dispositivos poco potentes",
     "visualEffectsFull": "Completos",
     "visualEffectsReduced": "Reducidos",
     "visualEffectsReducedDescription": "Menos animaciones e ilustraciones de menor resolución",
@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usar las teclas de flecha para navegar por los controles del reproductor",
     "watchTogetherRelay": "Servidor de retransmisión de Ver juntos",
     "watchTogetherRelayPublic": "Servidor público",
-    "watchTogetherRelayHint": "https://mi-relay.ejemplo.com",
+    "watchTogetherRelayHint": "https://mi-relay.example.com",
     "watchTogetherRelayInvalid": "Introduce una URL base HTTP o HTTPS válida para el servidor de retransmisión.",
     "crashReporting": "Informes de errores",
     "crashReportingDescription": "Envía los cierres inesperados y los errores a Plezy con la versión de la app, el modelo del dispositivo y el sistema operativo. Se eliminan las rutas de archivos, las direcciones y los tokens.",
@@ -373,11 +373,11 @@
     "downloadLocationReset": "Ubicación de descarga restablecida al predeterminado",
     "downloadLocationInvalid": "La carpeta seleccionada no tiene permisos de escritura",
     "downloadLocationPickerUnavailable": "La selección de carpetas no está disponible en este dispositivo",
-    "downloadOnWifiOnly": "Descargar solo con WiFi",
+    "downloadOnWifiOnly": "Descargar solo con Wi-Fi",
     "downloadOnWifiOnlyDescription": "Evitar descargas cuando se usan datos móviles",
     "autoRemoveWatchedDownloads": "Eliminar descargas vistas automáticamente",
     "autoRemoveWatchedDownloadsDescription": "Una descarga se elimina una vez vista, nunca mientras se reproduce",
-    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa WiFi o cambia el ajuste.",
+    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa Wi-Fi o cambia el ajuste.",
     "maxVolume": "Volumen máximo",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Presencia de Discord",
@@ -710,7 +710,6 @@
     "showMenu": "Mostrar menú",
     "goToSeries": "Ir a la serie",
     "shufflePlay": "Reproducción aleatoria",
-    "shuffleNotAvailableOffline": "La reproducción aleatoria no está disponible sin conexión",
     "fileInfo": "Información del archivo",
     "deleteEpisodeFromServer": "Eliminar el episodio del servidor",
     "deleteSeasonFromServer": "Eliminar la temporada del servidor",
@@ -908,7 +907,7 @@
     "sleepTimerSet": "Temporizador establecido en ${label}",
     "noItemsAvailable": "No hay elementos disponibles",
     "failedToCreatePlayQueueNoItems": "No se pudo crear la cola de reproducción: no hay elementos",
-    "failedPlayback": "Error al ${action}: ${error}",
+    "failedPlayback": "No se pudo iniciar la reproducción: ${error}",
     "serverLimitTitle": "Error de reproducción",
     "serverLimitBody": "Error del servidor (HTTP 500). Un límite de ancho de banda/transcodificación probablemente rechazó esta sesión. Pide al propietario que lo ajuste.",
     "serverLimitTranscode": "Probar a transcodificar",
@@ -978,7 +977,7 @@
     "presetLoaded": "Preajuste cargado",
     "presetDeleted": "Preajuste eliminado",
     "confirmDeletePreset": "¿Estás seguro de que quieres eliminar este preajuste?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Añadir línea",
     "removeLine": "Eliminar línea",
@@ -1157,7 +1156,6 @@
     }
   },
   "discover": {
-    "title": "Descubrir",
     "noContentAvailable": "No hay contenido disponible",
     "addMediaToLibraries": "Añade contenido a tus bibliotecas",
     "continueWatching": "Seguir viendo",
@@ -1177,7 +1175,6 @@
     "cast": "Reparto",
     "extras": "Tráilers y extras",
     "studio": "Estudio",
-    "rating": "Valoración",
     "director": "Director",
     "directors": "Directores",
     "movie": "Película",
@@ -1317,7 +1314,6 @@
       "playCount": "Reproducciones",
       "productionYear": "Año de producción",
       "runtime": "Duración",
-      "officialRating": "Clasificación oficial",
       "premiereDate": "Fecha de estreno",
       "airTime": "Hora de emisión",
       "studio": "Estudio",
@@ -1403,6 +1399,7 @@
   },
   "startup": {
     "failedTitle": "Plezy no pudo iniciarse",
+    "windowFailed": "Plezy no pudo abrir su ventana. Necesita una sesión de Wayland en Linux, o una tarjeta gráfica con Direct3D 12 en Windows.",
     "failedBody": "Algo salió mal durante el inicio. Los detalles de abajo indican qué ha fallado.",
     "phaseLabel": "Paso",
     "copyDetails": "Copiar detalles",
@@ -1414,7 +1411,10 @@
     "resetData": "Restablecer datos de la app",
     "resetConfirmTitle": "¿Restablecer los datos de la app?",
     "resetExplanation": "Al restablecer se eliminan los servidores y perfiles en los que has iniciado sesión, tus ajustes y tus descargas con sus archivos. Los archivos de una carpeta de descarga que hayas elegido tú se conservan. Después volverás a iniciar sesión.",
-    "resetFailed": "No se pudieron restablecer los datos de la app."
+    "resetFailed": "No se pudieron restablecer los datos de la app.",
+    "skipImport": "Empezar sin los datos antiguos",
+    "skipImportConfirmTitle": "¿Empezar sin los datos antiguos?",
+    "skipImportExplanation": "Plezy no pudo traer los servidores, perfiles, ajustes y descargas de su versión anterior. Puedes empezar de cero e iniciar sesión de nuevo; no volverá a intentar traerlos más adelante. Los archivos antiguos permanecen en este dispositivo."
   },
   "navigation": {
     "libraries": "Bibliotecas",
@@ -1461,6 +1461,7 @@
     "removedFromWatchlist": "Eliminado de la lista de seguimiento",
     "watchlistUpdateFailed": "No se pudo actualizar la lista de seguimiento",
     "alreadyOnList": "Ya está en tu lista",
+    "entryInUse": "No se eliminó: la entrada tiene progreso o una valoración que se borrarían con ella.",
     "watchlistNoMatch": "No se pudo asociar este elemento con una lista de seguimiento",
     "watchlistLookupFailed": "No se pudieron comprobar tus listas de seguimiento. Revisa tu conexión e inténtalo de nuevo.",
     "notInLibrary": "No está en tu biblioteca",
@@ -1498,6 +1499,7 @@
       "seasonsAvailable": "${available}/${total} temporadas",
       "nextEpisodeIn": "Ep. ${episode} en ${duration}",
       "nextAiringIn": "Siguiente en ${duration}",
+      "nextAiringOn": "Siguiente el ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "many": "${n} de eps",
@@ -1512,20 +1514,20 @@
         "other": "${count} registrados"
       },
       "viewersDay": {
-        "one": "${count} visto hoy",
-        "other": "${count} vistos hoy"
+        "one": "${count} lo vio hoy",
+        "other": "${count} lo vieron hoy"
       },
       "viewersWeek": {
-        "one": "${count} visto esta semana",
-        "other": "${count} vistos esta semana"
+        "one": "${count} lo vio esta semana",
+        "other": "${count} lo vieron esta semana"
       },
       "viewersMonth": {
-        "one": "${count} visto este mes",
-        "other": "${count} vistos este mes"
+        "one": "${count} lo vio este mes",
+        "other": "${count} lo vieron este mes"
       },
       "viewersYear": {
-        "one": "${count} visto este año",
-        "other": "${count} vistos este año"
+        "one": "${count} lo vio este año",
+        "other": "${count} lo vieron este año"
       },
       "viewersAllTime": {
         "one": "${count} espectador",
@@ -1616,8 +1618,8 @@
       "adaptation": "Adaptación",
       "other": "Relacionado"
     },
-    "broadcast": "Se emite los ${day} a las ${time}",
-    "broadcastWithZone": "Se emite los ${day} a las ${time} ${timezone}",
+    "broadcast": "Se emite: ${day} a las ${time}",
+    "broadcastWithZone": "Se emite: ${day} a las ${time} ${timezone}",
     "detail": {
       "originalTitle": "Título original",
       "alsoKnownAs": "También conocido como",
@@ -1670,7 +1672,6 @@
     "serverUnavailable": "El servidor de TV en vivo no está disponible.",
     "serverNotConnected": "El servidor de TV en vivo no está conectado.",
     "noPrograms": "No hay datos de programación disponibles",
-    "liveStreamFailed": "Falló la transmisión en vivo",
     "unknownProgram": "Programa desconocido",
     "unknownHub": "Desconocido",
     "channelNumber": "Canal ${number}",
@@ -2199,6 +2200,7 @@
       "other": "${completed}/${n} episodios"
     },
     "errorFileNotFound": "Archivo no encontrado (404)",
+    "errorFileGone": "El archivo ya no está en este dispositivo. Reintenta para descargarlo de nuevo.",
     "errorDownloadNotAllowed": "El servidor no permite la descarga (403)",
     "errorDownloadFailed": "Error en la descarga",
     "errorDownloadFailedWithReason": "Error en la descarga: ${reason}",
@@ -2459,6 +2461,7 @@
     "requestFailed": "La solicitud falló: ${error}",
     "requestsLoadFailed": "No se pudieron cargar las opciones de solicitud",
     "nothingToRequest": "Todo ya está disponible o solicitado.",
+    "seriesUnknown": "Seerr no puede saber de qué serie se trata. Solicítala en tu sitio web de Seerr.",
     "statusAvailable": "Disponible",
     "statusPartiallyAvailable": "Parcialmente disponible",
     "statusRequested": "Solicitado",
@@ -2575,6 +2578,7 @@
     "quickConnectPollRejected": "El servidor rechazó el sondeo de Quick Connect",
     "serverTimedOut": "El servidor no respondió a tiempo",
     "untrustedCertificate": "${url} tiene un certificado en el que este dispositivo no confía. Corrige el certificado o escribe http:// al principio de la dirección para conectarte sin cifrado.",
+    "onlyUnencrypted": "Este servidor solo responde sin cifrado, en ${url}. Reinténtalo para usar esa dirección.",
     "responseNotJson": "La respuesta del servidor no era un JSON válido",
     "responseMissingIdentity": "A la respuesta le falta un ID o el nombre del servidor. ¿Es este un servidor ${product}?",
     "probeFailed": "No se pudo conectar con el servidor: ${error}",
@@ -2620,9 +2624,9 @@
     "opening": "Abriendo…",
     "remaining": "−${time}",
     "live": {
-      "badge": "EN DIRECTO",
+      "badge": "EN VIVO",
       "atEdge": "En vivo",
-      "behind": "En directo · ${time} de retraso"
+      "behind": "En vivo · ${time} de retraso"
     },
     "nextEpisode": "Siguiente episodio",
     "previousEpisode": "Episodio anterior",

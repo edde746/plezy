@@ -47,6 +47,34 @@ final class PlaylistEditTests: PlezyUITestCase {
         XCTAssertEqual(require("playlist.row.0.handle", "the first row's handle").label, "Reorder Maestro Episode 1")
         XCTAssertEqual(require("playlist.row.1.handle", "the second row's handle").label, "Reorder Maestro Episode 2")
     }
+
+    /// Up from the first row goes back to Play, not to whichever action stands over the row's middle (Delete): from
+    /// Play down to the second row and back up.
+    func testUpFromTheFirstRowGoesToPlay() throws {
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
+        self.account = account
+        let playlist = try account.makeVideoPlaylist("Focus Test Episodes", of: ["Maestro Episode 1", "Maestro Episode 2"], type: "Episode")
+        launchDev(arguments: ["--dev-server", account.spec, "--dev-playlist", "jellyfin:\(playlist)"])
+        require("playlist.row.0", timeout: 90, "the first row")
+        let play = require("playlist.play", "the playlist's Play")
+        requireFocus(play, "the page opens with focus on Play")
+        let first = element("playlist.row.0")
+        // At a viewer's pace: each press once the last move has settled.
+        sleep(2)
+        pressAndSettle(.down)
+        requireFocus(first, "Down from Play focuses the first row")
+        sleep(1)
+        pressAndSettle(.down)
+        requireFocus(element("playlist.row.1"), "Down from the first row focuses the second")
+        sleep(1)
+        pressAndSettle(.up)
+        requireFocus(first, "Up from the second row focuses the first")
+        sleep(1)
+        XCUIRemote.shared.press(.up)
+        _ = waitUntil(3, every: 0.2) { play.hasFocus }
+        shot("up from the first row")
+        if !play.hasFocus { fail("Up from the first row focuses \(focusedId), not Play") }
+    }
     #endif
 
     // MARK: - The flow

@@ -851,12 +851,19 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// A show's Download spins from the episode pick on, through the version lookup (the show's first episode, held at
     /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
-    /// and leaves the button at Download.
+    /// and leaves the button at Download. On iPad in landscape, where the show's details column has room for the button
+    /// beside Cast (upright it moves into ⋯).
     func testShowDownloadSpinsThroughTheVersionLookup() {
         guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
+        }
+        #endif
         openDetail(of: Self.show, server: proxy.server(for: Self.testServer))
         let button = require("detail.download", timeout: 30, "the show's download button")
         guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }
@@ -1067,8 +1074,7 @@ final class DetailSearchTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro")
-        let movie = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", Self.movie)).firstMatch
+        let movie = searchResult(titled: Self.movie)
         if !movie.exists(within: 30) { fail("typing Maestro lists no \(Self.movie)") }
         shot("search maestro", settled: true)
         // Before moving: the list is lazy, so a heading scrolled far off is gone from the tree.
@@ -1084,6 +1090,37 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("search maestro scrolled")
         #endif
     }
+
+    #if os(tvOS)
+    /// Menu on a result, then on the kind filter, goes back to the search field, its keyboard focused.
+    func testMenuFromAResultGoesToTheField() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
+        require("search.screen", timeout: 90, "the Search screen")
+        type("maestro")
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { return fail("typing maestro lists no result") }
+        moveFocus(prefix: "search.result.", with: .down, "Down moves focus from the keyboard to the results")
+        // At a viewer's pace: the results have scrolled under focus.
+        sleep(2)
+        shot("search result focused")
+        XCUIRemote.shared.press(.menu)
+        let inField = { self.app.keyboards.firstMatch.hasFocus }
+        _ = waitUntil(5, inField)
+        shot("search menu from a result")
+        if !inField() { fail("Menu from a result leaves focus on \(focusedId), not the field's keyboard") }
+        if app.state != .runningForeground { fail("Menu from a result left the app") }
+        pressAndSettle(.down)
+        // The filter's focus is on an element inside its button.
+        let filter = element("search.filter").frame
+        if (try? focusedElement.snapshot())?.frame != filter { return fail("Down from the keyboard focuses \(focusedId), not the filter") }
+        sleep(1)
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5, inField)
+        shot("search menu from the filter")
+        if !inField() { fail("Menu from the filter leaves focus on \(focusedId), not the field's keyboard") }
+        if app.state != .runningForeground { fail("Menu from the filter left the app") }
+    }
+    #endif
 
     /// Starts on Search, types `title`, opens its result and waits for the detail to load. The app signs in to `server`
     /// (a `--dev-server` spec), the default test Jellyfin otherwise.
@@ -1182,13 +1219,13 @@ final class DetailSearchTests: PlezyUITestCase {
     private func pickResult(_ title: String, whileSearching: (() -> Void)? = nil, beforeOpening: (() -> Void)? = nil) {
         type(title)
         whileSearching?()
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         shot("search \(title)", settled: true)
         beforeOpening?()
         #if os(tvOS)
-        moveFocus(label: title, with: .down, "Down moves focus from the keyboard to \(title)")
+        // The result's label says its server and library too: its identifier names it.
+        moveFocus(ids: [result.identifier], with: .down, "Down moves focus from the keyboard to \(title)")
         shot("search \(title) focused")
         press(.select)
         #else
@@ -1303,13 +1340,12 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Presses `button` until the focused element matches, at most `limit` times.
     private func moveFocus(
-        prefix: String? = nil, label: String? = nil, ids: [String] = [], with button: XCUIRemote.Button, limit: Int = 8, _ what: String
+        prefix: String? = nil, ids: [String] = [], with button: XCUIRemote.Button, limit: Int = 8, _ what: String
     ) {
         for _ in 0..<limit {
             press(button)
             guard focusedElement.exists else { continue }
             if let prefix, focusedElement.identifier.hasPrefix(prefix) { return }
-            if let label, focusedElement.label == label { return }
             if ids.contains(where: focusIs) { return }
         }
         fail("\(what): focus is on \(focusedId)")

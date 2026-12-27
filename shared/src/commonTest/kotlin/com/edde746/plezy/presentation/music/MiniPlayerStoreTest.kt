@@ -164,6 +164,19 @@ class MiniPlayerStoreTest {
     }
 
     @Test
+    fun aSessionThatComesBackShowsWhereItsPlayheadStands() = test { h, store ->
+        // A profile switched away and back: the session ends, then comes back parked at the playhead it left.
+        h.playback.playing(dawn)
+        h.playback.position.value = 45.seconds
+        val playing = h.playback.state.value
+        h.playback.state.value = playing.copy(currentTrack = null, status = MusicPlaybackStatus.IDLE)
+        assertEquals(0f, store.progress.value)
+
+        h.playback.state.value = playing.copy(status = MusicPlaybackStatus.PAUSED)
+        assertEquals(0.25f, store.progress.value)
+    }
+
+    @Test
     fun theCardTapOpensNowPlaying() = test { h, store ->
         h.playback.playing(dawn)
         store.open()

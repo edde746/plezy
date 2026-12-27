@@ -41,6 +41,7 @@ fun PlayerRoute(app: AppSession) {
                 onInput = store::onInput,
                 onTimelineFocusChanged = store::onTimelineFocusChanged,
                 onControlsHeightChanged = store::onControlsHeightChanged,
+                onLateSeek = store::lateSeekStep,
                 backEnabled = stack.lastOrNull() == Route.Player,
                 pictureInPicture = platform.inPictureInPicture,
                 onPictureInPictureFailed = store::onPictureInPictureFailed,

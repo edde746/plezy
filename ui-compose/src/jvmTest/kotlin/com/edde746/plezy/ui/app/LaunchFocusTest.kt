@@ -145,7 +145,7 @@ class LaunchFocusTest {
 
         override fun setFullscreen(fullscreen: Boolean) = Unit
 
-        override fun openUrl(url: String) = false
+        override suspend fun openUrl(url: String) = false
 
         override fun setClipboardText(text: String, sensitive: Boolean) = Unit
 

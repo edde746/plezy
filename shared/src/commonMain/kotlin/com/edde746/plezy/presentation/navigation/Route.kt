@@ -70,9 +70,11 @@ sealed interface Route {
 
     /**
      * The profile picker; [required]: a profile must be picked (at launch, after sign-in), back leaves the app. [manage]:
-     * opened to manage the profiles (Settings' and the profile menu's Manage profiles), titled for that.
+     * opened to manage the profiles (Settings' and the profile menu's Manage profiles), titled for that. [covers]: asked
+     * for by a return to the app, over whatever it showed: it stays on top, over the navigation too, until a profile is
+     * picked ([BackStackLayout.cover]).
      */
-    data class ProfilePicker(val required: Boolean, val manage: Boolean = false) : Route
+    data class ProfilePicker(val required: Boolean, val manage: Boolean = false, val covers: Boolean = false) : Route
 
     /** A new local profile: its name and optional PIN, then its first connection. */
     data object AddProfile : Route
@@ -147,8 +149,16 @@ sealed interface Route {
     /** A server collection's items; [offline]: its downloads folder (opened from the downloads), its downloaded titles alone. */
     data class CollectionDetail(val serverId: ServerId, val collectionId: String, val offline: Boolean = false) : Route
 
-    /** A catalog title's detail, opened from Explore, a catalog search or another title's detail. */
-    data class CatalogDetail(val item: CatalogItem) : Route {
+    /**
+     * A catalog title's detail, opened from Explore, a catalog search or another title's detail: the same route however
+     * much of the title [item] carries, as a shelf, a search and a related row know different parts of it.
+     */
+    class CatalogDetail(val item: CatalogItem) : Route {
+        override fun equals(other: Any?): Boolean =
+            other is CatalogDetail && other.item.source == item.source && other.item.entryIdentityKey == item.entryIdentityKey
+
+        override fun hashCode(): Int = 31 * item.source.hashCode() + item.entryIdentityKey.hashCode()
+
         override fun toString(): String = "CatalogDetail(${item.source.id}/${item.entryIdentityKey})"
     }
 
@@ -217,23 +227,28 @@ enum class RoutePresentation {
 /**
  * A back stack as the UIs draw it: [screens] in the navigation container (bottom to top, the last one on screen) and
  * the [sheet] over the last of them, if any. Only the top entry can be a sheet, and only with an entry below it: a
- * sheet route alone on the stack (a development session opened on Streams) is drawn as a screen. [overPlayer] is the
- * required profile picker pushed over the player (a return to the app that asks for a profile): it covers the player,
- * which stays up, paused, under it, its video surface kept.
+ * sheet route alone on the stack (a development session opened on Streams) is drawn as a screen. [cover] is the profile
+ * picker a return to the app asked for ([Route.ProfilePicker.covers]) and what was opened from it, the last one on
+ * screen; empty without one. It covers the window, the navigation too, and what it covers stays as it was: a player
+ * stays up, paused, its video surface kept. A player opened over it since is a screen on top of it.
  */
-data class BackStackLayout(val screens: List<Route>, val sheet: Route?, val overPlayer: Route? = null) {
+data class BackStackLayout(val screens: List<Route>, val sheet: Route?, val cover: List<Route> = emptyList()) {
     companion object {
         fun of(backStack: List<Route>): BackStackLayout {
+            val cover = backStack.cover
+            if (cover.isNotEmpty() && cover.size < backStack.size && Route.Player !in cover) return BackStackLayout(backStack.dropLast(cover.size), null, cover)
             val top = backStack.lastOrNull()
-            return when {
-                top != null && backStack.size > 1 && top.presentation == RoutePresentation.SHEET -> BackStackLayout(backStack.dropLast(1), top)
-                top == Route.ProfilePicker(required = true) && backStack.getOrNull(backStack.size - 2) == Route.Player ->
-                    BackStackLayout(backStack.dropLast(1), null, top)
-                else -> BackStackLayout(backStack, null)
+            return if (top != null && backStack.size > 1 && top.presentation == RoutePresentation.SHEET) {
+                BackStackLayout(backStack.dropLast(1), top)
+            } else {
+                BackStackLayout(backStack, null)
             }
         }
     }
 }
+
+/** The picker that covers this stack ([Route.ProfilePicker.covers]) and what lies over it; empty without one. */
+internal val List<Route>.cover: List<Route> get() = dropWhile { !(it is Route.ProfilePicker && it.covers) }
 
 /**
  * A top-level destination of the navigation bar, rail or sidebar, in display order. Each UI picks its own icon.

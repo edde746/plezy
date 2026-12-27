@@ -295,12 +295,16 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
         return hits
     }
 
+    /** What happens to the playback during a download: it may load the item anew with the subtitle. */
+    var downloads: suspend () -> Unit = {}
+
     /** Thrown by the next searches, or downloads, while set. */
     var searchFailure: Exception? = null
     var downloadFailure: Exception? = null
 
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome {
         actions += "download $key"
+        downloads()
         downloadFailure?.let { throw it }
         searchResults?.let { check(key in it) { "no search result $key" } }
         return downloadOutcome
@@ -621,8 +625,12 @@ class PlayerHarness(
 
     /** The Dolby Vision conversions the playback output took as its input. */
     val dvConversionWrites = mutableListOf<DolbyVisionConversion>()
+
+    /** Which of the engine's speeds ([FakeEngine.speeds], by index) the store announced as a room's correction. */
+    val speedCorrections = mutableListOf<Int>()
     val store = PlayerStore(
         engine, session, host, preferences, config, scope.backgroundScope, timeSource, shaderFiles, importsShaders, clock, ambient, fullscreen,
+        onSpeedCorrection = { speedCorrections += engine.speeds.size },
     ).also { store ->
         store.followOutput(
             MutableStateFlow(false),

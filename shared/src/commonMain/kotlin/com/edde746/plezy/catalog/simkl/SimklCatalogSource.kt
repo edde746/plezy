@@ -20,6 +20,7 @@ import com.edde746.plezy.catalog.CatalogSeasonInfo
 import com.edde746.plezy.catalog.CatalogSeasonName
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
 import com.edde746.plezy.catalog.weekdayFor
@@ -45,10 +46,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -177,7 +178,7 @@ class SimklCatalogSource internal constructor(
         lock.withLock { allItemsCache }?.let { return it }
         return allItemsLoads.run(Unit) {
             val generation = lock.withLock { allItemsGeneration }
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH", "extended=full").body(api.service))
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH").body(api.service))
             lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
             items
         }
@@ -237,40 +238,71 @@ class SimklCatalogSource internal constructor(
         if (external.hasCatalogIds) CatalogItemIds.fromExternal(external) else null
 
     override suspend fun fetchWatchlistKeyPage(page: Int, limit: Int): WatchlistKeyPage =
-        WatchlistKeyPage(watchlistKeyGroups(watchlistItems()), hasMore = false)
+        WatchlistKeyPage(plannedEntries(watchlistItems()).map { it.keys }, hasMore = false)
 
-    /** One group per entry; an anime entry answers to both kinds, since Simkl's anime catalog holds films and series. */
-    private fun watchlistKeyGroups(response: SimklAllItems): List<List<String>> = buildList {
-        for (entry in response.movies) entry.media?.let { add(membershipKeysFor(MediaKind.MOVIE, it.ids.toCatalogItemIds())) }
-        for (entry in response.shows) entry.media?.let { add(membershipKeysFor(MediaKind.SHOW, it.ids.toCatalogItemIds())) }
-        for (entry in response.anime) {
-            entry.media?.let {
-                val ids = it.ids.toCatalogItemIds()
-                add(membershipKeysFor(MediaKind.MOVIE, ids) + membershipKeysFor(MediaKind.SHOW, ids))
-            }
+    /** A Plan to Watch entry: its ids and membership keys; [inUse]: it holds a watch or a rating. */
+    private class PlannedEntry(val ids: SimklIds, val keys: List<String>, val inUse: Boolean)
+
+    /**
+     * An anime entry answers to both kinds, since Simkl's anime catalog holds films and series, but not by its TMDB and
+     * TVDB ids: those number films and series apart.
+     */
+    private fun plannedEntries(response: SimklAllItems): List<PlannedEntry> = buildList {
+        fun add(entry: SimklAllItemsEntry, kind: MediaKind, anime: Boolean) {
+            val ids = entry.media?.ids ?: return
+            val other = if (kind == MediaKind.MOVIE) MediaKind.SHOW else MediaKind.MOVIE
+            val keys = membershipKeysFor(kind, ids.toCatalogItemIds())
+            val all = if (anime) keys + membershipKeysFor(other, ids.copy(tmdb = null, tvdb = null).toCatalogItemIds()) else keys
+            add(PlannedEntry(ids, all, inUse = entry.lastWatchedAt != null || (entry.watchedEpisodes ?: 0) > 0 || (entry.userRating ?: 0.0) > 0))
         }
+        response.movies.forEach { add(it, MediaKind.MOVIE, anime = false) }
+        response.shows.forEach { add(it, MediaKind.SHOW, anime = false) }
+        response.anime.forEach { add(it, kindFor(SimklCatalogType.ANIME, it.animeType), anime = true) }
+    }
+
+    /** The ids that name one entry first, then the ones the seasons of an anime share. */
+    override fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = listOfNotNull(
+        ids.simkl?.let { "simkl:$it" },
+        ids.mal?.let { "mal:$it" },
+        ids.anilist?.let { "anilist:$it" },
+        ids.imdb?.let { "imdb:$it" },
+        ids.tmdb?.let { "tmdb:$it" },
+        ids.tvdb?.let { "tvdb:$it" },
+    ).map { "${kind.id}/$it" }
+
+    /** The most precise id both sides carry decides: two seasons of an anime have the same IMDb, TMDB and TVDB ids. */
+    override fun isEntryOf(group: Set<String>, keys: List<String>): Boolean {
+        val decisive = keys.firstOrNull { key ->
+            val form = key.substringBefore(':') + ":"
+            group.any { it.startsWith(form) }
+        }
+        return decisive in group
     }
 
     override suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val bucket = if (kind == MediaKind.SHOW) "shows" else "movies"
-        val mutationIds = SimklIds.from(ids).toJson()
         if (add) {
+            val mutationIds = SimklIds.from(ids).toJson()
             // Adding would move a title already on another list (watching, completed) to Plan to Watch.
             listStatus(kind, mutationIds)?.let { if (it != PLAN_TO_WATCH) throw AlreadyOnListException(it) }
-            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", PLAN_TO_WATCH); put("ids", mutationIds) }))
+            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket, listOf(buildJsonObject { put("to", PLAN_TO_WATCH); put("ids", mutationIds) }))))
                 .requireFound(api.service)
         } else {
             // Simkl has no remove-from-list call: a bare-ids history removal drops the title from the library, watch
             // history included, which for a Plan to Watch entry is the documented removal. A title that has moved on
             // to watching or completed since the snapshot loaded is already off the list and would lose its history,
-            // so re-read Plan to Watch first.
+            // so re-read Plan to Watch first, and name the entry by its Simkl id alone: Simkl may take another season
+            // of an anime for the ids the seasons share.
             lock.withLock { invalidateWatchlistCache() }
-            val keys = membershipKeysFor(kind, ids).toSet()
-            if (watchlistKeyGroups(watchlistItems()).none { group -> group.any(keys::contains) }) {
+            val keys = membershipKeysFor(kind, ids)
+            val planned = plannedEntries(watchlistItems()).filter { isEntryOf(it.keys.toSet(), keys) }
+            if (planned.isEmpty()) {
                 reloadWatchlistSnapshot()
                 return
             }
-            api.post("/sync/history/remove", ApiBody.json(mutationBody(bucket) { put("ids", mutationIds) }))
+            if (planned.any { it.inUse }) throw EntryInUseException()
+            val removed = planned.map { entry -> entry.ids.simkl?.let { SimklIds(simkl = it) } ?: entry.ids }
+            api.post("/sync/history/remove", ApiBody.json(mutationBody(bucket, removed.map { buildJsonObject { put("ids", it.toJson()) } })))
         }
         lock.withLock { invalidateWatchlistCache() }
     }
@@ -288,8 +320,7 @@ class SimklCatalogSource internal constructor(
         return null
     }
 
-    private fun mutationBody(bucket: String, entry: JsonObjectBuilder.() -> Unit): JsonObject =
-        buildJsonObject { put(bucket, buildJsonArray { add(buildJsonObject(entry)) }) }
+    private fun mutationBody(bucket: String, entries: List<JsonObject>): JsonObject = buildJsonObject { put(bucket, JsonArray(entries)) }
 
     /** Drops the Plan to Watch download and the watchlist row; an in-flight download no longer fills the cache. Hold [lock]. */
     private fun invalidateWatchlistCache() {
@@ -333,7 +364,7 @@ class SimklCatalogSource internal constructor(
             posterVariants = simklPosterVariants(item.poster),
             backdropVariants = simklFanartVariants(item.fanart),
             ratings = ratingsFor(item.ratings),
-            ranks = rankFor(item.rank, CatalogRankScope.TRENDING, allTime = false),
+            ranks = rankFor(item.rank, CatalogRankScope.POPULAR, allTime = true),
             audience = audienceFor(item.watched, CatalogAudiencePeriod.WEEK, item.planToWatch, item.dropRate),
             releaseDate = date(item.theater ?: item.releaseDate),
             physicalReleaseDate = date(item.dvdDate),
@@ -398,17 +429,12 @@ class SimklCatalogSource internal constructor(
             kind = kind,
             title = media.title.orEmpty(),
             year = media.year,
-            overview = media.overview,
-            runtimeMinutes = media.runtime,
-            genres = media.genres,
             airStatus = airStatusFor(media.status, kind),
             episodeCount = episodes(kind, entry.totalEpisodes),
             network = media.network,
             ids = media.ids.toCatalogItemIds(),
             posterUrl = simklPosterUrl(media.poster),
-            backdropUrl = simklFanartUrl(media.fanart),
             posterVariants = simklPosterVariants(media.poster),
-            backdropVariants = simklFanartVariants(media.fanart),
             addedAt = date(entry.addedAt),
             userRating = entry.userRating,
             format = formatFor(type, entry.animeType),

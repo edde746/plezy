@@ -31,25 +31,26 @@ import kotlinx.serialization.json.JsonPrimitive
 
 class SeerrConnectStoreTest {
     /**
-     * The connect screen over an account bound to a profile without a session, with [plexToken] as the profile's Plex
+     * profile-1's connect screen over an account bound to it without a session, with [plexToken] as each profile's Plex
      * token; its traffic reaches [handler].
      */
     private class Connect(
         scope: TestScope,
-        plexToken: String? = null,
+        plexToken: (profileId: String) -> String? = { null },
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ) {
         val server = MockServer(scope, handler)
+        val secrets = MemorySecretStore()
         val accounts = SeerrAccounts(
             http = server.http,
-            secrets = MemorySecretStore(),
+            secrets = secrets,
             scope = scope.backgroundScope,
-            plexToken = { plexToken },
+            plexToken = { plexToken(it) },
             language = { "en" },
             clock = TestClock(),
             dispatcher = StandardTestDispatcher(scope.testScheduler),
         )
-        val store = SeerrConnectStore(accounts, scope.backgroundScope)
+        val store = SeerrConnectStore(accounts, "profile-1", scope.backgroundScope)
 
         /** The HTTP client finishes answers off the test scheduler: wait on the state, not on virtual time. */
         suspend fun until(predicate: (SeerrConnectUiState) -> Boolean): SeerrConnectUiState = store.state.first(predicate)
@@ -98,6 +99,23 @@ class SeerrConnectStoreTest {
     }
 
     @Test
+    fun aMediaServerSeerrCannotReachIsNotARefusedSignIn() = runTest {
+        val connect = Connect(this) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/auth/jellyfin" -> json("""{"message":"INVALID_URL"}""", 404)
+                else -> throw IOException("unexpected ${request.path}")
+            }
+        }
+        connect.submitUrl("https://seerr.example")
+        connect.store.setIdentifier("sam")
+        connect.store.setPassword("secret")
+        connect.store.signIn()
+        assertEquals(T.cast.errors.serverUnreachable("Requests"), connect.until { !it.busy && it.error != null }.error)
+        connect.store.release()
+    }
+
+    @Test
     fun aSchemelessAddressReachesAPlainHttpInstanceOnTheDefaultPort() = runTest {
         val connect = plainHttpLanInstance()
         val step = connect.submitUrl("seerr.lan").signIn
@@ -118,6 +136,21 @@ class SeerrConnectStoreTest {
     }
 
     @Test
+    fun anAddressAnsweringOnlyWithoutEncryptionIsFilledInAndUsedOnceTheUserContinues() = runTest {
+        val connect = Connect(this) { request -> json(if (request.url.protocol.name == "https") "<html></html>" else settings()) }
+
+        val refused = connect.submitUrl("seerr.lan:5055")
+        assertEquals("http://seerr.lan:5055", (refused.step as SeerrConnectStep.Url).url)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://seerr.lan:5055"), refused.error)
+
+        connect.store.probe()
+        val state = connect.until { !it.busy }
+        assertEquals("http://seerr.lan:5055", state.signIn.baseUrl)
+        assertEquals(null, state.error)
+        connect.store.release()
+    }
+
+    @Test
     fun anUnreachableAddressKeepsTheUrlStepAndSaysNoSeerrAnswered() = runTest {
         val connect = Connect(this) { throw IOException("connection refused") }
         val state = connect.submitUrl("seerr.lan")
@@ -127,23 +160,41 @@ class SeerrConnectStoreTest {
     }
 
     @Test
-    fun anOverseerrInstanceOffersPlexSignInWithTheProfilesToken() = runTest {
-        // Overseerr's public settings have no mediaServerType, nor a media server login switch: it is always Plex-backed.
-        val connect = Connect(this, plexToken = "plex-token") { request ->
-            when (request.path) {
-                "/api/v1/settings/public" -> json("""{"initialized":true,"applicationTitle":"Overseerr","localLogin":false}""")
-                "/api/v1/auth/plex" -> login()
-                "/api/v1/auth/me" -> json(user())
-                else -> throw IOException("unexpected ${request.path}")
-            }
+    fun aSignInFinishedAfterAnotherProfileTookOverStaysOutOfItsAccount() = runTest {
+        val connect = overseerr()
+        connect.submitUrl("https://overseerr.example.com")
+
+        connect.accounts.onActiveProfileChanged("profile-2")
+        connect.store.signInWithPlex()
+
+        assertTrue(connect.until { it.done || (!it.busy && it.error != null) }.done)
+        val sent = connect.server.requests.single { it.path == "/api/v1/auth/plex" }.bodyJson()["authToken"]
+        assertEquals(JsonPrimitive("token of profile-1"), sent, "its own user signs in")
+        assertNull(connect.accounts.session.value)
+        assertTrue(connect.secrets.entries.isEmpty())
+        connect.store.release()
+    }
+
+    /** Overseerr's public settings have no mediaServerType, nor a media server login switch: it is always Plex-backed. */
+    private fun TestScope.overseerr() = Connect(this, plexToken = { "token of $it" }) { request ->
+        when (request.path) {
+            "/api/v1/settings/public" -> json("""{"initialized":true,"applicationTitle":"Overseerr","localLogin":false}""")
+            "/api/v1/auth/plex" -> login()
+            "/api/v1/auth/me" -> json(user())
+            else -> throw IOException("unexpected ${request.path}")
         }
+    }
+
+    @Test
+    fun anOverseerrInstanceOffersPlexSignInWithTheProfilesToken() = runTest {
+        val connect = overseerr()
         val step = connect.submitUrl("https://overseerr.example.com").signIn
         assertEquals(T.auth.signInWithPlex, step.plexLabel)
         assertNull(step.noMethodsMessage)
 
         connect.store.signInWithPlex()
         assertTrue(connect.until { it.done || (!it.busy && it.error != null) }.done)
-        assertEquals(JsonPrimitive("plex-token"), connect.server.requests.single { it.path == "/api/v1/auth/plex" }.bodyJson()["authToken"])
+        assertEquals(JsonPrimitive("token of profile-1"), connect.server.requests.single { it.path == "/api/v1/auth/plex" }.bodyJson()["authToken"])
         assertEquals(SeerrAuthMethod.PLEX, connect.accounts.session.value?.method)
         connect.store.release()
     }
@@ -207,7 +258,7 @@ class SeerrConnectStoreTest {
         connect.store.signIn()
         val invalid = connect.store.state.value.signIn.form!!
         assertEquals(T.addServer.required, invalid.identifierError)
-        assertEquals(T.addServer.required, invalid.passwordError)
+        assertNull(invalid.passwordError, "a Jellyfin account may have no password")
 
         connect.store.setIdentifier("  alice ")
         connect.store.setPassword(" pw ")
@@ -220,6 +271,24 @@ class SeerrConnectStoreTest {
         assertEquals("Requests", adopted.instanceLabel)
         assertEquals(SeerrAuthMethod.JELLYFIN, adopted.method)
         assertEquals("http://seerr.lan:5055", adopted.baseUrl)
+        connect.store.release()
+    }
+
+    @Test
+    fun aJellyfinAccountWithoutAPasswordSignsInAndALocalOneNeedsIt() = runTest {
+        val connect = plainHttpLanInstance(localLogin = true)
+        connect.submitUrl("seerr.lan")
+        connect.store.chooseForm(SeerrCredentialKind.LOCAL)
+        connect.store.setIdentifier("a@b.c")
+        connect.store.signIn()
+        assertEquals(T.addServer.required, connect.store.state.value.signIn.form?.passwordError)
+
+        connect.store.chooseForm(SeerrCredentialKind.JELLYFIN)
+        connect.store.setIdentifier("alice")
+        connect.store.signIn()
+        assertNull(connect.store.state.value.signIn.form?.passwordError)
+        assertTrue(connect.until { it.done || (!it.busy && it.error != null) }.done)
+        assertEquals(JsonPrimitive(""), connect.server.requests.single { it.path == "/api/v1/auth/jellyfin" }.bodyJson()["password"])
         connect.store.release()
     }
 
@@ -285,8 +354,8 @@ class SeerrSettingsStoreTest {
         val secrets = MemorySecretStore()
         val accounts = SeerrAccounts(server.http, secrets, backgroundScope, { null }, { "en" }, TestClock(), StandardTestDispatcher(testScheduler))
         accounts.onActiveProfileChanged("profile-1")
-        accounts.adoptSession(session().copy(instanceLabel = ""))
-        val store = SeerrSettingsStore(accounts, backgroundScope)
+        accounts.adoptSession("profile-1", session().copy(instanceLabel = ""))
+        val store = SeerrSettingsStore(accounts, "profile-1", backgroundScope)
 
         val shown = store.state.value
         assertEquals(T.services.connectedAs("Alice"), shown.connectedAs)
@@ -306,6 +375,27 @@ class SeerrSettingsStoreTest {
         assertNull(accounts.session.value)
         assertEquals(SeerrServiceRow(T.seerr.title, T.services.notConnected, connected = false), SeerrServiceRow.of(accounts.session.value))
         assertTrue(secrets.entries.isEmpty())
+        store.release()
+    }
+
+    @Test
+    fun aDisconnectConfirmedAfterAnotherProfileTookOverLeavesItsAccount() = runTest {
+        val server = MockServer(this) { throw IOException("offline") }
+        val secrets = MemorySecretStore()
+        val accounts = SeerrAccounts(server.http, secrets, backgroundScope, { null }, { "en" }, TestClock(), StandardTestDispatcher(testScheduler))
+        for (profileId in listOf("profile-2", "profile-1")) {
+            accounts.onActiveProfileChanged(profileId)
+            accounts.adoptSession(profileId, session())
+        }
+        val store = SeerrSettingsStore(accounts, "profile-1", backgroundScope)
+        store.requestDisconnect()
+
+        accounts.onActiveProfileChanged("profile-2")
+        store.confirmDisconnect()
+        testScheduler.runCurrent()
+
+        assertEquals(session(), accounts.session.value)
+        assertEquals(2, secrets.entries.size)
         store.release()
     }
 

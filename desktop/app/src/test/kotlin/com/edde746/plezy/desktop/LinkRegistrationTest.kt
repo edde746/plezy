@@ -16,13 +16,38 @@ import kotlin.test.assertTrue
  */
 class LinkRegistrationTest {
     @Test
-    fun onlyAPortableWindowsCopyRegistersItself() {
-        val folder = Files.createTempDirectory("plezy-portable")
-        val launcher = folder.resolve("Plezy.exe")
-        assertTrue(LinkRegistration.isPortableWindowsCopy(launcher))
-        assertFalse(LinkRegistration.isPortableWindowsCopy(Path.of("C:\\Program Files\\WindowsApps\\Plezy_1.0_x64\\Plezy.exe")))
+    fun aWindowsCopyTakesTheLinksOnlyFromAProgramThatIsGone() {
+        val portable = Files.createTempDirectory("plezy-portable").resolve("Plezy.exe").createFile()
+        val folder = Files.createTempDirectory("plezy-installed")
+        val installed = folder.resolve("Plezy.exe").createFile()
         folder.resolve("unins000.exe").createFile()
-        assertFalse(LinkRegistration.isPortableWindowsCopy(launcher))
+        assertTrue(LinkRegistration.takesWindowsLinks(portable, command = null))
+        assertFalse(LinkRegistration.takesWindowsLinks(installed, command = null))
+        assertFalse(LinkRegistration.takesWindowsLinks(portable, LinkRegistration.windowsCommand(installed)))
+        assertFalse(LinkRegistration.takesWindowsLinks(portable, LinkRegistration.windowsCommand(portable)))
+        val gone = LinkRegistration.windowsCommand(portable.resolveSibling("moved").resolve("Plezy.exe"))
+        assertTrue(LinkRegistration.takesWindowsLinks(portable, gone))
+        assertTrue(LinkRegistration.takesWindowsLinks(installed, gone))
+        assertTrue(LinkRegistration.isMsix(Path.of("C:\\Program Files\\WindowsApps\\Plezy_1.0_x64\\Plezy.exe")))
+    }
+
+    @Test
+    fun aLinuxHandlerOpensTheLinksWhileItsProgramExists() {
+        if (File.separatorChar != '/') return
+        val root = Files.createTempDirectory("plezy-handlers")
+        val folders = listOf("home", "system").map { Files.createDirectories(root.resolve(it)) }
+        val bin = Files.createDirectories(root.resolve("bin"))
+        bin.resolve("plezy").createFile().toFile().setExecutable(true)
+        val launcher = Files.createDirectories(root.resolve("My \$Apps 100%")).resolve("Plezy").createFile()
+        Files.writeString(folders[0].resolve("own.desktop"), LinkRegistration.linuxDesktopFile(launcher))
+        Files.writeString(folders[1].resolve("package.desktop"), "[Desktop Entry]\nExec=plezy %u\n")
+        Files.writeString(folders[1].resolve("removed.desktop"), "[Desktop Entry]\nExec=plezy-old %u\n")
+        assertFalse(LinkRegistration.opensLinks("none.desktop", folders, listOf(bin)))
+        assertTrue(LinkRegistration.opensLinks("package.desktop", folders, listOf(bin)))
+        assertFalse(LinkRegistration.opensLinks("removed.desktop", folders, listOf(bin)))
+        assertTrue(LinkRegistration.opensLinks("own.desktop", folders, listOf(bin)))
+        Files.delete(launcher)
+        assertFalse(LinkRegistration.opensLinks("own.desktop", folders, listOf(bin)))
     }
 
     @Test

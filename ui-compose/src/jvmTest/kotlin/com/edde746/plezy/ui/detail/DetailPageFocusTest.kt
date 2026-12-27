@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -23,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
@@ -75,6 +78,17 @@ class DetailPageFocusTest {
         assertEquals("detail.cast.0", probe.focused)
     }
 
+    /** A page opened for an episode waits for its action row, without which its rows don't show, then goes to the episode. */
+    @Test
+    fun anEpisodesPageGoesToItOnceTheActionsAreIn() = runComposeUiTest {
+        var arrived by mutableStateOf(false)
+        val opened = Route.MediaDetail(ServerId(DetailFixture.SERVER), "show", initialEpisodeId = "s1e6")
+        detail(DetailFixture.show(tv = false, episodes = 8, opened = { opened })) { if (arrived) it else it.copy(actionsReady = false) }
+        arrived = true
+        waitForIdle()
+        assertEquals("detail.episode.s1e6", probe.focused)
+    }
+
     @Test
     fun upFromTheCastWalksBackThroughTheSeasonsAndTheOverviewToPlayAtThePagesTop() = runComposeUiTest {
         detail(DetailFixture.show(tv = false, episodes = 4))
@@ -110,7 +124,7 @@ class DetailPageFocusTest {
         runOnIdle { assertEquals(Route.Home, fixture.navigator.current) }
     }
 
-    private fun ComposeUiTest.detail(fixture: DetailFixture) {
+    private fun ComposeUiTest.detail(fixture: DetailFixture, shown: (MediaDetailUiState) -> MediaDetailUiState = { it }) {
         setContent {
             val owner = remember { backOwner() }
             CompositionLocalProvider(
@@ -123,7 +137,7 @@ class DetailPageFocusTest {
                         AdaptiveLayout(FormFactor.HANDHELD, Modifier.arrowKeyFocus()) {
                             OverlayHostBox {
                                 val state by fixture.store.state.collectAsState()
-                                DetailContent(state, fixture.intents)
+                                DetailContent(shown(state), fixture.intents)
                             }
                         }
                     }

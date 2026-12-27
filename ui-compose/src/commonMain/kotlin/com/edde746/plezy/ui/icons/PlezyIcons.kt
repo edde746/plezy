@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 object PlezyIcons {
     // Navigation
     val ArrowBack by materialIcon("M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", autoMirror = true)
+    val ArrowForward by materialIcon("M12,4l-1.41,1.41L16.17,11H4v2h12.17l-5.58,5.59L12,20l8,-8z", autoMirror = true)
     val Home by materialIcon("M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
     val Explore by materialIcon(
         "M12,10.9c-0.61,0 -1.1,0.49 -1.1,1.1s0.49,1.1 1.1,1.1c0.61,0 1.1,-0.49 1.1,-1.1s-0.49,-1.1 -1.1,-1.1z" +

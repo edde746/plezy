@@ -67,6 +67,26 @@ class DownloadManagerServiceDeletionTest {
     }
 
     @Test
+    fun `an album cover saved at one address goes with the last track whatever address each was saved at`() = runTest {
+        val h = newHarness()
+        h.serverAddresses = listOf("http://lan:8096", "https://away.example")
+        val image = "/Items/album/Images/Primary?tag=c"
+        for ((id, address) in listOf("track-1" to "http://lan:8096", "track-2" to "https://away.example")) {
+            h.putPlexMetadata("srv", id, plexFields("ratingKey" to id, "type" to "track", "title" to id))
+            h.data.insertDownload("srv", id, type = "track", status = COMPLETED)
+            h.library.updateArtworkPaths("srv:$id", address + image)
+        }
+        val cover = h.storage.getArtworkPathFromThumb(ServerId("srv"), "http://lan:8096$image").also { writeFile(it, "cover") }
+        val manager = h.manager()
+
+        manager.deleteDownload("srv:track-1")
+        assertTrue(exists(cover), "the other track shows it")
+
+        manager.deleteDownload("srv:track-2")
+        assertFalse(exists(cover))
+    }
+
+    @Test
     fun `deleting one track keeps the shared album folder and the last track clears it`() = runTest {
         val h = newHarness()
         suspend fun seedTrack(id: String, title: String, index: Int): String {

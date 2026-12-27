@@ -618,12 +618,11 @@ private fun RowOverlay(row: SettingRow, store: SettingsPageStore, close: () -> U
     }
 }
 
-/** A found update: its version and notes, Close, and View Release (its page) where it has one. */
+/** A found update: its version, Close, and View Release (its page, with its notes) where it has one. */
 @Composable
 private fun UpdateDialog(found: SettingsEvent.UpdateAvailable, app: AppSession, onDismiss: () -> Unit) {
     ModalOverlay(T.settings.updateAvailable, onDismiss) {
         Text(T.update.versionAvailable(found.version), style = MaterialTheme.typography.bodyLarge)
-        found.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted) }
         OverlayActions {
             PlezyButton(T.common.close, onDismiss, style = ButtonStyle.TEXT)
             found.url?.let { url ->
@@ -757,7 +756,7 @@ private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, 
         enabled = row.enabled,
         selected = selected,
         destructive = row.destructive,
-        iconTint = if (row.accent) Warning else null,
+        iconTint = if (row.accent) PlezyColors.Warning else null,
         subtitleLines = if (beside) maxOf(row.subtitleLines, 2) else row.subtitleLines,
         trailing = trailing,
     )
@@ -788,9 +787,6 @@ private fun OptionItem(row: SettingOptionRow, onPick: () -> Unit, onRemove: () -
         },
     )
 }
-
-/** The warning colour: an update waiting. */
-private val Warning = Color(0xFFFFB300)
 
 /**
  * A continuous setting: the row's title and value over a slider (the D-pad's left and right move it), its end labels

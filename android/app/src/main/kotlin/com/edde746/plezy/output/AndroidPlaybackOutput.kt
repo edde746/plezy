@@ -15,6 +15,7 @@ import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
 import com.edde746.plezy.playback.output.ExitRestoringOutputHost
 import com.edde746.plezy.playback.output.ModeSwitch
+import com.edde746.plezy.playback.output.ModeSwitches
 import com.edde746.plezy.playback.output.OutputPlan
 import com.edde746.plezy.playback.output.PauseSuppression
 import com.edde746.plezy.playback.output.awaitHdrOutput
@@ -62,6 +63,7 @@ internal class AndroidPlaybackOutput(
 
     /** The default display's mode as last seen, while [modes] listens. */
     private val shown = MutableStateFlow<DisplayMode?>(null)
+    private val switches = ModeSwitches(shown)
     private var listening = false
 
     /** The default display's mode at the playback's first [display] read: an exit from it waits for nothing. */
@@ -145,8 +147,7 @@ internal class AndroidPlaybackOutput(
             return
         }
         cancelPendingRestore()
-        val start = shown.value
-        if (target.id == start?.id) {
+        if (switches.settledOn(target)) {
             Log.i(TAG, "The display already shows mode ${target.id}: pinned")
             requestMode(target.id)
             return
@@ -160,7 +161,7 @@ internal class AndroidPlaybackOutput(
         try {
             requestMode(target.id)
             Log.i(TAG, "Switching the display to mode ${target.id} (${target.width}x${target.height} at ${target.refreshRate} Hz) for ${plan.frameRate} fps")
-            val switched = ModeSwitch.await(shown, target, start?.id ?: NO_MODE, plan.frameRate ?: 0.0, plan.switchDelaySeconds * 1_000L)
+            val switched = switches.await(target, plan.frameRate ?: 0.0, plan.switchDelaySeconds * 1_000L)
             Log.i(TAG, "Display switch ${if (switched) "done" else "not taken by the display"}: mode ${shown.value?.id}")
             if (switched) engine.refreshDecoder()
         } finally {
@@ -184,6 +185,7 @@ internal class AndroidPlaybackOutput(
         }
         handler.removeCallbacks(suppressionOver)
         suppression.clear()
+        switches.clear()
         release()
         restoreMode(window(), afterHdr = hdrShown)
         if (routeWatched) {
@@ -234,9 +236,6 @@ internal class AndroidPlaybackOutput(
 
     private companion object {
         const val TAG = "PlaybackOutput"
-
-        /** No display mode: what a switch started from when the display's mode wasn't known. */
-        const val NO_MODE = -1
 
         /** How long after the restore the display's mode is still followed for the log. */
         const val RESTORE_WATCH_MS = 10_000L
