@@ -1000,6 +1000,8 @@ private struct SwitchCover: ViewModifier {
     let session: ProfileSession
     let retry: () -> Void
 
+    @FocusState private var retryFocused: Bool
+
     func body(content: Content) -> some View {
         let shown = session.covered
         content
@@ -1014,6 +1016,9 @@ private struct SwitchCover: ViewModifier {
                                 Text(T.shared.profiles.switchingProfile)
                                 Button(T.shared.common.retry, systemImage: "arrow.clockwise", action: retry)
                                     .accessibilityIdentifier("app.switching.retry")
+                                    // The cover had focus: on Apple TV it passes to Retry, which the remote then reaches.
+                                    .focused($retryFocused)
+                                    .onAppear { retryFocused = true }
                             }
                         } else {
                             ProgressView(T.shared.profiles.switchingProfile)
