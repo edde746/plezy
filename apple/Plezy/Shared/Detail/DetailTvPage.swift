@@ -27,6 +27,8 @@ struct DetailTvPage: View {
 
     /// The information block's key in `focus`; an episode card's is `detail.episode.<id>`.
     private static let infoKey = "detail.info"
+    /// The studio, directors and rating under the rails; a director's name's focus key is `<factsId>.<i>`.
+    private static let factsId = "detail.facts"
     private static let episodePrefix = "detail.episode."
     /// The page's scroll anchors (`rest`): the hero, at the page's top, and the episode row.
     private static let heroId = "detail.hero"
@@ -287,7 +289,8 @@ struct DetailTvPage: View {
     /// rows under the episodes). Focus on no key (those rows, or none on the page) leaves the page where the focus
     /// engine puts it.
     private func rest(_ scroller: ScrollViewProxy, focus key: String?) {
-        guard let key else { return }
+        // A director's name: `PageStops` has the page's end in view.
+        guard let key, !key.hasPrefix(Self.factsId) else { return }
         withAnimation {
             if Self.episodeId(key) != nil {
                 scroller.scrollTo(Self.episodeRowId, anchor: .bottom)
@@ -318,7 +321,7 @@ struct DetailTvPage: View {
             DetailSupplements(state: state, store: store, menu: menu, navigate: navigate)
             if !state.info.isEmpty {
                 // Its own name: the hero's block above is `detail.info`.
-                DetailInformation(rows: state.info, focusStop: false, id: "detail.facts", personRoute: { store.personRoute(credit: $0) })
+                DetailInformation(rows: state.info, focusStop: false, id: Self.factsId, personRoute: { store.personRoute(credit: $0) }, focus: $focus)
                     .padding(.horizontal, sides)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.pageSpace)).minY } action: {
                         factsTop = $0 - dimens.sectionSpacing

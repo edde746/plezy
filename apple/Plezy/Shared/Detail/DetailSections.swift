@@ -831,6 +831,7 @@ struct DetailSeasonChips: View {
     }
 }
 
+/// Focus moving into a group lands on `key` (the selected season chip, the first linked name).
 private struct SelectedChipFocus: ViewModifier {
     let focus: FocusState<String?>.Binding?
     let key: String?
@@ -1142,6 +1143,8 @@ struct DetailInformation: View {
     var id = "detail.info"
     /// A name's page (`MediaDetailStore.personRoute`, asked as a cast card asks it); nil: every name is plain.
     var personRoute: ((MediaRole) -> RoutePerson?)?
+    /// The page's focus, which the names take as `<id>.<i>` (Apple TV): moving into them lands on the first.
+    var focus: FocusState<String?>.Binding?
 
     @Environment(\.formFactor) private var formFactor
 
@@ -1159,7 +1162,7 @@ struct DetailInformation: View {
                     // On Apple TV the names are pills, taller than a line: the label beside them at their middle.
                     GridRow(alignment: tv ? .center : .top) {
                         Text(row.label).foregroundStyle(Palette.onSurfaceVariant)
-                        DetailInfoLinks(links: row.links, id: id, routes: row.links.map { link in personRoute?(link.credit) })
+                        DetailInfoLinks(links: row.links, id: id, routes: row.links.map { link in personRoute?(link.credit) }, focus: focus)
                     }
                     .accessibilityElement(children: .contain)
                 }
@@ -1200,6 +1203,7 @@ private struct DetailInfoLinks: View {
     let id: String
     /// Each name's page, nil for a plain one.
     let routes: [RoutePerson?]
+    let focus: FocusState<String?>.Binding?
 
     @Environment(\.openRoute) private var openRoute
 
@@ -1208,9 +1212,14 @@ private struct DetailInfoLinks: View {
         FlowLayout(spacing: 12) {
             ForEach(Array(links.enumerated()), id: \.offset) { index, link in
                 if let route = routes[index], let openRoute {
-                    Button(link.text) { openRoute(route) }
+                    let name = Button(link.text) { openRoute(route) }
                         .pillButtonStyle()
                         .accessibilityIdentifier("\(id).\(index)")
+                    if let focus {
+                        name.focused(focus, equals: "\(id).\(index)")
+                    } else {
+                        name
+                    }
                 } else {
                     Text(link.text)
                         .foregroundStyle(Palette.onBackground)
@@ -1218,6 +1227,7 @@ private struct DetailInfoLinks: View {
                 }
             }
         }
+        .modifier(SelectedChipFocus(focus: focus, key: routes.firstIndex { $0 != nil }.map { "\(id).\($0)" }))
         #else
         FlowLayout(spacing: 0, lineSpacing: 2) {
             ForEach(Array(links.enumerated()), id: \.offset) { index, link in

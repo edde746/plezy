@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.presentation.detail.InfoLinkUi
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.ui.focus.DirectionalMoves
+import androidx.compose.foundation.focusGroup
 import com.edde746.plezy.ui.components.DetailLinkText
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -549,7 +551,7 @@ internal fun Information(
         for (row in rows) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(row.label, style = MaterialTheme.typography.labelLarge, color = PlezyColors.TextMuted)
-                if (row.links.isEmpty()) {
+                if (row.links.none { link -> personRoute(link.credit) != null }) {
                     Text(row.value, style = MaterialTheme.typography.bodyMedium.contentDirection())
                 } else {
                     InfoLinks(row.links, focus, personRoute)
@@ -560,11 +562,12 @@ internal fun Information(
 }
 
 /**
- * [links] joined by the list separator, wrapping: each whose [personRoute] (asked as a cast card asks it) has a page a
- * [DetailLinkText] that is a focus stop of its own
- * (a keyboard's or a D-pad's), ringed [LinkInset] past its word so the words stay where plain text has them. The keys
- * toward the reading direction's end and start move to the next and the previous of them, across wrapped lines too,
- * and stop at the ends; Down stays. A name too long for a line wraps. Harness names `detail.info.<i>`.
+ * [links], at least one of which has a page, set apart by [LinkGap] alone, wrapping: each whose [personRoute] (asked as
+ * a cast card asks it) has a page a [DetailLinkText] that is a focus stop of its own (a keyboard's or a D-pad's), ringed
+ * [LinkInset] past its word so the words stay where plain text has them and no ring meets the next name. Moving into
+ * them (Down from the rail above) lands on the first; the keys toward the reading direction's end and start move to
+ * the next and the previous of them, across wrapped lines too, and stop at the ends; Down stays. A name too long for a
+ * line wraps. Harness names `detail.info.<i>`.
  */
 @Composable
 private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute: (MediaRole) -> Route?) {
@@ -574,7 +577,14 @@ private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute:
     val requesters = remember(links.size) { List(links.size) { FocusRequester() } }
     val routes = links.map { link -> personRoute(link.credit) }
     val linked = links.indices.filter { routes[it] != null }
-    FlowRow {
+    FlowRow(
+        Modifier
+            .focusProperties {
+                onEnter = { if (requestedFocusDirection in DirectionalMoves) requesters[linked.first()].requestFocus() }
+            }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(LinkGap),
+    ) {
         links.forEachIndexed { index, link ->
             Row {
                 val at = linked.indexOf(index)
@@ -602,7 +612,6 @@ private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute:
                     minLines = 1,
                     stop = true,
                 )
-                if (index < links.lastIndex) Text(T.detail.listSeparator, style = style, color = color)
             }
         }
     }
@@ -612,8 +621,11 @@ private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute:
 private val StopInsetSide = 12.dp
 private val StopInset = PaddingValues(horizontal = StopInsetSide, vertical = 8.dp)
 
-/** A name's ring's room past its word ([InfoLinks]): within the separator's space, so the ring never covers its comma. */
-private val LinkInset = 3.dp
+/** A name's ring's room past its word ([InfoLinks]). */
+private val LinkInset = 6.dp
+
+/** The room between two names ([InfoLinks]): their rings stay [LinkGap] − 2 × [LinkInset] apart. */
+private val LinkGap = 20.dp
 
 /**
  * Cast as a row of round portraits ([ShelfRow]): each opens the actor's titles ([MediaDetailStore.personRoute]); Left and
