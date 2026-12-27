@@ -1248,6 +1248,8 @@
     "analysisStarted": "Анализ начат для \"${title}\"",
     "failedToAnalyze": "Не удалось проанализировать библиотеку: ${error}",
     "noLibrariesFound": "Библиотеки не найдены",
+    "sessionExpiredOne": "Войдите в ${name} снова, чтобы увидеть его библиотеки.",
+    "sessionExpiredMany": "Войдите в ${names} снова, чтобы увидеть их библиотеки.",
     "allLibrariesHidden": "Все библиотеки скрыты",
     "hiddenLibrariesCount": "Скрытые библиотеки (${count})",
     "thisLibraryIsEmpty": "Эта библиотека пуста",

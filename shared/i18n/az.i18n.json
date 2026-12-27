@@ -1230,6 +1230,8 @@
     "analysisStarted": "\"${title}\" üçün analiz başladı",
     "failedToAnalyze": "Kitabxana analiz edilə bilmədi: ${error}",
     "noLibrariesFound": "Kitabxana tapılmadı",
+    "sessionExpiredOne": "Kitabxanalarını görmək üçün ${name} serverinə yenidən daxil olun.",
+    "sessionExpiredMany": "Kitabxanalarını görmək üçün ${names} serverlərinə yenidən daxil olun.",
     "allLibrariesHidden": "Bütün kitabxanalar gizlədilib",
     "hiddenLibrariesCount": "Gizli kitabxanalar (${count})",
     "thisLibraryIsEmpty": "Bu kitabxana boşdur",

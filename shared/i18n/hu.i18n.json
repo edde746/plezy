@@ -1230,6 +1230,8 @@
     "analysisStarted": "Elemzés elindítva a következőhöz: \"${title}\"",
     "failedToAnalyze": "Nem sikerült a könyvtár elemzése: ${error}",
     "noLibrariesFound": "Nem találhatók könyvtárak",
+    "sessionExpiredOne": "Jelentkezz be újra ide: ${name}, hogy lásd a könyvtárait.",
+    "sessionExpiredMany": "Jelentkezz be újra ide: ${names}, hogy lásd a könyvtárukat.",
     "allLibrariesHidden": "Minden könyvtár el van rejtve",
     "hiddenLibrariesCount": "Rejtett könyvtárak (${count})",
     "thisLibraryIsEmpty": "Ez a könyvtár üres",

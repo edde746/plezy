@@ -1230,6 +1230,8 @@
     "analysisStarted": "\"${title}\" için analiz başladı",
     "failedToAnalyze": "Kitaplık analiz edilemedi: ${error}",
     "noLibrariesFound": "Kitaplık bulunamadı",
+    "sessionExpiredOne": "Kitaplıklarını görmek için ${name} sunucusunda tekrar giriş yapın.",
+    "sessionExpiredMany": "Kitaplıklarını görmek için ${names} sunucularında tekrar giriş yapın.",
     "allLibrariesHidden": "Tüm kitaplıklar gizli",
     "hiddenLibrariesCount": "Gizli kitaplıklar (${count})",
     "thisLibraryIsEmpty": "Bu kitaplık boş",

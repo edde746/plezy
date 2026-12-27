@@ -1230,6 +1230,8 @@
     "analysisStarted": "Analysis started for \"${title}\"",
     "failedToAnalyze": "Failed to analyze library: ${error}",
     "noLibrariesFound": "No libraries found",
+    "sessionExpiredOne": "Sign in to ${name} again to see its libraries.",
+    "sessionExpiredMany": "Sign in to ${names} again to see their libraries.",
     "allLibrariesHidden": "All libraries are hidden",
     "hiddenLibrariesCount": "Hidden libraries (${count})",
     "thisLibraryIsEmpty": "This library is empty",

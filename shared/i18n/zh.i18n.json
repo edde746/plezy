@@ -1218,6 +1218,8 @@
     "analysisStarted": "已开始分析“${title}”",
     "failedToAnalyze": "无法分析媒体库：${error}",
     "noLibrariesFound": "未找到媒体库",
+    "sessionExpiredOne": "请重新登录 ${name}，以查看其媒体库。",
+    "sessionExpiredMany": "请重新登录 ${names}，以查看它们的媒体库。",
     "allLibrariesHidden": "所有媒体库已隐藏",
     "hiddenLibrariesCount": "已隐藏的媒体库 (${count})",
     "thisLibraryIsEmpty": "此媒体库为空",

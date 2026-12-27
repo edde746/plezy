@@ -1238,6 +1238,8 @@
     "analysisStarted": "Análisis iniciado para \"${title}\"",
     "failedToAnalyze": "Error al analizar la biblioteca: ${error}",
     "noLibrariesFound": "No se encontraron bibliotecas",
+    "sessionExpiredOne": "Vuelve a iniciar sesión en ${name} para ver sus bibliotecas.",
+    "sessionExpiredMany": "Vuelve a iniciar sesión en ${names} para ver sus bibliotecas.",
     "allLibrariesHidden": "Todas las bibliotecas están ocultas",
     "hiddenLibrariesCount": "Bibliotecas ocultas (${count})",
     "thisLibraryIsEmpty": "Esta biblioteca está vacía",

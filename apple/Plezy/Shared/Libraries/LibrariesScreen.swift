@@ -443,7 +443,7 @@ struct LibrariesScreen: View {
         case .error:
             ErrorStateView(message: state.error ?? T.shared.errors.unableToLoad(context: T.shared.libraries.title)) { model.store.refresh() }
         case .noLibraries:
-            EmptyStateView(message: T.shared.libraries.noLibrariesFound, systemImage: "play.rectangle.on.rectangle")
+            EmptyStateView(message: state.noLibraries, systemImage: "play.rectangle.on.rectangle")
         case .allHidden:
             EmptyStateView(message: T.shared.libraries.allLibrariesHidden, systemImage: "eye.slash") {
                 Button(T.shared.libraries.manageLibraries, action: manage)

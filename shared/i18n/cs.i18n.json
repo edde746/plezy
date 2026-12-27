@@ -1233,6 +1233,8 @@
     "analysisStarted": "Analýza knihovny „${title}“ byla zahájena",
     "failedToAnalyze": "Knihovnu se nepodařilo analyzovat: ${error}",
     "noLibrariesFound": "Nebyly nalezeny žádné knihovny",
+    "sessionExpiredOne": "Pro zobrazení knihoven se znovu přihlaste k serveru ${name}.",
+    "sessionExpiredMany": "Pro zobrazení knihoven se znovu přihlaste k serverům ${names}.",
     "allLibrariesHidden": "Všechny knihovny jsou skryté",
     "hiddenLibrariesCount": "Skryté knihovny (${count})",
     "thisLibraryIsEmpty": "Tato knihovna je prázdná",

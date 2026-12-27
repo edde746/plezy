@@ -1218,6 +1218,8 @@
     "analysisStarted": "\"${title}\" 분석 시작됨",
     "failedToAnalyze": "미디어 라이브러리 분석 실패: ${error}",
     "noLibrariesFound": "미디어 라이브러리 없음",
+    "sessionExpiredOne": "${name}에 다시 로그인하여 라이브러리를 확인하세요.",
+    "sessionExpiredMany": "${names}에 다시 로그인하여 라이브러리를 확인하세요.",
     "allLibrariesHidden": "모든 라이브러리가 숨겨졌습니다",
     "hiddenLibrariesCount": "숨겨진 라이브러리 (${count})",
     "thisLibraryIsEmpty": "이 미디어 라이브러리는 비어 있습니다",

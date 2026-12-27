@@ -1248,6 +1248,8 @@
     "analysisStarted": "Analiza rozpoczęta dla \"${title}\"",
     "failedToAnalyze": "Nie udało się przeanalizować biblioteki: ${error}",
     "noLibrariesFound": "Nie znaleziono bibliotek",
+    "sessionExpiredOne": "Zaloguj się ponownie do ${name}, aby zobaczyć jego biblioteki.",
+    "sessionExpiredMany": "Zaloguj się ponownie do ${names}, aby zobaczyć ich biblioteki.",
     "allLibrariesHidden": "Wszystkie biblioteki są ukryte",
     "hiddenLibrariesCount": "Ukryte biblioteki (${count})",
     "thisLibraryIsEmpty": "Ta biblioteka jest pusta",

@@ -72,7 +72,7 @@ enum class LibrariesLoad {
     /** The list failed with nothing selected: the error with Retry. */
     ERROR,
 
-    /** No server has libraries: "No libraries found". */
+    /** No server has libraries: [LibrariesUiState.noLibraries]. */
     NO_LIBRARIES,
 
     /** Every library is hidden: "All libraries are hidden" with Manage libraries. */
@@ -85,6 +85,8 @@ enum class LibrariesLoad {
 data class LibrariesUiState(
     val load: LibrariesLoad = LibrariesLoad.LOADING,
     val error: String? = null,
+    /** What [LibrariesLoad.NO_LIBRARIES] says: "No libraries found", or which servers' sign-in expired. */
+    val noLibraries: String = T.libraries.noLibrariesFound,
     /** Every library, in the profile's order. */
     val libraries: List<MediaLibrary> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
@@ -122,6 +124,7 @@ data class LibrariesUiState(
  * @param menu the item and playlist menus a card's long press opens; null where none is wired.
  * @param canAdminister the user may run a library's admin actions: owner or admin of its server, not a non-admin Plex
  *   Home profile.
+ * @param sessionExpired the names of the servers whose sign-in expired, which the screen names when it has no library.
  * @param notify shows a snackbar (an error's in the error style).
  */
 class LibrariesScreenStore(
@@ -146,6 +149,7 @@ class LibrariesScreenStore(
     private val playback: LibraryPlayback?,
     private val menu: MediaMenu?,
     private val canAdminister: (MediaLibrary) -> Boolean,
+    sessionExpired: Flow<List<String>>,
     private val notify: (text: String, isError: Boolean) -> Unit,
     parentScope: CoroutineScope,
 ) {
@@ -170,8 +174,8 @@ class LibrariesScreenStore(
 
     init {
         scope.launch {
-            combine(libraries.state, hidden.state, settings.observe(AppSettings.groupLibrariesByServer)) { list, hiddenState, group ->
-                Snapshot(list.libraries, list.listedServerIds, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
+            combine(libraries.state, hidden.state, settings.observe(AppSettings.groupLibrariesByServer), sessionExpired) { list, hiddenState, group, expired ->
+                Snapshot(list.libraries, list.listedServerIds, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group, expired)
             }.collect(::onLibraries)
         }
         scope.launch {
@@ -194,6 +198,7 @@ class LibrariesScreenStore(
         val hidden: Set<String>,
         val hiddenReady: Boolean,
         val groupByServer: Boolean,
+        val sessionExpired: List<String>,
     )
 
     private fun onLibraries(snapshot: Snapshot) {
@@ -216,6 +221,11 @@ class LibrariesScreenStore(
         mutableState.value = state.copy(
             load = load,
             error = snapshot.error,
+            noLibraries = when (snapshot.sessionExpired.size) {
+                0 -> T.libraries.noLibrariesFound
+                1 -> T.libraries.sessionExpiredOne(snapshot.sessionExpired.single())
+                else -> T.libraries.sessionExpiredMany(snapshot.sessionExpired.joinToString(T.detail.listSeparator))
+            },
             libraries = snapshot.libraries,
             hiddenKeys = snapshot.hidden,
             entries = libraryListEntries(visible, snapshot.groupByServer),

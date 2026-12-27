@@ -1230,6 +1230,8 @@
     "analysisStarted": "Analysen har startat för \"${title}\"",
     "failedToAnalyze": "Det gick inte att analysera biblioteket: ${error}",
     "noLibrariesFound": "Inga bibliotek hittades",
+    "sessionExpiredOne": "Logga in på ${name} igen för att se dess bibliotek.",
+    "sessionExpiredMany": "Logga in på ${names} igen för att se deras bibliotek.",
     "allLibrariesHidden": "Alla bibliotek är dolda",
     "hiddenLibrariesCount": "Dolda bibliotek (${count})",
     "thisLibraryIsEmpty": "Detta bibliotek är tomt",

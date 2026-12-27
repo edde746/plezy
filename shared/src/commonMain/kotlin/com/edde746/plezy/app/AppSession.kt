@@ -830,6 +830,7 @@ class AppSession(
                 val server = ServerId.tryParse(library.serverId)
                 server != null && isAdminActionAllowed(servers.manager.isOwnerOrAdmin(server), library.backend, profiles.active.value)
             },
+            sessionExpired = servers.store.state.map { state -> state.authErrorServers.map { it.displayName } },
             notify = mediaActions.menu::show,
             parentScope = scope,
         )

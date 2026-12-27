@@ -356,7 +356,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         when (state.load) {
             LibrariesLoad.LOADING -> LoadingState()
             LibrariesLoad.ERROR -> ErrorState(state.error ?: T.errors.unableToLoad(T.libraries.title), onRetry = store::refresh)
-            LibrariesLoad.NO_LIBRARIES -> EmptyState(T.libraries.noLibrariesFound, icon = PlezyIcons.VideoLibrary)
+            LibrariesLoad.NO_LIBRARIES -> EmptyState(state.noLibraries, icon = PlezyIcons.VideoLibrary)
             LibrariesLoad.ALL_HIDDEN -> EmptyState(T.libraries.allLibrariesHidden, icon = PlezyIcons.VisibilityOff) {
                 PlezyButton(T.libraries.manageLibraries, onClick = manage, icon = PlezyIcons.Edit)
             }

@@ -1230,6 +1230,8 @@
     "analysisStarted": "Анализът е стартиран за \"${title}\"",
     "failedToAnalyze": "Неуспешен анализ на библиотеката: ${error}",
     "noLibrariesFound": "Не са намерени библиотеки",
+    "sessionExpiredOne": "Влезте отново в ${name}, за да видите библиотеките му.",
+    "sessionExpiredMany": "Влезте отново в ${names}, за да видите библиотеките им.",
     "allLibrariesHidden": "Всички библиотеки са скрити",
     "hiddenLibrariesCount": "Скрити библиотеки (${count})",
     "thisLibraryIsEmpty": "Тази библиотека е празна",

@@ -1230,6 +1230,8 @@
     "analysisStarted": "Analyse gestartet für „${title}“",
     "failedToAnalyze": "Analyse der Mediathek fehlgeschlagen: ${error}",
     "noLibrariesFound": "Keine Mediatheken gefunden",
+    "sessionExpiredOne": "Melde dich erneut bei ${name} an, um die Mediatheken zu sehen.",
+    "sessionExpiredMany": "Melde dich erneut bei ${names} an, um deren Mediatheken zu sehen.",
     "allLibrariesHidden": "Alle Mediatheken sind ausgeblendet",
     "hiddenLibrariesCount": "Ausgeblendete Mediatheken (${count})",
     "thisLibraryIsEmpty": "Diese Mediathek ist leer",

@@ -1238,6 +1238,8 @@
     "analysisStarted": "Analisi avviata per \"${title}\"",
     "failedToAnalyze": "Impossibile analizzare la libreria: ${error}",
     "noLibrariesFound": "Nessuna libreria trovata",
+    "sessionExpiredOne": "Accedi di nuovo a ${name} per vedere le sue librerie.",
+    "sessionExpiredMany": "Accedi di nuovo a ${names} per vedere le loro librerie.",
     "allLibrariesHidden": "Tutte le librerie sono nascoste",
     "hiddenLibrariesCount": "Librerie nascoste (${count})",
     "thisLibraryIsEmpty": "Questa libreria è vuota",

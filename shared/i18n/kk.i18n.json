@@ -1230,6 +1230,8 @@
     "analysisStarted": "\"${title}\" үшін талдау басталды",
     "failedToAnalyze": "Талдау жасау мүмкін болмады: ${error}",
     "noLibrariesFound": "Кітапханалар табылмады",
+    "sessionExpiredOne": "Кітапханаларын көру үшін ${name} серверіне қайтадан кіріңіз.",
+    "sessionExpiredMany": "Кітапханаларын көру үшін ${names} серверлеріне қайтадан кіріңіз.",
     "allLibrariesHidden": "Барлық кітапханалар жасырылған",
     "hiddenLibrariesCount": "Жасырын кітапханалар (${count})",
     "thisLibraryIsEmpty": "Бұл кітапхана бос",

@@ -1230,6 +1230,8 @@
     "analysisStarted": "\"${title}\" uchun tahlil boshlandi",
     "failedToAnalyze": "Tahlil qilib boʻlmadi: ${error}",
     "noLibrariesFound": "Kutubxonalar topilmadi",
+    "sessionExpiredOne": "Kutubxonalarini koʻrish uchun ${name} serveriga qaytadan kiring.",
+    "sessionExpiredMany": "Kutubxonalarini koʻrish uchun ${names} serverlariga qaytadan kiring.",
     "allLibrariesHidden": "Barcha kutubxonalar yashirilgan",
     "hiddenLibrariesCount": "Yashirin kutubxonalar (${count})",
     "thisLibraryIsEmpty": "Ushbu kutubxona boʻsh",

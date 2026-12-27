@@ -1218,6 +1218,8 @@
     "analysisStarted": "「${title}」の解析を開始しました",
     "failedToAnalyze": "ライブラリの解析に失敗しました: ${error}",
     "noLibrariesFound": "ライブラリが見つかりません",
+    "sessionExpiredOne": "${name} に再度サインインすると、そのライブラリを表示できます。",
+    "sessionExpiredMany": "${names} に再度サインインすると、それらのライブラリを表示できます。",
     "allLibrariesHidden": "すべてのライブラリが非表示です",
     "hiddenLibrariesCount": "非表示のライブラリ (${count})",
     "thisLibraryIsEmpty": "このライブラリは空です",
