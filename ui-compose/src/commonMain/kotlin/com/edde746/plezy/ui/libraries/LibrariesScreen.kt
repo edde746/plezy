@@ -4,6 +4,7 @@ import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -61,6 +62,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import dev.edde746.focus.focusRing
+import dev.edde746.focus.overlayOpener
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -1530,15 +1534,21 @@ private val GENRE_TILE_WIDTH = 160.dp
 /** A folder row's Play and Shuffle. */
 private val FolderButton = 36.dp
 
-/** A genre: its art under its accent colour, its name over it. */
+/** A genre: its art under its accent colour, its name over it. Focus looks as a poster's. */
 @Composable
-private fun GenreTile(genre: GenreTileUi, modifier: Modifier, onClick: () -> Unit) {
+internal fun GenreTile(genre: GenreTileUi, modifier: Modifier, onClick: () -> Unit) {
     val accent = Color(0xFF000000 or genre.accentRgb.toLong())
-    PlezySurface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f).layoutProbe("libraries.genre.${genre.title}"),
-        color = accent,
-        contentColor = Color.White,
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .layoutProbe("libraries.genre.${genre.title}")
+            .focusRing(shape)
+            .clip(shape)
+            .background(accent)
+            .overlayOpener()
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         genre.art?.let { RemoteImage(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
