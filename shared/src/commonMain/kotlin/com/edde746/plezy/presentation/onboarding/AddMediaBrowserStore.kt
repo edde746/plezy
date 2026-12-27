@@ -247,6 +247,11 @@ class AddMediaBrowserStore(
 
     /** Stores [connection] for the profile it belongs to; the flow closes once it's bound. */
     private suspend fun persist(connection: JellyfinConnection) {
+        if (host.signingInAgain) {
+            profiles.restoreMediaBrowserConnection(connection)
+            host.connectionAdded(route, pickProfile = true)
+            return
+        }
         val target: Profile? = targetId?.let { id -> profiles.profiles.value.firstOrNull { it.id == id } }
         if (targetId != null && target == null) {
             mutableState.value = mutableState.value.copy(error = T.messages.noProfilesAvailable)

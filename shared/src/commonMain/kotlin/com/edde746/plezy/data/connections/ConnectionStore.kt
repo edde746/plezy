@@ -114,14 +114,25 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection(certain = true)
 
     /**
-     * Fails where the secret store can't say what it holds of the stored sign-ins: a keyring that is locked, or not
-     * running yet (Linux). What would be done with them waits until it can: a token read as absent passes for signed
-     * out, and a new Jellyfin or Emby sign-in has the server drop the one the store still keeps. Reading may ask the user
-     * to unlock the store.
+     * Fails where the secret store can't say what it holds of any stored sign-in: a keyring that is locked, or not
+     * running (Linux). What would be done with them waits until it can: a token read as absent passes for signed out.
+     * One connection read whole shows the store works, so a keyring that is gone for good holds nothing up once one
+     * server is signed in to anew. Reading may ask the user to unlock the store.
      */
     internal suspend fun checkReadable() {
         if (!secrets.lockable) return
-        for (row in db.read { connectionQueries.selectAll().executeAsList() }) row.secretKeys().forEach { secrets.getCertain(it) }
+        var failure: Exception? = null
+        for (row in db.read { connectionQueries.selectAll().executeAsList() }) {
+            try {
+                row.secretKeys().forEach { secrets.getCertain(it) }
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        failure?.let { throw it }
     }
 
     /**

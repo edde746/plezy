@@ -1654,7 +1654,7 @@ class AppSession(
 
     /** The first sign-in's store, kept while [route] is on a stack; null for another route. */
     fun signIn(route: Route): SignInStore? = (route as? Route.SignIn)?.let {
-        navigator.retain(it, { SignInStore(profiles, onboarding, onboarding.recoveryRequired, scope) }, SignInStore::close)
+        navigator.retain(it, { SignInStore(profiles, onboarding, onboarding.recoveryRequired, scope, onboarding.leaveSignIn) }, SignInStore::close)
     }
 
     fun profilePicker(route: Route): ProfilePickerStore? = (route as? Route.ProfilePicker)?.let {
@@ -1961,6 +1961,15 @@ class AppSession(
      * Ends the playback (the trackers' too), releases the screens' stores, the music session, the profile's accounts,
      * the downloads and the servers. Later calls do nothing.
      */
+    /**
+     * [close] for an app given up before anything ran in it (a failed start, Back from its sign-in): the trackers' hub is
+     * the process's, and the next app's.
+     */
+    internal fun abandon() {
+        trackersStopped = true
+        close()
+    }
+
     fun close() {
         watch.close()
         playbacks.close()

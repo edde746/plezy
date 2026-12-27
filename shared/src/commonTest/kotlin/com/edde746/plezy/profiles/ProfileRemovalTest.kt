@@ -183,6 +183,27 @@ class ProfileRemovalTest {
         assertEquals(all, h.integrationsOf("b"))
     }
 
+    /** One sign-in reads (kept while the keyring was gone) and another is refused: the reload would fail half way. */
+    @Test
+    fun aRemovalChangesNothingWhileAnySignInIsRefused() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.data.profiles.upsert(local("p"))
+            val kept = jellyfin()
+            h.store(kept)
+            keyring.gone = true
+            val other = jellyfin(machineId = "jf-other", userId = "user-b")
+            h.store(other)
+            h.bindings.upsert(ProfileConnection("p", other.id, userIdentifier = other.userId))
+            keyring.gone = false
+            keyring.locked = true
+
+            assertFailsWith<IllegalStateException> { h.removal.deleteLocalProfile("p") }
+
+            assertEquals(listOf("p"), h.data.profiles.list().map { it.id })
+        }
+    }
+
     @Test
     fun loggingOutWithTheKeyringLockedGoesOnAndNothingSignsInAgain() {
         val keyring = LockedKeyring()

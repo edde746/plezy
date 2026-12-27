@@ -190,6 +190,8 @@ class SignInStore(
     private val host: AccountsHost,
     recoveryRequired: Boolean,
     parentScope: CoroutineScope,
+    /** Back to the screen that opened the sign-in; null where it is the way in. */
+    val back: (() -> Unit)? = null,
 ) {
     private val scope = parentScope.childScope()
     private val mutableNotice = MutableStateFlow(if (recoveryRequired) T.auth.localDataRecoveryRequired else null)
