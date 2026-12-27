@@ -112,6 +112,7 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
                 signedIn.complete(Unit)
             }
             if (launch.revokeToken) app.revokeDevToken(sessions.first())
+            launch.secondProfile?.let { app.addDevSecondProfile(sessions.first(), it) }
             if (launch.downloads.isNotEmpty()) app.queueDevDownloads(sessions.first(), launch.downloads)
             if (launch.unsyncedWatch > 0 || launch.failingSyncRule) {
                 app.seedDevSyncFailures(sessions.first(), data.offlineWatch, launch.unsyncedWatch, launch.failingSyncRule)
