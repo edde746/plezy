@@ -31,6 +31,9 @@ internal expect fun osDescription(): String
 /** The named steps of the app's start; their ids are stable: persisted records and Sentry tags match on them. */
 enum class StartupPhase(val id: String) {
     PREFERENCES("preferences"),
+
+    /** Reading the stored sign-ins from a secret store that can be locked (Linux's keyring). */
+    CREDENTIALS("credentials"),
     CRASH_REPORTING("crash-reporting"),
     LOCALE("locale"),
     WINDOW_MANAGER("window-manager"),

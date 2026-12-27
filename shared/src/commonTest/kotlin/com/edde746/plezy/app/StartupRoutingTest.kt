@@ -8,10 +8,15 @@ import com.edde746.plezy.crash.FailureBoundary
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.TestClock
+import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.BootRoute
+import com.edde746.plezy.profiles.plexAccount
+import com.edde746.plezy.profiles.stored
+import com.edde746.plezy.secrets.LockedKeyring
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -33,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -94,6 +100,30 @@ class StartupRoutingTest {
         root.close()
     }
 
+    /** The account reads as gone once its server's token does, and the app would greet the device as a new one. */
+    @Test
+    fun aKeyringLockedSinceTheStartReadItNeverLeadsToTheSignIn() = runTest {
+        for (hides in listOf(false, true)) {
+            val keyring = LockedKeyring()
+            // The start's check reads for certain: the keyring locks at the first plain read of a sign-in after it.
+            val locking = object : SecretStore by keyring {
+                override suspend fun get(key: String): ByteArray? {
+                    if (key.startsWith("connection.")) keyring.locked = true
+                    return keyring.get(key)
+                }
+            }
+            val graph = graph(FailingDriver { false }, locking)
+            ConnectionStore(graph.data, keyring).upsert(plexAccount().stored())
+            keyring.hides = hides
+            val root = RootSession(graph, FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+            runCurrent()
+
+            assertEquals(StartupPhase.CREDENTIALS, assertIs<RootScreen.Failed>(root.screen.value).record.phase)
+            assertNull(root.app)
+            root.close()
+        }
+    }
+
     @Test
     fun withoutANetworkTheStartupBindCountsOnlyUpToTheCap() = runTest {
         val never = CompletableDeferred<Boolean>()
@@ -126,14 +156,14 @@ class StartupRoutingTest {
     }
 
     /** A graph on [driver]'s database whose failures are reported, as the product's are, and whose record is its own. */
-    private fun TestScope.graph(driver: FailingDriver): AppGraph {
+    private fun TestScope.graph(driver: FailingDriver, secrets: SecretStore = MemorySecretStore()): AppGraph {
         val clock = TestClock()
         val data = LocalData({ schema -> driver.open(inMemoryDatabase().createDriver(schema)) }, { clock.now }, StandardTestDispatcher(testScheduler), {}, null)
         val files = Path(SystemTemporaryDirectory, "plezy-startup-routing-${Random.nextLong().toULong()}")
         SystemFileSystem.createDirectories(files)
         return AppGraph(
             data = data,
-            secrets = MemorySecretStore(),
+            secrets = secrets,
             flavor = BuildFlavor.SIDELOADED,
             appVersion = "test",
             http = HttpClient(MockEngine { respond("", HttpStatusCode.NotFound) }),

@@ -80,6 +80,17 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     suspend fun get(id: String): StoredConnection? = db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection()
 
     /**
+     * Fails where the secret store can't say what it holds of the stored sign-ins: a keyring that is locked, or not
+     * running yet (Linux). What would be done with them waits until it can: a token read as absent passes for signed
+     * out, and a new Jellyfin or Emby sign-in has the server drop the one the store still keeps. Reading may ask the user
+     * to unlock the store.
+     */
+    internal suspend fun checkReadable() {
+        if (!secrets.lockable) return
+        for (row in db.read { connectionQueries.selectAll().executeAsList() }) row.secretKeys().forEach { secrets.getCertain(it) }
+    }
+
+    /**
      * Stores [connection]. A connection stored before keeps its creation time: it orders the connections list and picks
      * the connection a profile takes its picture from, and signing in again rebuilds the connection with a new one.
      *
@@ -157,7 +168,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     }
 
     /** This row's connection, its tokens put back, or null (logged) when its kind, JSON or backend model won't read. */
-    private suspend fun Connections.toConnection(skipUnreadable: Boolean = false): StoredConnection? {
+    private suspend fun Connections.toConnection(skipUnreadable: Boolean = false, certain: Boolean = false): StoredConnection? {
         val (kind, stored) = decode() ?: return null
         val config = when (kind) {
             BackendKind.PLEX -> {
@@ -166,14 +177,14 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
                     val revealed = servers.map { server ->
                         val obj = server as? JsonObject ?: return@map server
                         val clientId = obj.stringOrNull("clientIdentifier") ?: return@map server
-                        val token = token(serverTokenKey(id, secret_version, clientId), skipUnreadable) ?: return@map server
+                        val token = token(serverTokenKey(id, secret_version, clientId), skipUnreadable, certain) ?: return@map server
                         JsonObject(obj + (ACCESS_TOKEN to JsonPrimitive(token)))
                     }
                     JsonObject(stored + ("servers" to JsonArray(revealed)))
                 }
-                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
+                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable, certain)
             }
-            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
+            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable, certain)
         }
         val connection = StoredConnection(id, kind, config, created_at, last_authenticated_at)
         try {
@@ -185,14 +196,17 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         return connection
     }
 
-    private suspend fun JsonObject.withSecret(field: String, key: String, skipUnreadable: Boolean): JsonObject {
-        val token = token(key, skipUnreadable) ?: return this
+    private suspend fun JsonObject.withSecret(field: String, key: String, skipUnreadable: Boolean, certain: Boolean): JsonObject {
+        val token = token(key, skipUnreadable, certain) ?: return this
         return JsonObject(this + (field to JsonPrimitive(token)))
     }
 
-    /** The token under [key]; with [skipUnreadable], null (logged) where the store can't read it for now. */
-    private suspend fun token(key: String, skipUnreadable: Boolean): String? = try {
-        secrets.get(key)?.decodeToString()
+    /**
+     * The token under [key]; with [skipUnreadable], null (logged) where the store can't read it for now; with [certain],
+     * it throws there instead of reading as absent.
+     */
+    private suspend fun token(key: String, skipUnreadable: Boolean, certain: Boolean): String? = try {
+        (if (certain) secrets.getCertain(key) else secrets.get(key))?.decodeToString()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

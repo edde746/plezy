@@ -1,8 +1,7 @@
 package com.edde746.plezy.profiles
 
-import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.LockedKeyring
 import com.edde746.plezy.secrets.SecretDeletes
-import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAuthMethod
 import com.edde746.plezy.seerr.SeerrSession
 import com.edde746.plezy.seerr.SeerrSessionStore
@@ -182,20 +181,6 @@ class ProfileRemovalTest {
         assertEquals(none, h.integrationsOf(home))
         assertEquals(none, h.integrationsOf(sameUserElsewhere))
         assertEquals(all, h.integrationsOf("b"))
-    }
-
-    /** Linux's Secret Service with its keyring locked: every read, write and delete refused while [locked]. */
-    private class LockedKeyring : SecretStore {
-        val memory = MemorySecretStore()
-        var locked = false
-        override val lockable: Boolean get() = true
-
-        private fun refuse() = check(!locked) { "the keyring is locked" }
-
-        override suspend fun get(key: String): ByteArray? = refuse().let { memory.get(key) }
-        override suspend fun put(key: String, value: ByteArray) = refuse().let { memory.put(key, value) }
-        override suspend fun delete(key: String) = refuse().let { memory.delete(key) }
-        override suspend fun deleteAll(prefix: String) = refuse().let { memory.deleteAll(prefix) }
     }
 
     @Test
