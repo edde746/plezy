@@ -41,7 +41,7 @@ struct SessionShell: View {
 
     var body: some View {
         AppShell(app: app)
-            .id(ShellIdentity(app: ObjectIdentifier(app), profileSession: app.profileSession.state.intValue))
+            .id(ShellIdentity(app: ObjectIdentifier(app), profileSession: Int(app.profileSession.state.count)))
     }
 }
 

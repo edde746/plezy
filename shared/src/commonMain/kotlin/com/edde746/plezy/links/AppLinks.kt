@@ -70,7 +70,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         isOffline: () -> Boolean,
         plexCatalog: () -> CatalogSource?,
         beforeSwitch: suspend () -> Unit,
-        screensFor: suspend (profileId: String) -> Unit,
+        screensFor: suspend (profileId: String) -> Boolean,
         entered: () -> Boolean,
         picking: () -> Boolean,
         picked: suspend () -> Unit,
@@ -93,11 +93,13 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                     // In the picker a wrong PIN ends the link; the viewer goes on there.
                     if (incorrect && inPicker) null else profiles.pinPrompt?.invoke(target, incorrect)?.also { inPicker = this.picking }
                 }
-                val result = profiles.switchProfile(profile, prompt) {
-                    if (profile.id != activeProfileId) beforeSwitch()
-                }
-                if (result == ProfileSwitchResult.SWITCHED && inPicker) picked()
-                return result
+                return profiles.switchProfile(
+                    profile,
+                    prompt,
+                    beforeSwitch = { if (profile.id != activeProfileId) beforeSwitch() },
+                    // Under the switch's cover, so the picker isn't seen again on its way out.
+                    afterSwitch = { result -> if (result == ProfileSwitchResult.SWITCHED && inPicker) picked() },
+                )
             }
 
             override val switchCommitted: Boolean get() = profiles.switching.value

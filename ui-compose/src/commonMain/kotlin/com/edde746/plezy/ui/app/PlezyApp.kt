@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +88,7 @@ import com.edde746.plezy.ui.seerr.SeerrSettingsScreen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.edde746.plezy.presentation.metadata.UnmatchConfirm
+import com.edde746.plezy.ui.components.AppCover
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.LocalAppVisible
 import com.edde746.plezy.ui.components.LocalBackPress
@@ -298,19 +302,30 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * surface under the window content shows through. Back pops the stack; at a destination's root it goes through the
  * shell ([com.edde746.plezy.presentation.navigation.ShellStore.back]): to the first destination, then "Press back
  * again to exit" for 3 s, then out of the app. A desktop keyboard's Escape at the first destination's root only takes
- * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew. A desktop window
+ * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew, under
+ * "Switching profile…" ([AppCover], harness name `app.switching`) from its commit until they are there. A desktop window
  * has its own shortcuts ([desktopShortcuts]) and the mouse's back button ([MouseBackButton]). Once the app has drawn its
  * first frame, the start's remaining work runs ([afterFirstFrame]). Casting's overlays lie over all of it
  * ([CastOverlays]), and its sender is the cast buttons' ([LocalCastSender]); a TV casts nowhere (it is what others cast
  * to), so it has none.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppContent(app: AppSession) {
     val profileSession by app.profileSession.collectAsState()
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     CompositionLocalProvider(LocalCastSender provides app.castSender.takeIf { !tv }) {
-        key(profileSession) { ProfileContent(app) }
+        key(profileSession.count) { ProfileContent(app) }
         CastOverlays(app)
+    }
+    // Read with the screens' key: the frame that takes it away shows the new screens.
+    if (profileSession.covered) {
+        AppCover("app.switching") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(T.profiles.switchingProfile, style = MaterialTheme.typography.headlineSmall)
+                LoadingIndicator()
+            }
+        }
     }
 }
 

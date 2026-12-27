@@ -112,6 +112,6 @@ class BusyFeedbackTest {
         }
 
     private companion object {
-        const val SWITCHING = "nav.profile.switching"
+        const val SWITCHING = "app.switching"
     }
 }

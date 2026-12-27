@@ -134,6 +134,8 @@ struct AppShell: View {
         // The tier the user's visual effects choice picks: the views below read it (`reducedEffects`), the artwork's
         // memory budget follows it (`ArtworkPipeline.use`).
         let reduced = ArtworkScreen.display(scale: displayScale, tv: appearance.tv, visualEffects: appearance.visualEffects).reduced
+        // Read with the shell's identity (`SessionShell`): the pass that takes the cover away draws the new screens.
+        let switching = app.profileSession.state.covered
         chrome(shell: shell, screens: screens.filter { !($0 is RouteNowPlaying) }, nowPlaying: nowPlaying, cover: coverInCover ? [] : cover)
             #if os(iOS)
             // Under the profile picker nothing takes a touch, a key or VoiceOver.
@@ -143,6 +145,7 @@ struct AppShell: View {
             #endif
             #if !os(macOS)
             .onChange(of: cover.isEmpty) { _, none in if !none { Self.closePresentations(coverStays: coverInCover) } }
+            .onChange(of: switching) { _, shown in if shown { Self.closePresentations(coverStays: coverInCover) } }
             #endif
             #if os(macOS)
             // Under Now Playing, which covers the window, the screens aren't the ones shown.
@@ -175,12 +178,15 @@ struct AppShell: View {
             .onPlayPauseCommand { AppleAppPlatform.musicNowPlaying.remotePlayPause() }
             #endif
             .environment(\.musicChrome, music)
+            // Under every presentation, which the cover's start closes (`closePresentations`) but a PIN asked over it.
+            .modifier(SwitchCover(shown: switching))
             #if !os(macOS)
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
                     .environment(\.underPicker, !cover.isEmpty)
                     .overlay { pickerCover(cover) }
+                    .modifier(SwitchCover(shown: switching))
                     .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
                     .environment(\.underPicker, false)
                     #if os(tvOS)
@@ -258,10 +264,10 @@ struct AppShell: View {
             .modifier(LibrarySelectionWatch(libraries: libraries) { pickedTab = nil })
             .onChange(of: highlightedTab(shell, screens: screens)) { pickedTab = nil }
             #if !os(tvOS)
-            // The menus' destinations (`AppCommands`), but while the player or the profile picker is up. The Mac's View
-            // menu lists the sidebar's rows, Search aside (its own item, ⌘F, focuses the field): no Libraries, whose
-            // libraries are the sidebar's rows, and no Settings, the app menu's.
-            .focusedSceneValue(\.destinationPicker, playerShown || !cover.isEmpty ? nil : DestinationPicker(
+            // The menus' destinations (`AppCommands`), but while the player, the profile picker or a switch's cover is
+            // up. The Mac's View menu lists the sidebar's rows, Search aside (its own item, ⌘F, focuses the field): no
+            // Libraries, whose libraries are the sidebar's rows, and no Settings, the app menu's.
+            .focusedSceneValue(\.destinationPicker, playerShown || !cover.isEmpty || switching ? nil : DestinationPicker(
                 session: app.session, destinations: menuDestinations(shell), language: InterfaceLocale.shared.tag.value as String,
                 tv: appearance.tv
             ))
@@ -284,11 +290,14 @@ struct AppShell: View {
                         .formFactorEnvironment(tv: appearance.tv)
                         .environment(\.visualEffects, appearance.visualEffects)
                         .environment(\.reducedEffects, reduced)
-                    if let playback { playerContent(playback, covered: !cover.isEmpty) }
-                    pickerCover(cover)
-                        .formFactorEnvironment(tv: appearance.tv)
-                        .environment(\.visualEffects, appearance.visualEffects)
-                        .environment(\.reducedEffects, reduced)
+                    ZStack {
+                        if let playback { playerContent(playback, covered: !cover.isEmpty) }
+                        pickerCover(cover)
+                            .formFactorEnvironment(tv: appearance.tv)
+                            .environment(\.visualEffects, appearance.visualEffects)
+                            .environment(\.reducedEffects, reduced)
+                    }
+                    .modifier(SwitchCover(shown: switching))
                 }
                 // Nothing of the player goes in iOS 27.1's vertical bar, whose column would otherwise take one side's
                 // safe area (the iPhone Duo's screens) and push the controls off the screen's centre.
@@ -976,6 +985,34 @@ private struct ShellPin: ViewModifier {
 
     func body(content: Content) -> some View {
         content.pinPrompt(elsewhere ? nil : app.pin.state, prompter: app.session.onboarding.pin)
+    }
+}
+
+/// "Switching profile…" over the screens from a profile switch's commit until the next profile's, or after a rollback
+/// the restored one's, are drawn (`ProfileSession.covered`), opaque: nothing under it takes a touch, a key, a controller,
+/// focus or VoiceOver. The PIN a switch asks is presented over it. On Apple TV it holds focus, and the remote's Menu
+/// does nothing. Identifier `app.switching`.
+private struct SwitchCover: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(shown)
+            .accessibilityHidden(shown)
+            .overlay {
+                if shown {
+                    ZStack {
+                        Palette.background.ignoresSafeArea()
+                        ProgressView(T.shared.profiles.switchingProfile)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("app.switching")
+                    #if os(tvOS)
+                    .focusable()
+                    .onExitCommand {}
+                    #endif
+                }
+            }
     }
 }
 

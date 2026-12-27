@@ -53,8 +53,9 @@ class DeepLinksTest {
 
         fun screensStarted() = screens.complete(Unit)
 
-        override suspend fun awaitScreens(profileId: String) {
+        override suspend fun awaitScreens(profileId: String): Boolean {
             if (screensLag) screens.await()
+            return true
         }
     }
 

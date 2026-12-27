@@ -25,39 +25,32 @@ struct ProfilePickerScreen: View {
     var body: some View {
         if let model {
             let state = model.state.state
-            ZStack {
-                content(model, state)
-                if state.switching {
-                    Palette.background.opacity(0.85).ignoresSafeArea()
-                    ProgressLine(text: T.shared.profiles.switchingProfile)
-                        .accessibilityIdentifier("picker.switching")
+            content(model, state)
+                .pageTitle(state.title, inContent: state.required)
+                .confirmation(
+                    state.confirm?.dialog,
+                    onConfirm: { model.store.setConfirmToggle(checked: false); model.store.confirm() },
+                    onToggledConfirm: { model.store.setConfirmToggle(checked: true); model.store.confirm() },
+                    onCancel: { model.store.dismissConfirm() }
+                )
+                .toast(state.message, id: "picker.message") { model.store.messageShown() }
+                .appSheet(
+                    isPresented: Binding(get: { state.link != nil }, set: { if !$0 { model.store.dismissLink() } }),
+                    id: "picker.linkPanel", size: .fullHeightPanel
+                ) {
+                    if let link = state.link {
+                        LinkDialog(
+                            link: link.url,
+                            hint: link.hint,
+                            id: "picker.link",
+                            onCopied: { model.store.linkCopied() },
+                            onClose: { model.store.dismissLink() }
+                        )
+                    }
                 }
-            }
-            .pageTitle(state.title, inContent: state.required)
-            .confirmation(
-                state.confirm?.dialog,
-                onConfirm: { model.store.setConfirmToggle(checked: false); model.store.confirm() },
-                onToggledConfirm: { model.store.setConfirmToggle(checked: true); model.store.confirm() },
-                onCancel: { model.store.dismissConfirm() }
-            )
-            .toast(state.message, id: "picker.message") { model.store.messageShown() }
-            .appSheet(
-                isPresented: Binding(get: { state.link != nil }, set: { if !$0 { model.store.dismissLink() } }),
-                id: "picker.linkPanel", size: .fullHeightPanel
-            ) {
-                if let link = state.link {
-                    LinkDialog(
-                        link: link.url,
-                        hint: link.hint,
-                        id: "picker.link",
-                        onCopied: { model.store.linkCopied() },
-                        onClose: { model.store.dismissLink() }
-                    )
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("picker.screen")
-            .task { await model.state.observe() }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("picker.screen")
+                .task { await model.state.observe() }
         }
     }
 
@@ -76,7 +69,7 @@ struct ProfilePickerScreen: View {
         if state.loading {
             LoadingStateView()
         } else {
-            let menus = !state.required && !state.switching
+            let menus = !state.required
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: dimens.sectionSpacing) {
@@ -92,7 +85,7 @@ struct ProfilePickerScreen: View {
                         FlowLayout(spacing: dimens.gutter * 2) {
                             ForEach(Array(state.tiles.enumerated()), id: \.element.id) { index, tile in
                                 VStack(spacing: Self.manageGap) {
-                                    ProfileTile(tile: tile, index: index, enabled: !state.switching, menu: menus) {
+                                    ProfileTile(tile: tile, index: index, menu: menus) {
                                         model.store.select(id: tile.id)
                                     } act: {
                                         model.store.act(id: tile.id, action: $0)
@@ -109,12 +102,11 @@ struct ProfilePickerScreen: View {
                                         .tint(Palette.onBackground)
                                         #endif
                                         .controlSize(.small)
-                                        .disabled(state.switching)
                                         .accessibilityIdentifier("picker.tile.\(index).manage")
                                     }
                                 }
                             }
-                            AddProfileTile(enabled: !state.switching) { model.store.addProfile() }
+                            AddProfileTile { model.store.addProfile() }
                                 .focused($focusedTile, equals: Self.addTile)
                         }
                         .frame(maxWidth: 960)
@@ -139,12 +131,11 @@ struct ProfilePickerScreen: View {
 /// A profile: its avatar (a lock badge where a PIN guards it, a check on the active one), its name and its
 /// connections (or "No connections" in the error colour) under it; the whole tile is the button that picks it. Manage is
 /// the button under it (`ProfilePickerScreen`); its other entries (Show profile link, Delete, Sign out) are its context
-/// menu (a long press, a right click, a long press of Select on the remote) and VoiceOver's actions on it; neither while
-/// switching or in a required pick (`menu`).
+/// menu (a long press, a right click, a long press of Select on the remote) and VoiceOver's actions on it; neither in a
+/// required pick (`menu`).
 private struct ProfileTile: View {
     let tile: ProfileTileUi
     let index: Int
-    let enabled: Bool
     let menu: Bool
     let pick: () -> Void
     let act: (ProfileAction) -> Void
@@ -195,7 +186,6 @@ private struct ProfileTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TileButtonStyle())
-        .disabled(!enabled)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(tile.active ? .isSelected : [])
         .accessibilityActions(entries)
@@ -243,7 +233,6 @@ private struct AddGlass: ViewModifier {
 
 /// Add profile: a glass avatar with a plus.
 private struct AddProfileTile: View {
-    let enabled: Bool
     let action: () -> Void
 
     @Environment(\.dimens) private var dimens
@@ -268,7 +257,6 @@ private struct AddProfileTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TileButtonStyle())
-        .disabled(!enabled)
         .accessibilityIdentifier("picker.add")
     }
 }

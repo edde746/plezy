@@ -127,7 +127,6 @@ struct HomeUserMenu: View {
         }
         .modifier(ChipStyle())
         .menuIndicator(.hidden)
-        .disabled(state.switching)
         .accessibilityLabel(name)
         .accessibilityIdentifier("home.userMenu")
     }

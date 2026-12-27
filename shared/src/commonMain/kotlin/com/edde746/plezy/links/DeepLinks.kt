@@ -41,10 +41,11 @@ interface LinkProfiles {
     val switchCommitted: Boolean
 
     /**
-     * Returns once the app's screens are [profileId]'s: a switch starts them anew after it returns, which would take
-     * off (and end the video of) a link acted on before then.
+     * Returns once the app's screens are the active profile's and no switch covers them: a switch starts them anew
+     * after it returns, which would take off (and end the video of) a link acted on before then. True when they are
+     * [profileId]'s, false when another profile took its place.
      */
-    suspend fun awaitScreens(profileId: String)
+    suspend fun awaitScreens(profileId: String): Boolean
 }
 
 /** A profile session that acts on links: the main screen of [profileId]; [launch] acts on a link in it. */
@@ -206,7 +207,7 @@ class DeepLinks(
         this.pending = null
         launched = scope.launch(sessionJob!!) {
             try {
-                session.profileId?.let { host.awaitScreens(it) }
+                if (session.profileId?.let { host.awaitScreens(it) } == false) return@launch
                 session.launch(pending.link)
             } catch (e: CancellationException) {
                 throw e

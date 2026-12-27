@@ -223,6 +223,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
@@ -535,8 +536,8 @@ class AppSession(
      * Home's library row show whole from their first frame; or once a PIN is asked, which shows over the app.
      */
     private suspend fun awaitEntry() {
-        val id = profiles.active.value?.id ?: return
-        awaitScreensFor(id)
+        if (profiles.active.value == null) return
+        awaitRestart()
         combine(availability, servers.libraries.state, servers.store.state, profiles.bindState, onboarding.pin.request) { availability, libraries, servers, bind, pin ->
             val noServer = !bind.unsettled && !servers.hasConnectedServers
             pin != null || availability.decided && (noServer || shortcutsSettled(libraries, servers, bind))
@@ -546,24 +547,49 @@ class AppSession(
     /** The shell is offline ([ShellAvailability.offline]). */
     val offline: Boolean get() = availability.value.offline
 
-    private val mutableProfileSession = MutableStateFlow(0)
-
     /**
-     * Counts the active profile's changes: the UIs key the app's screens on it, so a switch starts every screen anew for
-     * the new profile ([PlezyNavigator.restart]), as a fresh start would.
+     * The screens: [profileId]'s once [ready], the session's first profile's, then each one's the active profile changes
+     * to, once restarted; until then they restart for it, [replacing] another profile's. [session] counts the restarts.
      */
-    val profileSession: StateFlow<Int> = mutableProfileSession.asStateFlow()
+    private class Screens(val profileId: String?, val ready: Boolean, val replacing: Boolean, val session: Int)
 
-    /** The profile whose screens are up: the session's first one, then each switched to once its screens restarted. */
-    private val screensProfile = MutableStateFlow<String?>(null)
+    private val screens = MutableStateFlow(Screens(null, ready = false, replacing = false, session = 0))
+
+    private val mutableProfileSession = MutableStateFlow(ProfileSession(0, covered = false))
 
     /**
-     * Returns once the screens are [profileId]'s. A switch's restart ([PlezyNavigator.restart]) comes after
+     * The app's screens' profile session ([ProfileSession]): its count, on which the UIs key the app's screens, so a
+     * switch starts every screen anew for the new profile ([PlezyNavigator.restart]) as a fresh start would, and whether
+     * "Switching profile…" covers them: from a switch's commit (its PIN accepted, [ProfileServices.switching]) away from
+     * a profile, until the switch has returned and the screens are the active profile's, the new one's or, after a
+     * rollback, those of the one restored.
+     */
+    val profileSession: StateFlow<ProfileSession> = mutableProfileSession.asStateFlow()
+
+    private fun publishSession() {
+        val shown = screens.value
+        mutableProfileSession.value = ProfileSession(shown.session, covered = profiles.switching.value || shown.replacing && !shown.ready)
+    }
+
+    /**
+     * Returns once the screens have restarted for the active profile, whichever it is by then; a switch may still cover
+     * them: what it switched from closes under it ([Onboarding.profileChosen]).
+     */
+    private suspend fun awaitRestart() {
+        combine(screens, profiles.activeId) { shown, active -> shown.ready && shown.profileId == active }.first { it }
+    }
+
+    /**
+     * Returns once the screens are the active profile's and no switch covers them: true when that is [profileId], false
+     * when another profile took its place. A switch's restart ([PlezyNavigator.restart]) comes after
      * [ProfileServices.switchProfile] returns, so a screen opened right after a switch waits here first, or the restart
      * takes it off again.
      */
-    suspend fun awaitScreensFor(profileId: String) {
-        screensProfile.first { it == profileId }
+    suspend fun awaitScreensFor(profileId: String): Boolean {
+        val shown = combine(screens, mutableProfileSession, profiles.activeId) { shown, session, active ->
+            shown.takeIf { it.ready && !session.covered && it.profileId == active }
+        }.filterNotNull().first()
+        return shown.profileId == profileId
     }
 
     /** Counts the profile switches ([sameProfile]). */
@@ -583,8 +609,10 @@ class AppSession(
             // then (a URL's) plays on over the screens started anew.
             profiles.hydrated.first { it }
             var last = profiles.active.value?.id
-            screensProfile.value = last
-            profiles.activeId.drop(1).collect { id ->
+            screens.value = Screens(last, ready = true, replacing = false, session = 0)
+            publishSession()
+            // A newer change drops a restart still waiting: no screens of a profile no longer active come up.
+            profiles.activeId.drop(1).collectLatest { id ->
                 val fromNone = last == null
                 last = id
                 switches++
@@ -593,17 +621,25 @@ class AppSession(
                 if (!fromNone) playbacks.stop()
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
+                val session = screens.value.session
+                screens.value = Screens(id, ready = false, replacing = id != null && (!fromNone || screens.value.replacing), session)
+                publishSession()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
                 // the screens restart for it then. The sign-in's or required picker's flow belongs to no profile: it
                 // stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
                 libraryRow.awaitKnown()
                 val gate = if (navigator.gated) navigator.backStack.value else emptyList()
-                navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
-                mutableProfileSession.value++
-                screensProfile.value = id
+                try {
+                    navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
+                } finally {
+                    // Also when the restart failed: nothing covers the screens for good.
+                    screens.value = Screens(id, ready = true, replacing = false, session = session + 1)
+                    publishSession()
+                }
             }
         }
+        scope.launch { profiles.switching.collect { publishSession() } }
         scope.launch {
             // A rebind of the profile already bound settling: the screens load again.
             val settles = RebindSettles()
@@ -851,6 +887,9 @@ class AppSession(
         shell.selectLibrary(globalKey, standsFor?.globalKey)
     }
 
+    /** The screens are the active profile's, restarted for it. */
+    private fun screensAreActive(): Boolean = screens.value.let { it.ready && it.profileId == profiles.active.value?.id }
+
     /**
      * What a hold on the phone bar's Libraries item lists, read as it happens: the visible libraries as Libraries' own
      * picker lists them, and the one Libraries shows (before it has shown one, the one it opens on: the saved library
@@ -858,7 +897,7 @@ class AppSession(
      * profile switch has reached the screens (the list is still the last profile's), and with no visible library.
      */
     suspend fun heldLibraries(): HeldLibraries? {
-        if (shell.state.value.offline || screensProfile.value != profiles.active.value?.id) return null
+        if (shell.state.value.offline || !screensAreActive()) return null
         val same = sameProfile()
         val hidden = servers.hiddenLibraries
         hidden.ensureInitialized()
@@ -871,7 +910,7 @@ class AppSession(
             ?: visible.first().globalKey
         val entries = libraryListEntries(visible, graph.data.deviceSettings.value(AppSettings.groupLibrariesByServer))
         // Gone offline meanwhile, or a switch began (the list is then the last profile's).
-        if (shell.state.value.offline || !same() || screensProfile.value != profiles.active.value?.id) return null
+        if (shell.state.value.offline || !same() || !screensAreActive()) return null
         return HeldLibraries(entries, shown)
     }
 
@@ -1594,7 +1633,7 @@ class AppSession(
         { appearance.value.tv },
         activeProfileId = { servers.profiles.active.value?.id },
         awaitEntry = ::awaitEntry,
-        awaitScreens = { profiles.active.value?.let { awaitScreensFor(it.id) } },
+        awaitScreens = ::awaitRestart,
     )
 
     /** The profile menu's Reconnect. */
@@ -2230,5 +2269,12 @@ internal object NothingDownloaded : OfflineWatchDownloads {
 
     override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) = Unit
 }
+
+/**
+ * The app's screens' profile session ([AppSession.profileSession]): [count] counts the active profile's changes, and
+ * [covered] says "Switching profile…" covers the app. One state, so a UI keyed on [count] never shows a new session's
+ * screens or an old one's uncovered for a frame.
+ */
+data class ProfileSession(val count: Int, val covered: Boolean)
 
 private const val TAG = "AppSession"

@@ -145,10 +145,14 @@ internal class ProfilePlexConnector : PlexConnector {
     override suspend fun refreshServerList(accountId: String) = Unit
 }
 
-/** Jellyfin/Emby clients whose health is [health] by connection id (online by default), answered after [healthDelay]. */
+/**
+ * Jellyfin/Emby clients whose health is [health] by connection id (online by default), answered after [healthDelay];
+ * a connection's next probes answer [answers] first, in order, each after its own wait.
+ */
 internal class ProfileMediaBrowserConnector(private val connections: ConnectionStore) : MediaBrowserConnector {
     val health = HashMap<String, HealthStatus>()
     val healthDelay = HashMap<String, Duration>()
+    val answers = HashMap<String, ArrayDeque<Pair<Duration, HealthStatus>>>()
 
     /** What racing a connection's addresses makes of it. */
     var race: suspend (JellyfinConnection) -> JellyfinConnection = { it }
@@ -158,8 +162,14 @@ internal class ProfileMediaBrowserConnector(private val connections: ConnectionS
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient =
         FakeMediaBrowserClient(race(connection as JellyfinConnection), events).also { client ->
             client.health = {
-                healthDelay[connection.id]?.let { delay(it) }
-                health[connection.id] ?: HealthStatus.ONLINE
+                val scripted = answers[connection.id]?.removeFirstOrNull()
+                if (scripted != null) {
+                    delay(scripted.first)
+                    scripted.second
+                } else {
+                    healthDelay[connection.id]?.let { delay(it) }
+                    health[connection.id] ?: HealthStatus.ONLINE
+                }
             }
         }
 
