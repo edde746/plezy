@@ -5,7 +5,8 @@ import PlezyKit
 /// side and the foot; the foreground column at the leading side (the information block: the logo or title, an
 /// episode's own title, the metadata line with the scores, three lines of the summary; then the action row and, under
 /// it at its leading edge, the track status it plays with); under them the rail: the season chips and the selected
-/// season's episodes, the cast, the extras and the related hubs. The information block shows as soon as the item does
+/// season's episodes, the cast, the extras and the related hubs, then the studio, directors and rating
+/// (`DetailInformation`). The information block shows as soon as the item does
 /// (the card's while the server's loads); the actions (their room kept meanwhile) come in whole once their buttons are
 /// known (`actionsReady`), Play focused, and the rail under them once the page is `ready`. While an episode card has
 /// focus the hero, Play and the track status follow that episode (`MediaDetailStore.focusEpisode`); focus the user
@@ -13,7 +14,8 @@ import PlezyKit
 /// leaves them as they are. Selecting the information
 /// block opens the details sheet (`DetailInfoSheet`). On Apple TV the page rests at its top while the hero or the season
 /// chips have focus, and with the episode row's foot at the screen's bottom while an episode card has it, the hero's
-/// logo whole above (`rest`, `EpisodeRowStop`); under the episode row the focus engine scrolls it.
+/// logo whole above (`rest`, `PageStops`); under the episode row the focus engine scrolls it, on to the page's end where
+/// it would stop short of the studio, directors and rating by less than their height.
 struct DetailTvPage: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -42,6 +44,8 @@ struct DetailTvPage: View {
     @State private var showingDetails = false
     /// The episode row's frame in the page's content while it shows (Apple TV).
     @State private var episodeRow: CGRect?
+    /// The height of the studio, directors and rating under the rail while they show (Apple TV).
+    @State private var factsHeight: CGFloat?
     /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
     /// and focus coming back are given until the user moves.
     @State private var moves = 0
@@ -94,7 +98,7 @@ struct DetailTvPage: View {
                     .scrollIndicators(.hidden)
                     .scrollClipDisabled()
                     #if os(tvOS)
-                    .scrollTargetBehavior(EpisodeRowStop(row: episodeRow))
+                    .scrollTargetBehavior(PageStops(row: episodeRow, facts: factsHeight))
                     .onChange(of: focus) { _, key in rest(scroller, focus: key) }
                     #endif
                 }
@@ -277,7 +281,7 @@ struct DetailTvPage: View {
 
     #if os(tvOS)
     /// Scrolls the page to where it rests for focus on `key`: its top for the hero's and the season chips' keys, the
-    /// episode row's foot at the screen's bottom for an episode card's, which is where `EpisodeRowStop` holds the focus
+    /// episode row's foot at the screen's bottom for an episode card's, which is where `PageStops` holds the focus
     /// engine's own scrolls too; this brings the page there where the engine doesn't scroll (focus coming up from the
     /// rows under the episodes). Focus on no key (those rows, or none on the page) leaves the page where the focus
     /// engine puts it.
@@ -299,7 +303,8 @@ struct DetailTvPage: View {
     }
 
     /// The rail's shelves: the episodes (`episodesRail`), the cast, the extras (a held Select opens an extra's menu)
-    /// and the related hubs (ending in View all where they have more).
+    /// and the related hubs (ending in View all where they have more); then the studio, directors and rating, which take
+    /// no focus (`PageStops` scrolls to them).
     @ViewBuilder
     private func rails(sides: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: dimens.sectionSpacing) {
@@ -310,6 +315,13 @@ struct DetailTvPage: View {
                 DetailCastRow(cast: state.cast, store: store, navigate: navigate)
             }
             DetailSupplements(state: state, store: store, menu: menu, navigate: navigate)
+            if !state.info.isEmpty {
+                // Its own name: the hero's block above is `detail.info`.
+                DetailInformation(rows: state.info, focusStop: false, id: "detail.facts")
+                    .padding(.horizontal, sides)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { factsHeight = $0 }
+                    .onDisappear { factsHeight = nil }
+            }
         }
         .environment(\.dimens.screenPadding, sides)
     }
@@ -459,19 +471,29 @@ private extension String {
 }
 
 #if os(tvOS)
-/// The TV detail page's scroll while its episode row shows (`row`, its frame in the page's content). The focus engine
+/// The TV detail page's scroll. While its episode row shows (`row`, its frame in the page's content): the focus engine
 /// scrolls a card it focuses to a sixth of the screen over the screen's bottom, past the place where the row's foot
 /// meets the screen's bottom, and the hero's logo above went off the top. A target past that place by less than the
 /// row's height (the engine's, for a card of the row) stops there; one further on (to the rows under the episodes, whose
-/// cards lie more than that below) is left as it is.
-private struct EpisodeRowStop: ScrollTargetBehavior {
+/// cards lie more than that below) is left as it is. While the studio, directors and rating show under the rail (`facts`,
+/// their height): a target short of the page's end by less than that (the engine's, for a card of the last rail) goes
+/// on to the end, so they show whole though nothing in them takes focus.
+private struct PageStops: ScrollTargetBehavior {
     let row: CGRect?
+    let facts: CGFloat?
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        guard let row else { return }
-        let stop = max(row.maxY - context.containerSize.height, 0)
-        if target.rect.minY > stop, target.rect.minY < stop + row.height {
-            target.rect.origin.y = stop
+        if let row {
+            let stop = max(row.maxY - context.containerSize.height, 0)
+            if target.rect.minY > stop, target.rect.minY < stop + row.height {
+                target.rect.origin.y = stop
+            }
+        }
+        if let facts {
+            let end = context.contentSize.height - context.containerSize.height
+            if target.rect.minY < end, end - target.rect.minY < facts {
+                target.rect.origin.y = end
+            }
         }
     }
 }

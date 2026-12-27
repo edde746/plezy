@@ -1130,9 +1130,12 @@ struct DetailSectionLoad<Content: View>: View {
     }
 }
 
-/// The information: studio, directors and rating, each label muted beside its value.
+/// The information: studio, directors and rating, each label muted beside its value. On Apple TV one focus stop, so the
+/// page scrolls to it, unless not a `focusStop` (the TV detail page scrolls to it itself).
 struct DetailInformation: View {
     let rows: [InfoRowUi]
+    var focusStop = true
+    var id = "detail.info"
 
     @Environment(\.formFactor) private var formFactor
 
@@ -1150,10 +1153,9 @@ struct DetailInformation: View {
         .font(tv ? .callout : .subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        // One focus stop, so the page scrolls to it.
-        .focusable()
+        .focusable(focusStop)
         #endif
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail.info")
+        .accessibilityIdentifier(id)
     }
 }
