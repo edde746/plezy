@@ -206,13 +206,14 @@ internal class DetailFixture(
             offline: Boolean = false,
             related: List<MediaHub> = emptyList(),
             directors: List<MediaRole>? = null,
+            cast: List<MediaRole> = listOf(MediaRole(id = "p1", tag = "Amy Adams", role = "Louise Banks")),
         ) = DetailFixture(
             item("movie", MediaKind.MOVIE, "Arrival") {
                 copy(
                     summary = overview,
                     mediaVersions = listOf(MediaVersion("v1", videoResolution = "1080"), MediaVersion("v2", videoResolution = "4k")),
                     trailerKey = "/library/metadata/trailer",
-                    roles = listOf(MediaRole(id = "p1", tag = "Amy Adams", role = "Louise Banks")),
+                    roles = cast,
                     studio = "Paramount",
                     directors = directors,
                 )

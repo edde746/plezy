@@ -256,6 +256,33 @@ class DetailTvFocusTest {
         assertEquals("detail.info.2", probe.focused)
     }
 
+    /** Down from any card of the rail above the information, however far along it, lands on the first director. */
+    @Test
+    fun downFromAnyCardOfTheLastRailLandsOnTheFirstDirector() {
+        val cast = List(8) { MediaRole(id = "p$it", tag = "Actor Number $it", role = "Part $it") }
+        val similar = List(12) { DetailFixture.item("m$it", MediaKind.MOVIE, "Movie $it") }
+        val hub = MediaHub("similar", "More Like This", "movie", similar, serverId = DetailFixture.SERVER)
+        val directors = listOf(MediaRole("d1", "Denis Villeneuve"), MediaRole("d2", "Jane Doe"))
+        // The cast is the last rail where there is one, else the related hub.
+        for (rail in listOf(DetailFixture.movie(tv = true, directors = directors, cast = cast), DetailFixture.movie(tv = true, directors = directors, cast = emptyList(), related = listOf(hub)))) {
+            for (card in listOf(0, 3, 7)) runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides {}) {
+                        TvFrame {
+                            val state by rail.store.state.collectAsState()
+                            DetailContent(state, rail.intents)
+                        }
+                    }
+                }
+                waitForIdle()
+                walk(Key.DirectionDown, 2)
+                walk(Key.DirectionRight, card)
+                press(Key.DirectionDown)
+                assertEquals("detail.info.0", probe.focused, "Down from card $card")
+            }
+        }
+    }
+
     /** Back from a related hub's View All grid gives focus back to the hub's View All card. */
     @Test
     fun backFromARelatedHubsViewAllFocusesItsViewAll() = runComposeUiTest {
