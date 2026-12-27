@@ -1311,6 +1311,7 @@
       "criticRating": "Note critique",
       "userRating": "Note utilisateur",
       "datePlayed": "Date de lecture",
+      "dateViewed": "Date de visionnage",
       "playCount": "Lectures",
       "productionYear": "Année de production",
       "runtime": "Durée",

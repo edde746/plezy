@@ -196,7 +196,7 @@ class PlexLibraryFiltersAndSortsTest {
     }
 
     @Test
-    fun appendsDateAddedPlaysAndUserRatingSortsOnlyForVideoLibraries() = runTest {
+    fun appendsDatePlaysAndUserRatingSortsOnlyForVideoLibraries() = runTest {
         fun client() = testPlexClient({ request ->
             if (request.path == "/library/sections/1/sorts") {
                 jsonResponse("""{"MediaContainer":{"Directory":[{"key":"titleSort","title":"Title","defaultDirection":"asc"}]}}""")
@@ -207,7 +207,7 @@ class PlexLibraryFiltersAndSortsTest {
 
         for (type in listOf("movie", "show", "clip")) {
             val sorts = client().fetchSortOptions("1", type)
-            assertEquals(listOf("titleSort", "addedAt", "viewCount", "userRating"), sorts.map { it.key }, type)
+            assertEquals(listOf("titleSort", "addedAt", "lastViewedAt", "viewCount", "userRating"), sorts.map { it.key }, type)
             val dateAdded = sorts.single { it.key == "addedAt" }
             assertEquals("addedAt:desc", dateAdded.descKey, type)
             assertEquals("desc", dateAdded.defaultDirection, type)
@@ -224,6 +224,7 @@ class PlexLibraryFiltersAndSortsTest {
                     """{"MediaContainer":{"Directory":[
                       {"key":"titleSort","title":"Title","defaultDirection":"asc"},
                       {"key":"addedAt","title":"Date Added","defaultDirection":"desc"},
+                      {"key":"lastViewedAt","title":"Date Viewed","descKey":"lastViewedAt:desc"},
                       {"key":"viewCount","title":"Plays","defaultDirection":"desc"}]}}""",
                 )
             } else {
@@ -231,7 +232,7 @@ class PlexLibraryFiltersAndSortsTest {
             }
         })
 
-        assertEquals(listOf("titleSort", "addedAt", "viewCount", "userRating"), client.fetchSortOptions("1", "movie").map { it.key })
+        assertEquals(listOf("titleSort", "addedAt", "lastViewedAt", "viewCount", "userRating"), client.fetchSortOptions("1", "movie").map { it.key })
     }
 
     @Test
@@ -269,7 +270,7 @@ class PlexLibraryFiltersAndSortsTest {
         val sorts = client.fetchSortOptions("1", "show")
 
         assertEquals(
-            listOf("titleSort", "addedAt", "episode.originallyAvailableAt", "originallyAvailableAt", "rating", "viewCount", "userRating"),
+            listOf("titleSort", "addedAt", "episode.originallyAvailableAt", "originallyAvailableAt", "rating", "lastViewedAt", "viewCount", "userRating"),
             sorts.map { it.key },
         )
     }
