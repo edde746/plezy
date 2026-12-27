@@ -1401,7 +1401,8 @@
   },
   "startup": {
     "failedTitle": "Plezy n'a pas pu démarrer",
-    "windowFailed": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland sous Linux, ou une carte graphique compatible Direct3D 12 sous Windows.",
+    "windowFailedLinux": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland.",
+    "windowFailedWindows": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une carte graphique compatible Direct3D 12.",
     "failedBody": "Une erreur s'est produite au démarrage. Les détails ci-dessous identifient la cause.",
     "phaseLabel": "Étape",
     "copyDetails": "Copier les détails",

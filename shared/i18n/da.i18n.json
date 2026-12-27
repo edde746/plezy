@@ -1389,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy kunne ikke starte",
-    "windowFailed": "Plezy kunne ikke åbne sit vindue. Det kræver en Wayland-session på Linux eller et grafikkort med Direct3D 12 på Windows.",
+    "windowFailedLinux": "Plezy kunne ikke åbne sit vindue. Det kræver en Wayland-session.",
+    "windowFailedWindows": "Plezy kunne ikke åbne sit vindue. Det kræver et grafikkort med Direct3D 12.",
     "failedBody": "Der gik noget galt under opstart. Oplysningerne nedenfor viser, hvad der gik galt.",
     "phaseLabel": "Trin",
     "copyDetails": "Kopiér detaljer",

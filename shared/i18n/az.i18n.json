@@ -1389,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy başlaya bilmədi",
-    "windowFailed": "Plezy pəncərəsini aça bilmədi. Linux-da Wayland sessiyası, Windows-da isə Direct3D 12 dəstəkləyən qrafik kart tələb olunur.",
+    "windowFailedLinux": "Plezy pəncərəsini aça bilmədi. Wayland sessiyası tələb olunur.",
+    "windowFailedWindows": "Plezy pəncərəsini aça bilmədi. Direct3D 12 dəstəkləyən qrafik kart tələb olunur.",
     "failedBody": "Başlatma zamanı nəsə səhv getdi. Aşağıdakı təfərrüatlar nəyin uğursuz olduğunu göstərir.",
     "phaseLabel": "Addım",
     "copyDetails": "Təfərrüatları kopyala",

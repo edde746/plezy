@@ -1389,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy ishga tusha olmadi",
-    "windowFailed": "Plezy oynasini ocha olmadi. Linux-da Wayland seansi, Windows-da esa Direct3D 12 bor video karta kerak.",
+    "windowFailedLinux": "Plezy oynasini ocha olmadi. Wayland seansi kerak.",
+    "windowFailedWindows": "Plezy oynasini ocha olmadi. Direct3D 12 bor video karta kerak.",
     "failedBody": "Ishga tushirish paytida nimadir xato ketdi. Quyidagi tafsilotlar aynan nima muvaffaqiyatsiz boʻlganini koʻrsatadi.",
     "phaseLabel": "Qadam",
     "copyDetails": "Tafsilotlarni nusxalash",

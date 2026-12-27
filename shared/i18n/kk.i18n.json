@@ -1389,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy іске қосылмады",
-    "windowFailed": "Plezy терезесін аша алмады. Linux-та Wayland сеансы, ал Windows-та Direct3D 12 бар графикалық карта қажет.",
+    "windowFailedLinux": "Plezy терезесін аша алмады. Wayland сеансы қажет.",
+    "windowFailedWindows": "Plezy терезесін аша алмады. Direct3D 12 бар графикалық карта қажет.",
     "failedBody": "Іске қосу кезінде қате орын алды. Төмендегі мәліметтер ненің сәтсіз аяқталғанын көрсетеді.",
     "phaseLabel": "Қадам",
     "copyDetails": "Мәліметтерді көшіру",

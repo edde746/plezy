@@ -1402,7 +1402,8 @@
   },
   "startup": {
     "failedTitle": "Plezy no pudo iniciarse",
-    "windowFailed": "Plezy no pudo abrir su ventana. Necesita una sesión de Wayland en Linux, o una tarjeta gráfica con Direct3D 12 en Windows.",
+    "windowFailedLinux": "Plezy no pudo abrir su ventana. Necesita una sesión de Wayland.",
+    "windowFailedWindows": "Plezy no pudo abrir su ventana. Necesita una tarjeta gráfica con Direct3D 12.",
     "failedBody": "Algo salió mal durante el inicio. Los detalles de abajo indican qué ha fallado.",
     "phaseLabel": "Paso",
     "copyDetails": "Copiar detalles",

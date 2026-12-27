@@ -1389,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy başlatılamadı",
-    "windowFailed": "Plezy penceresini açamadı. Linux'ta bir Wayland oturumu, Windows'ta ise Direct3D 12 destekli bir ekran kartı gerekir.",
+    "windowFailedLinux": "Plezy penceresini açamadı. Bir Wayland oturumu gerekir.",
+    "windowFailedWindows": "Plezy penceresini açamadı. Direct3D 12 destekli bir ekran kartı gerekir.",
     "failedBody": "Başlatma sırasında bir şeyler ters gitti. Aşağıdaki ayrıntılar neyin başarısız olduğunu gösteriyor.",
     "phaseLabel": "Adım",
     "copyDetails": "Ayrıntıları kopyala",
