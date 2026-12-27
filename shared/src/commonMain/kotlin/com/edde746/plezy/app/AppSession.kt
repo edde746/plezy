@@ -1109,7 +1109,7 @@ class AppSession(
         },
         car = { music.car },
         accountPreferences = accountPreferences,
-    )
+    ).also { servers.manager.beforeClose = it::awaitEnded }
 
     init {
         scope.launch {

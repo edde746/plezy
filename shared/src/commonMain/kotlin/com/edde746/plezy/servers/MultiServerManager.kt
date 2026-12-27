@@ -1533,8 +1533,17 @@ class MultiServerManager(
         statusEvents.emit(LinkedHashMap(serverStatus))
     }
 
-    /** Closes [client] behind the work already queued, so that a playback's last report still goes out. */
-    private fun closeLater(client: MediaBackend): Job = scope.launch { client.close() }
+    /**
+     * Waits for what still uses a removed server's client before it closes: the last reports of playbacks that ended
+     * (a switch to a profile without that server stops the video as it removes the server).
+     */
+    var beforeClose: suspend () -> Unit = {}
+
+    /** Closes [client] once [beforeClose] returns, so that a playback's last report still goes out. */
+    private fun closeLater(client: MediaBackend): Job = scope.launch {
+        beforeClose()
+        client.close()
+    }
 
     private data class PlexAccountRef(val id: String, val user: PlexTvUser)
 
