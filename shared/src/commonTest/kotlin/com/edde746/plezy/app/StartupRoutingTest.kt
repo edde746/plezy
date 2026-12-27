@@ -147,7 +147,7 @@ class StartupRoutingTest {
 }
 
 /** A database whose statements fail ("database is locked") while [failing] says so of their SQL. */
-private class FailingDriver(var failing: (String) -> Boolean) {
+internal class FailingDriver(var failing: (String) -> Boolean) {
     fun open(driver: SqlDriver): SqlDriver = object : SqlDriver by driver {
         override fun <R> executeQuery(
             identifier: Int?,

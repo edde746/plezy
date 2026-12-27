@@ -36,6 +36,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.edde746.plezy.ui.components.ButtonStyle
+import com.edde746.plezy.ui.components.PlezyButton
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -323,7 +327,16 @@ internal fun AppContent(app: AppSession) {
         AppCover("app.switching") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(T.profiles.switchingProfile, style = MaterialTheme.typography.headlineSmall)
-                LoadingIndicator()
+                if (profileSession.failed) {
+                    val retry = remember { FocusRequester() }
+                    PlezyButton(
+                        T.common.retry, app::retryRestart, Modifier.focusRequester(retry).layoutProbe("app.switching.retry"),
+                        style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh,
+                    )
+                    LaunchedEffect(retry) { retry.requestFocus() }
+                } else {
+                    LoadingIndicator()
+                }
             }
         }
     }

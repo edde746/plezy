@@ -39,7 +39,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import com.edde746.plezy.crash.FailureBoundary
 import kotlinx.coroutines.Job
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.io.files.SystemTemporaryDirectory
@@ -219,7 +221,7 @@ internal class FakePlatformPlayback(
  * An [AppGraph] on the test's scheduler: [data] (by default an in-memory database of its own), [http] (by default a
  * client every request of which gets a 404), [clock] (by default the system's), [secrets] (by default in memory),
  * [earlierRelease] (by default none), [filesDirectory] (by default the system's temporary directory), and a scope that
- * ends with the test.
+ * ends with the test; with [survives] its failures are reported and the app runs on, as in the product.
  */
 internal fun TestScope.testGraph(
     data: LocalData = testData(),
@@ -229,6 +231,7 @@ internal fun TestScope.testGraph(
     earlierRelease: EarlierReleaseLocations? = null,
     filesDirectory: String = SystemTemporaryDirectory.toString(),
     downloadTempDirectory: String? = null,
+    survives: Boolean = false,
 ): AppGraph {
     return AppGraph(
         data = data,
@@ -236,7 +239,9 @@ internal fun TestScope.testGraph(
         flavor = BuildFlavor.SIDELOADED,
         appVersion = "test",
         http = http,
-        scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job])),
+        scope = CoroutineScope(
+            backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + (if (survives) FailureBoundary(crash = false) else EmptyCoroutineContext),
+        ),
         clock = clock,
         filesDirectory = filesDirectory,
         requestDispatcher = StandardTestDispatcher(testScheduler),

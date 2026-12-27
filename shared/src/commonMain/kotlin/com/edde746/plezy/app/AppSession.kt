@@ -556,7 +556,10 @@ class AppSession(
 
     private val screens = MutableStateFlow(Screens(null, ready = false, replacing = false, session = 0))
 
-    private val mutableProfileSession = MutableStateFlow(ProfileSession(0, covered = false))
+    private val mutableProfileSession = MutableStateFlow(ProfileSession(0, covered = false, failed = false))
+
+    /** The screens' last restart failed: they stay covered until [retryRestart] or the next change of the profile. */
+    private val restartFailed = MutableStateFlow(false)
 
     /**
      * The app's screens' profile session ([ProfileSession]): its count, on which the UIs key the app's screens, so a
@@ -572,7 +575,17 @@ class AppSession(
         val active = profiles.active.value?.id
         // The active profile changed and the restart hasn't marked itself yet: the screens are another profile's.
         val behind = active != null && shown.profileId != null && shown.profileId != active
-        mutableProfileSession.value = ProfileSession(shown.session, covered = profiles.switching.value || behind || shown.replacing && !shown.ready)
+        val failed = restartFailed.value
+        mutableProfileSession.value = ProfileSession(
+            shown.session,
+            covered = failed || profiles.switching.value || behind || shown.replacing && !shown.ready,
+            failed = failed,
+        )
+    }
+
+    /** Restarts the screens for the active profile again after their restart failed ([ProfileSession.failed]). */
+    fun retryRestart() {
+        if (restartFailed.compareAndSet(expect = true, update = false)) publishSession()
     }
 
     /**
@@ -623,10 +636,17 @@ class AppSession(
                 // Marked before anything suspends: from here the screens restart for [id].
                 val session = screens.value.session
                 screens.value = Screens(id, ready = false, replacing = id != null && (!fromNone || screens.value.replacing), session)
+                restartFailed.value = false
                 publishSession()
-                // A failure ends this restart alone (reported by the scope's failure boundary), its screens covered:
-                // the next change of the profile restarts them again.
-                supervisorScope { launch { restartScreens(id, fromNone, session) }.join() }
+                // A failure ends this attempt alone (reported by the scope's failure boundary), its screens covered,
+                // until a retry ([retryRestart]) or the next change of the profile restarts them again.
+                while (true) {
+                    supervisorScope { launch { restartScreens(id, fromNone, session) }.join() }
+                    if (screens.value.ready) break
+                    restartFailed.value = true
+                    publishSession()
+                    restartFailed.first { !it }
+                }
             }
         }
         scope.launch { combine(profiles.switching, profiles.activeId) { _, _ -> }.collect { publishSession() } }
@@ -673,6 +693,7 @@ class AppSession(
         metadata.dismissUnmatch()
         userMenu.dismissConfirm()
         castSender.closePicker()
+        serverTasks.close()
         downloads?.let {
             it.dialogs.abandon()
             it.warning.dismiss()
@@ -2280,9 +2301,9 @@ internal object NothingDownloaded : OfflineWatchDownloads {
 
 /**
  * The app's screens' profile session ([AppSession.profileSession]): [count] counts the active profile's changes, and
- * [covered] says "Switching profile…" covers the app. One state, so a UI keyed on [count] never shows a new session's
- * screens or an old one's uncovered for a frame.
+ * [covered] says "Switching profile…" covers the app, with Retry while [failed]: the screens' restart failed. One state,
+ * so a UI keyed on [count] never shows a new session's screens or an old one's uncovered for a frame.
  */
-data class ProfileSession(val count: Int, val covered: Boolean)
+data class ProfileSession(val count: Int, val covered: Boolean, val failed: Boolean)
 
 private const val TAG = "AppSession"

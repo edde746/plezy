@@ -135,7 +135,8 @@ struct AppShell: View {
         // memory budget follows it (`ArtworkPipeline.use`).
         let reduced = ArtworkScreen.display(scale: displayScale, tv: appearance.tv, visualEffects: appearance.visualEffects).reduced
         // Read with the shell's identity (`SessionShell`): the pass that takes the cover away draws the new screens.
-        let switching = app.profileSession.state.covered
+        let profileSession = app.profileSession.state
+        let switching = profileSession.covered
         chrome(shell: shell, screens: screens.filter { !($0 is RouteNowPlaying) }, nowPlaying: nowPlaying, cover: coverInCover ? [] : cover)
             #if os(iOS)
             // Under the profile picker nothing takes a touch, a key or VoiceOver.
@@ -178,14 +179,14 @@ struct AppShell: View {
             #endif
             .environment(\.musicChrome, music)
             // Under every presentation, which the cover's start closes (`closePresentations`) but a PIN asked over it.
-            .modifier(SwitchCover(shown: switching))
+            .modifier(SwitchCover(session: profileSession, retry: app.session.retryRestart))
             #if !os(macOS)
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
                     .environment(\.underPicker, !cover.isEmpty || switching)
                     .overlay { pickerCover(cover) }
-                    .modifier(SwitchCover(shown: switching))
+                    .modifier(SwitchCover(session: profileSession, retry: app.session.retryRestart))
                     .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
                     .environment(\.underPicker, false)
                     #if os(tvOS)
@@ -244,8 +245,9 @@ struct AppShell: View {
             .toast(shell.exitPrompt ? T.shared.common.pressBackAgainToExit : nil, id: "shell.exitPrompt", in: toasts) {}
             .modifier(ShellMessages(app: app, music: music, toasts: toasts, covered: covered))
             // Casting: the receiver's pairing question over everything, the sender's control sheet (from the cast bar)
-            // and its notices, while no cover is up over the shell (the player's and Now Playing's show their own).
-            .castReceiverPrompt(app.cast)
+            // and its notices, while no cover is up over the shell (the player's and Now Playing's show their own). A
+            // switch holds the pairing question until its screens are up.
+            .castReceiverPrompt(app.cast, held: switching)
             .castControls(app.cast, presenting: !covered && !playerShown && cover.isEmpty && !switching)
             .castNotice(app.cast, shown: !covered && !playerShown, in: toasts)
             .environment(\.cast, app.cast)
@@ -297,7 +299,7 @@ struct AppShell: View {
                             .environment(\.visualEffects, appearance.visualEffects)
                             .environment(\.reducedEffects, reduced)
                     }
-                    .modifier(SwitchCover(shown: switching))
+                    .modifier(SwitchCover(session: profileSession, retry: app.session.retryRestart))
                 }
                 // Nothing of the player goes in iOS 27.1's vertical bar, whose column would otherwise take one side's
                 // safe area (the iPhone Duo's screens) and push the controls off the screen's centre.
@@ -324,8 +326,8 @@ struct AppShell: View {
     private func playerContent(_ playback: PlayerModel, covered: Bool) -> some View {
         PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
             .disabled(covered)
-            .environment(\.underPicker, covered)
             .castPlayerPicker(app.cast)
+            .environment(\.underPicker, covered)
             .castNotice(app.cast, shown: true)
             .environment(\.cast, app.cast)
             #if os(macOS)
@@ -991,12 +993,15 @@ private struct ShellPin: ViewModifier {
 /// "Switching profile…" over the screens from a profile switch's commit until the next profile's, or after a rollback
 /// the restored one's, are drawn (`ProfileSession.covered`), opaque: nothing under it takes a touch, a key, a controller,
 /// focus or VoiceOver. What the screens present is held away meanwhile, unanswered (`underPicker`, set with it); the
-/// PIN a switch asks is presented over it. On Apple TV it holds focus, and the remote's Menu does nothing. Identifier
-/// `app.switching`.
+/// PIN a switch asks is presented over it. When the screens' restart failed (`ProfileSession.failed`) it offers Retry
+/// (`app.switching.retry`) in place of the spinner. On Apple TV it holds focus, and the remote's Menu does nothing.
+/// Identifier `app.switching`.
 private struct SwitchCover: ViewModifier {
-    let shown: Bool
+    let session: ProfileSession
+    let retry: () -> Void
 
     func body(content: Content) -> some View {
+        let shown = session.covered
         content
             .disabled(shown)
             .accessibilityHidden(shown)
@@ -1004,12 +1009,20 @@ private struct SwitchCover: ViewModifier {
                 if shown {
                     ZStack {
                         Palette.background.ignoresSafeArea()
-                        ProgressView(T.shared.profiles.switchingProfile)
+                        if session.failed {
+                            VStack(spacing: 16) {
+                                Text(T.shared.profiles.switchingProfile)
+                                Button(T.shared.common.retry, systemImage: "arrow.clockwise", action: retry)
+                                    .accessibilityIdentifier("app.switching.retry")
+                            }
+                        } else {
+                            ProgressView(T.shared.profiles.switchingProfile)
+                        }
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: session.failed ? .contain : .combine)
                     .accessibilityIdentifier("app.switching")
                     #if os(tvOS)
-                    .focusable()
+                    .focusable(!session.failed)
                     .onExitCommand {}
                     #endif
                 }

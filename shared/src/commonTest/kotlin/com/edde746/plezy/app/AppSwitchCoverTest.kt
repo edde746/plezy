@@ -1,6 +1,9 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.connections.ConnectionStore
+import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
@@ -18,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -166,14 +170,40 @@ class AppSwitchCoverTest {
         app.close()
     }
 
+    @Test
+    fun aRestartThatFailedKeepsTheCoverWithRetryUntilARetryBringsTheScreens() = runTest {
+        held.complete(Unit)
+        val driver = FailingDriver { false }
+        val app = app(driver)
+        val drawn = drawn(app)
+        driver.failing = { it.startsWith("DELETE FROM api_cache WHERE pinned = 0") }
+
+        assertEquals(ProfileSwitchResult.SWITCHED, app.profiles.switchProfile(profile(app, "profile-2")) { _, _ -> null })
+        app.profileSession.first { it.failed }
+        advanceTimeBy(10.seconds)
+        assertTrue(app.profileSession.value.covered, "the last profile's screens stay covered")
+        assertTrue(app.profileSession.value.failed)
+
+        driver.failing = { false }
+        app.retryRestart()
+        assertFalse(app.profileSession.value.failed, "no Retry while retrying")
+        assertTrue(app.awaitScreensFor("profile-2"))
+        assertEquals(ProfileSession(app.profileSession.value.count, covered = false, failed = false), app.profileSession.value)
+        drawn.coveredUntilTheEnd("profile-2")
+        app.close()
+    }
+
     private fun profile(app: AppSession, id: String): Profile = app.profiles.profiles.value.single { it.id == id }
 
     /**
      * profile-1 active with a Jellyfin server that answers, its libraries loaded; profile-2 ("Other") with a server of
      * its own on another machine (`jf2.local`), which answers as [held] and [secondUser] say.
      */
-    private suspend fun TestScope.app(): AppSession {
-        val data = testData()
+    private suspend fun TestScope.app(driver: FailingDriver? = null): AppSession {
+        val data = driver?.let { failing ->
+            val clock = TestClock()
+            LocalData({ schema -> failing.open(inMemoryDatabase().createDriver(schema)) }, { clock.now }, StandardTestDispatcher(testScheduler), {}, null)
+        } ?: testData()
         val secrets = MemorySecretStore()
         val first = server.connection()
         val second = first.copy(id = "machine-2/user-1", baseUrl = "http://jf2.local:8096", serverMachineId = "machine-2", serverName = "machine-2")
@@ -184,7 +214,7 @@ class AppSwitchCoverTest {
             ProfileConnectionRegistry(data, secrets).upsert(ProfileConnection(profileId = profile, connectionId = connection.id, userIdentifier = "user-1"), makeDefault = true)
         }
         ProfileIdentity(data).setActiveProfileId("profile-1")
-        val app = AppSession(testGraph(data, http = server.http, secrets = secrets), FakeAppPlatform())
+        val app = AppSession(testGraph(data, http = server.http, secrets = secrets, survives = driver != null), FakeAppPlatform())
         app.primed = true
         app.servers.libraries.state.first { it.hasLoaded }
         app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }

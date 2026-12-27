@@ -150,6 +150,26 @@ class ProfileActivationTest {
     }
 
     @Test
+    fun aCheckStartedBeforeASwitchBackNeverUndoesTheUsersLaterAnswer() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        // The switch's probe answers at once, the check's last, offline, and the switch back's at once.
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(
+            listOf(Duration.ZERO to HealthStatus.ONLINE, 9.seconds to HealthStatus.OFFLINE, Duration.ZERO to HealthStatus.ONLINE),
+        )
+        switchTimed(h, "local-b")
+        backgroundScope.launch { h.manager.checkServerHealth() }
+        runCurrent()
+
+        switchTimed(h, "local-a")
+        switchTimed(h, "local-b")
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(machine))
+        assertTrue(h.manager.isClientOnline(machine, userB.id), "user-b's own health is its later answer")
+    }
+
+    @Test
     fun aSlowProbeOfTheSwitchNeverUndoesTheAnswerOfACheckStartedAfterIt() = profileTest { h ->
         h.twoUsersOfOneMachine(withPlex = true)
         // The switch's probe answers last, offline; a check after a network change at once.
