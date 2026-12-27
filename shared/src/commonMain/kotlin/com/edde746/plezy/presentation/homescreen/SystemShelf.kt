@@ -87,13 +87,14 @@ class SystemShelf(private val homeScreen: HomeScreen?) {
         episodePosterMode: EpisodePosterMode,
     ): HomeScreenItem {
         val showEpisode = kind == MediaKind.EPISODE && grandparentTitle != null
+        val posters = posters(client, artwork, hideSpoilers, episodePosterMode)
         return HomeScreenItem(
             contentId = ShelfContentId.build(client.serverId, id),
             kind = kind,
             title = if (showEpisode) grandparentTitle!! else title.orEmpty(),
             episodeTitle = if (showEpisode) title else null,
             description = summary.takeUnless { hideSpoilers && shouldHideSpoiler },
-            posterSource = posterSource(client, artwork, hideSpoilers, episodePosterMode),
+            posterSource = posters.firstOrNull()?.source,
             durationMillis = durationMs ?: 0,
             positionMillis = viewOffsetMs ?: 0,
             // Not the time of the publish for an undated item: a time that moves reads as watched again, which brings
@@ -101,34 +102,49 @@ class SystemShelf(private val homeScreen: HomeScreen?) {
             lastEngagedMillis = recencySortKey * 1000,
             seasonNumber = parentIndex,
             episodeNumber = index,
+            uprightPoster = posters.firstOrNull()?.upright == true,
+            posterFallbacks = posters.drop(1),
         )
     }
 
+    /** The series and season posters an episode shows under that episode poster setting, best first. */
+    private fun MediaItem.uprightPaths(mode: EpisodePosterMode): List<String> = if (kind != MediaKind.EPISODE) {
+        emptyList()
+    } else {
+        when (mode) {
+            EpisodePosterMode.SERIES_POSTER -> listOfNotNull(grandparentThumbPath)
+            EpisodePosterMode.SEASON_POSTER -> listOfNotNull(parentThumbPath, grandparentThumbPath)
+            EpisodePosterMode.EPISODE_THUMBNAIL -> emptyList()
+        }
+    }
+
     /**
-     * The poster's URL on its server. The Top Shelf fills 2:3 poster slots: the series poster for an episode, the
-     * season's only under that episode poster setting, and posters can't spoil. Watch Next draws 16:9: an episode's
-     * thumbnail, or the spoiler-safe art for an unwatched episode under Hide Spoilers.
+     * The posters' URLs on their server, best first. The Top Shelf fills 2:3 poster slots: the series poster for an
+     * episode, the season's only under that episode poster setting, and posters can't spoil. Watch Next draws an
+     * episode's series or season poster where the setting chose one, then, and otherwise, 16:9: an episode's thumbnail,
+     * or the spoiler-safe art for an unwatched episode under Hide Spoilers.
      */
-    private fun MediaItem.posterSource(
+    private fun MediaItem.posters(
         client: MediaBackend,
         artwork: HomeScreenArtwork,
         hideSpoilers: Boolean,
         episodePosterMode: EpisodePosterMode,
-    ): String? = try {
+    ): List<HomeScreenPoster> = try {
         when (artwork) {
             HomeScreenArtwork.POSTER -> {
                 val mode = if (episodePosterMode == EpisodePosterMode.SEASON_POSTER) EpisodePosterMode.SEASON_POSTER else EpisodePosterMode.SERIES_POSTER
-                posterThumb(mode)?.let { client.thumbnailUrl(it, width = 600, height = 900) }
+                listOfNotNull(posterThumb(mode)?.let { HomeScreenPoster(client.thumbnailUrl(it, width = 600, height = 900), upright = false) })
             }
             HomeScreenArtwork.LANDSCAPE -> {
+                val upright = uprightPaths(episodePosterMode).map { HomeScreenPoster(client.thumbnailUrl(it, width = 600, height = 900), upright = true) }
                 val path = (if (hideSpoilers && shouldHideSpoiler) spoilerSafeArt else null)
                     ?: posterThumb(EpisodePosterMode.EPISODE_THUMBNAIL, mixedHubContext = true)
-                path?.let { client.thumbnailUrl(it, width = 640, height = 360) }
+                upright + listOfNotNull(path?.let { HomeScreenPoster(client.thumbnailUrl(it, width = 640, height = 360), upright = false) })
             }
         }
     } catch (e: RuntimeException) {
         Log.w(TAG, e) { "Preparing the home screen artwork failed" }
-        null
+        emptyList()
     }
 
     private companion object {
