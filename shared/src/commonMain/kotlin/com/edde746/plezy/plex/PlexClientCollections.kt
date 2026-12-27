@@ -195,7 +195,7 @@ internal suspend fun PlexClient.fetchCollectionMembershipsImpl(itemIds: Set<Stri
     val membersByTag = mutableMapOf<Int, MutableList<JsonObject>>()
     val tagsByLibrary = linkedMapOf<String, MutableSet<Int>>()
     for (chunk in ids.chunked(MEMBERSHIP_LOOKUP_CHUNK_SIZE)) {
-        val response = getWithFailover("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size))
+        val response = getWithFailover("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size) + BACKGROUND_REFRESH_QUERY)
         for (row in response.data.mediaContainer()?.get("Metadata").objectList()) {
             val itemId = row["ratingKey"].scalarString()
             val libraryId = row["librarySectionID"].scalarString()

@@ -213,7 +213,8 @@ open class FakeMediaBackend(
         throw NotScripted("fetchLibraryFolders")
     override suspend fun fetchFolderChildren(folder: MediaItem, libraryId: String?, libraryTitle: String?, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> =
         throw NotScripted("fetchFolderChildren")
-    override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = throw NotScripted("fetchItemWithOnDeck")
+    override suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck =
+        throw NotScripted("fetchItemWithOnDeck")
     override suspend fun fetchExtras(id: String): List<MediaItem> = throw NotScripted("fetchExtras")
     override suspend fun fetchRelatedHubs(id: String, count: Int): List<MediaHub> = throw NotScripted("fetchRelatedHubs")
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = path.orEmpty()

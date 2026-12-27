@@ -18,12 +18,12 @@ class DevDetailFailures(private val failure: DevDetailFailure) {
     private var failed = false
 
     fun wrap(backend: MediaBackend): MediaBackend = object : MediaBackend by backend {
-        override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck {
+        override suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck {
             if (!failed) {
                 failed = true
                 throw exception()
             }
-            return backend.fetchItemWithOnDeck(id, onItemReady)
+            return backend.fetchItemWithOnDeck(id, backgroundRefresh, onItemReady)
         }
     }
 
