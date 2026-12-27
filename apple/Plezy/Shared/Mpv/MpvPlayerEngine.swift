@@ -287,7 +287,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 request: request, streamBufferCap: MpvLoad.shared.MAX_STREAM_BUFFER_BYTES, uncachedRoots: uncachedRoots,
                 cacheForced: userConfig.get(name: "cache") == "yes"
             ),
-            headerFields: MpvLoad.shared.headerFields(headers: request.headers)
+            headerFields: request.headers.isEmpty ? nil : MpvLoad.shared.headerFields(headers: request.headers)
         )
         queue.async { [self] in
             guard !released else { return }
@@ -307,11 +307,16 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             // file opens (`complete`); one it refuses refuses the load (`refuse`), and nothing opens, but for a playback
             // default (`MpvLoad.refusalFailsLoad`), whose refusal is only logged.
             setValues(file, load: id)
-            core.setProperty("http-header-fields", file.headerFields) { [self] error in
+            let headersSet: (MpvError?) -> Void = { [self] error in
                 if let error { return answer(error, load: id) }
                 // The load's last value is in, and mpv refused none before it: the load hasn't failed, nor was it stopped.
                 guard id == lifecycle.state.loadId, lifecycle.state.error == nil, id != stoppedLoad else { return }
                 open(load: id, file: file)
+            }
+            if let headerFields = file.headerFields {
+                core.setProperty("http-header-fields", headerFields, completion: headersSet)
+            } else {
+                core.command(Self.clearHeaders, completion: headersSet)
             }
             publish()
         }
@@ -945,6 +950,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     // MARK: Requests
 
+    /// Empties `http-header-fields` for a file without headers: mpv reads an empty value as one empty item, a blank line
+    /// in every request that ends its headers before those mpv adds itself (a URL's user:password).
+    private static let clearHeaders = ["change-list", "http-header-fields", "clr", ""]
+
     /// `load`: the load (`MpvLifecycle.load`) this is the `loadfile` of; mpv refusing it is that load's error (`answer`).
     /// Nothing is sent while the core isn't running.
     private func command(_ args: [String], load: Int64? = nil) {
@@ -992,7 +1001,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         guard !released, let file = openedFile, lifecycle.reload(reload: reload) else { return }
         let load = lifecycle.state.loadId
         setValues(file)
-        setProperty("http-header-fields", file.headerFields)
+        if let headerFields = file.headerFields {
+            setProperty("http-header-fields", headerFields)
+        } else {
+            command(Self.clearHeaders)
+        }
         core.loadfile([file.url, "replace"]) { [self] result in
             switch result {
             case let .success(entry): entries.issued(loadId: load, entry: entry)
@@ -1404,12 +1417,13 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
 }
 
-/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`).
+/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`);
+/// `headerFields` nil without headers (`MpvPlayerEngine.clearHeaders`).
 private struct LoadFile {
     let url: String
     let decodingOptions: [String: String]
     let fileProperties: [String: String]
-    let headerFields: String
+    let headerFields: String?
 }
 
 /// A stats reading under way (`MpvPlayerEngine.readStats`): the answers so far and what it still waits for.
