@@ -5,13 +5,13 @@ import PlezyKit
 /// bleed across the top (on iPhone, fading into the page under the title) or behind the whole page (iPad, the Mac,
 /// Apple TV: dark at the leading edge and the bottom), then the headline: the clear logo (recoloured on a light theme,
 /// `logo: .title`) or the title, the tagline, the metadata line and genres, the stats, the action row (Watchlist,
-/// Request, Watch trailer as buttons with their symbols and words, once the detail has settled: the lines it adds would
-/// move them under a press; on Apple TV focus starts on the first), the overview (`DetailOverview`);
+/// Request, Watch trailer as buttons with their symbols and words; on Apple TV focus starts on the first), the overview
+/// (`DetailOverview`);
 /// then the library availability, the cast as a shelf, the information (background, facts, recommenders, ratings,
 /// schedule, crew, tags with spoilers behind "Show spoiler tags"), the outbound links (none on Apple TV), the related
-/// titles and More like this. Centred on iPhone, at the leading edge in a readable column elsewhere. The opening item
-/// shows at once and the full detail fills in when it comes; the store's one-off message shows as a toast. Request
-/// opens the Seerr request sheet over it.
+/// titles and More like this. Centred on iPhone, at the leading edge in a readable column elsewhere. Until the detail has
+/// settled only the backdrop and the title show: the rest comes in together then, so nothing that showed moves. The
+/// store's one-off message shows as a toast. Request opens the Seerr request sheet over it.
 struct CatalogDetailScreen: View {
     let app: AppModel
 
@@ -58,12 +58,14 @@ struct CatalogDetailScreen: View {
                         CatalogHeadline(state: state, store: model.store, app: app, centred: narrow, logo: narrow ? logo : nil)
                             .padding(.top, narrow ? head - barFoot : backdropHeight * 0.35)
                             .padding(sides.insets)
-                        CatalogSections(
-                            state: state, store: model.store, actions: actions,
-                            navigate: { app.navigator.navigate(route: $0) }
-                        )
-                        if !related.isEmpty {
-                            RelatedRow(state: state, items: related, actions: actions)
+                        if state.settled {
+                            CatalogSections(
+                                state: state, store: model.store, actions: actions,
+                                navigate: { app.navigator.navigate(route: $0) }
+                            )
+                            if !related.isEmpty {
+                                RelatedRow(state: state, items: related, actions: actions)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,7 +156,8 @@ private struct CatalogBackdrop: View {
 }
 
 /// The headline: the clear logo (or the title where there is none, or until it comes), the tagline, the metadata line,
-/// the genres and the stats, then the action row and the overview. `centred` on iPhone.
+/// the genres and the stats, then the action row and the overview; until the detail has settled the title alone.
+/// `centred` on iPhone.
 private struct CatalogHeadline: View {
     let state: CatalogDetailUiState
     let store: CatalogDetailStore
@@ -181,23 +184,25 @@ private struct CatalogHeadline: View {
             #else
             titleArt
             #endif
-            if let tagline = state.tagline {
-                Text(tagline)
-                    .font(.callout.italic())
-                    .foregroundStyle(secondary)
-            }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line.text)
-                    .font(.subheadline)
-                    .foregroundStyle(secondary)
-                    .accessibilityIdentifier(line.id)
-            }
-            if state.hasActions {
-                actionRow.padding(.vertical, 4)
-            }
-            if let overview = state.overview {
-                DetailOverview(text: overview, id: "catalogDetail.overview", color: Palette.onBackdropVariant)
-                    .multilineTextAlignment(.leading)
+            if state.settled {
+                if let tagline = state.tagline {
+                    Text(tagline)
+                        .font(.callout.italic())
+                        .foregroundStyle(secondary)
+                }
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line.text)
+                        .font(.subheadline)
+                        .foregroundStyle(secondary)
+                        .accessibilityIdentifier(line.id)
+                }
+                if state.hasActions {
+                    actionRow.padding(.vertical, 4)
+                }
+                if let overview = state.overview {
+                    DetailOverview(text: overview, id: "catalogDetail.overview", color: Palette.onBackdropVariant)
+                        .multilineTextAlignment(.leading)
+                }
             }
         }
         .multilineTextAlignment(centred ? .center : .leading)
@@ -380,7 +385,7 @@ private struct CatalogSections: View {
         VStack(alignment: .leading, spacing: dimens.sectionSpacing * 1.5) {
             // Not where Request's Available status already says Seerr has it.
             if !(state.library is CatalogLibrarySectionSaidByStatus) {
-                LibrarySection(section: state.library, leads: state.settled && state.firstAction == nil) { copy in
+                LibrarySection(section: state.library, leads: state.firstAction == nil) { copy in
                     guard let serverId = copy.item.serverId else { return }
                     navigate(RouteMediaDetail(
                         serverId: serverId, itemId: copy.item.id, initialSeasonId: nil, initialEpisodeId: nil, offline: false
