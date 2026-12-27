@@ -226,7 +226,8 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
                         Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
-                for (top in host.tops) key(top) { top() }
+                // The screens' messages over their sheets: theirs, so not over the app's cover.
+                if (host.cover == null) for (top in host.tops) key(top) { top() }
             },
         ) { content() }
     }

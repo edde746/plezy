@@ -232,6 +232,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -568,7 +569,10 @@ class AppSession(
 
     private fun publishSession() {
         val shown = screens.value
-        mutableProfileSession.value = ProfileSession(shown.session, covered = profiles.switching.value || shown.replacing && !shown.ready)
+        val active = profiles.active.value?.id
+        // The active profile changed and the restart hasn't marked itself yet: the screens are another profile's.
+        val behind = active != null && shown.profileId != null && shown.profileId != active
+        mutableProfileSession.value = ProfileSession(shown.session, covered = profiles.switching.value || behind || shown.replacing && !shown.ready)
     }
 
     /**
@@ -616,30 +620,16 @@ class AppSession(
                 val fromNone = last == null
                 last = id
                 switches++
-                closePrompts()
-                // A play still opening was the last profile's: it opens nothing in this one's screens.
-                if (!fromNone) playbacks.stop()
-                // One Plex Home user's cached answers never serve the next.
-                graph.data.apiCache.clearVolatile()
+                // Marked before anything suspends: from here the screens restart for [id].
                 val session = screens.value.session
                 screens.value = Screens(id, ready = false, replacing = id != null && (!fromNone || screens.value.replacing), session)
                 publishSession()
-                // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
-                // the screens restart for it then. The sign-in's or required picker's flow belongs to no profile: it
-                // stays, to enter the app ([Onboarding]).
-                availability.first { it.decided }
-                libraryRow.awaitKnown()
-                val gate = if (navigator.gated) navigator.backStack.value else emptyList()
-                try {
-                    navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
-                } finally {
-                    // Also when the restart failed: nothing covers the screens for good.
-                    screens.value = Screens(id, ready = true, replacing = false, session = session + 1)
-                    publishSession()
-                }
+                // A failure ends this restart alone (reported by the scope's failure boundary), its screens covered:
+                // the next change of the profile restarts them again.
+                supervisorScope { launch { restartScreens(id, fromNone, session) }.join() }
             }
         }
-        scope.launch { profiles.switching.collect { publishSession() } }
+        scope.launch { combine(profiles.switching, profiles.activeId) { _, _ -> }.collect { publishSession() } }
         scope.launch {
             // A rebind of the profile already bound settling: the screens load again.
             val settles = RebindSettles()
@@ -885,6 +875,24 @@ class AppSession(
         }
         store?.selectLibrary(globalKey)
         shell.selectLibrary(globalKey, standsFor?.globalKey)
+    }
+
+    /** Starts the screens anew for [id], the active profile now, as screens [session] + 1. */
+    private suspend fun restartScreens(id: String?, fromNone: Boolean, session: Int) {
+        closePrompts()
+        // A play still opening was the last profile's: it opens nothing in this one's screens.
+        if (!fromNone) playbacks.stop()
+        // One Plex Home user's cached answers never serve the next.
+        graph.data.apiCache.clearVolatile()
+        // The new profile's chrome shows once its destinations are decided and its Home's chip row is known: the screens
+        // restart for it then. The sign-in's or required picker's flow belongs to no profile: it stays, to enter the app
+        // ([Onboarding]).
+        availability.first { it.decided }
+        libraryRow.awaitKnown()
+        val gate = if (navigator.gated) navigator.backStack.value else emptyList()
+        navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
+        screens.value = Screens(id, ready = true, replacing = false, session = session + 1)
+        publishSession()
     }
 
     /** The screens are the active profile's, restarted for it. */

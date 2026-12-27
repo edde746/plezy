@@ -145,7 +145,6 @@ struct AppShell: View {
             #endif
             #if !os(macOS)
             .onChange(of: cover.isEmpty) { _, none in if !none { Self.closePresentations(coverStays: coverInCover) } }
-            .onChange(of: switching) { _, shown in if shown { Self.closePresentations(coverStays: coverInCover) } }
             #endif
             #if os(macOS)
             // Under Now Playing, which covers the window, the screens aren't the ones shown.
@@ -184,7 +183,7 @@ struct AppShell: View {
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
-                    .environment(\.underPicker, !cover.isEmpty)
+                    .environment(\.underPicker, !cover.isEmpty || switching)
                     .overlay { pickerCover(cover) }
                     .modifier(SwitchCover(shown: switching))
                     .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
@@ -222,7 +221,8 @@ struct AppShell: View {
             // Items' and playlists' menus, their questions and sheets.
             .mediaMenuHost(app.menu, presenting: !covered)
             .modifier(ShellPrompts(app: app))
-            // A sheet route on top of the shown stack (Seerr's request) over its screens; closing it pops it.
+            // A sheet route on top of the shown stack (Seerr's request) over its screens; closing it pops it. Under a
+            // switch's cover it is held away unanswered (`underPicker`), as every presentation of the screens is.
             .appSheet(item: layout.sheet.map(RouteKey.init), onDismiss: {
                 if let sheet = layout.sheet { _ = app.navigator.pop(route: sheet) }
             }) { key in
@@ -232,7 +232,7 @@ struct AppShell: View {
             .watchNotices(app, relay: toasts)
             .userMenuNotices(app, relay: toasts)
             // The PIN the picker or a switch asks for stays up over the picker, as the cast prompt below does.
-            .environment(\.underPicker, !cover.isEmpty)
+            .environment(\.underPicker, !cover.isEmpty || switching)
             .modifier(ShellPin(app: app, elsewhere: coverInCover))
             .formFactorEnvironment(tv: appearance.tv)
             .environment(\.visualEffects, appearance.visualEffects)
@@ -246,7 +246,7 @@ struct AppShell: View {
             // Casting: the receiver's pairing question over everything, the sender's control sheet (from the cast bar)
             // and its notices, while no cover is up over the shell (the player's and Now Playing's show their own).
             .castReceiverPrompt(app.cast)
-            .castControls(app.cast, presenting: !covered && !playerShown && cover.isEmpty)
+            .castControls(app.cast, presenting: !covered && !playerShown && cover.isEmpty && !switching)
             .castNotice(app.cast, shown: !covered && !playerShown, in: toasts)
             .environment(\.cast, app.cast)
             // Game controllers' menu key and Back (and on the Mac the window's Escape).
@@ -279,7 +279,7 @@ struct AppShell: View {
             #if os(macOS)
             .overlay {
                 if playerShown, let playback {
-                    playerContent(playback, covered: false)
+                    playerContent(playback, covered: switching)
                 }
             }
             #else
@@ -291,7 +291,7 @@ struct AppShell: View {
                         .environment(\.visualEffects, appearance.visualEffects)
                         .environment(\.reducedEffects, reduced)
                     ZStack {
-                        if let playback { playerContent(playback, covered: !cover.isEmpty) }
+                        if let playback { playerContent(playback, covered: !cover.isEmpty || switching) }
                         pickerCover(cover)
                             .formFactorEnvironment(tv: appearance.tv)
                             .environment(\.visualEffects, appearance.visualEffects)
@@ -990,8 +990,9 @@ private struct ShellPin: ViewModifier {
 
 /// "Switching profile…" over the screens from a profile switch's commit until the next profile's, or after a rollback
 /// the restored one's, are drawn (`ProfileSession.covered`), opaque: nothing under it takes a touch, a key, a controller,
-/// focus or VoiceOver. The PIN a switch asks is presented over it. On Apple TV it holds focus, and the remote's Menu
-/// does nothing. Identifier `app.switching`.
+/// focus or VoiceOver. What the screens present is held away meanwhile, unanswered (`underPicker`, set with it); the
+/// PIN a switch asks is presented over it. On Apple TV it holds focus, and the remote's Menu does nothing. Identifier
+/// `app.switching`.
 private struct SwitchCover: ViewModifier {
     let shown: Bool
 

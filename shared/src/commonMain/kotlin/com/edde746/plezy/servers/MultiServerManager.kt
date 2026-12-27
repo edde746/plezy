@@ -118,6 +118,11 @@ class MultiServerManager(
     /** Counts the binds ([beginBind]): an attempt counts for the bind that made or reused it. */
     private var bindSerial = 0
 
+    // Per server, the turn of the last health probe started ([startProbe]) and of the last one whose answer was applied
+    // ([answerCounts]): a bind's, a sweep's, a reconnect's or a refusal's check.
+    private val probeTurns = HashMap<ServerId, Int>()
+    private val appliedTurns = HashMap<ServerId, Int>()
+
     private var profileRefreshEpoch = 0
     private val profileRefreshGenerations = HashMap<String, Int>()
 
@@ -856,7 +861,8 @@ class MultiServerManager(
     private suspend fun probeMediaBrowser(client: MediaBrowserServerClient): HealthStatus? {
         val connectionId = client.connection.id
         val machineId = client.connection.serverId
-        val rebound = !isActiveMediaBrowser(machineId, connectionId)
+        // Another user, or a fresh client of this one (a new token or address): nothing of the last one's state holds.
+        val rebound = !isActiveMediaBrowser(machineId, connectionId) || clients[machineId] !== client
         setClient(machineId, client)
         activeMediaBrowser[machineId] = connectionId
         if (rebound) {
@@ -867,9 +873,15 @@ class MultiServerManager(
         val probe = MediaBrowserProbe(bindSerial)
         var waiting = true
         probe.job = work.launch(start = CoroutineStart.LAZY) {
+            val turn = startProbe(machineId)
             val health = client.checkHealth()
             if (connects[machineId] !== probe) {
                 Log.d(TAG) { "Ignoring the health of a superseded probe of ${client.connection.serverName}" }
+                return@launch
+            }
+            if (!answerCounts(machineId, turn)) {
+                // A probe of this same user started later has answered first: its answer is this attempt's.
+                probe.answer = mediaBrowserHealth[connectionId]
                 return@launch
             }
             probe.answer = health
@@ -922,6 +934,19 @@ class MultiServerManager(
     }
 
     private fun isActiveMediaBrowser(machineId: ServerId, connectionId: String): Boolean = activeMediaBrowser[machineId] == connectionId
+
+    /** A health probe of [serverId] starts: its turn, for [answerCounts]. */
+    private fun startProbe(serverId: ServerId): Int = ((probeTurns[serverId] ?: 0) + 1).also { probeTurns[serverId] = it }
+
+    /**
+     * Whether the answer of [serverId]'s probe of [turn] may be applied: no probe started after it has answered first.
+     * True records it as the last applied.
+     */
+    private fun answerCounts(serverId: ServerId, turn: Int): Boolean {
+        if ((appliedTurns[serverId] ?: 0) > turn) return false
+        appliedTurns[serverId] = turn
+        return true
+    }
 
     // Health.
 
@@ -977,6 +1002,7 @@ class MultiServerManager(
             launch {
                 val connectionId = (client as? MediaBrowserServerClient)?.connection?.id
                 val session = client.authenticationSessionId
+                val turn = startProbe(serverId)
                 val status = client.checkHealth()
                 if (connectionId != null) {
                     if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = status
@@ -985,7 +1011,7 @@ class MultiServerManager(
                         return@launch
                     }
                 }
-                if (!isCurrentSession(serverId, client, session)) {
+                if (!isCurrentSession(serverId, client, session) || !answerCounts(serverId, turn)) {
                     Log.d(TAG) { "Ignoring a stale health result for $serverId" }
                     return@launch
                 }
@@ -1219,8 +1245,9 @@ class MultiServerManager(
     private suspend fun reconnectMediaBrowserServer(machineId: ServerId, client: MediaBrowserServerClient) {
         val connectionId = client.connection.id
         try {
+            val turn = startProbe(machineId)
             val status = client.checkHealth()
-            if (clients[machineId] !== client) {
+            if (clients[machineId] !== client || !answerCounts(machineId, turn)) {
                 Log.d(TAG) { "Ignoring a stale reconnection result for $connectionId" }
                 return
             }
@@ -1372,8 +1399,9 @@ class MultiServerManager(
         if (!endpointHealthChecks.add(session)) return
         var reconnecting = true
         try {
+            val turn = startProbe(serverId)
             val health = client.checkHealth()
-            if (!isCurrentSession(serverId, client, session)) return
+            if (!isCurrentSession(serverId, client, session) || !answerCounts(serverId, turn)) return
             if (health == HealthStatus.OFFLINE) failedReChecks[serverId] = (failedReChecks[serverId] ?: 0) + 1
             if (client is MediaBrowserServerClient) mediaBrowserHealth[client.connection.id] = health
             applyHealth(serverId, health)

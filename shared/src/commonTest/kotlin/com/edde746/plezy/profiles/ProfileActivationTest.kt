@@ -150,6 +150,25 @@ class ProfileActivationTest {
     }
 
     @Test
+    fun aSlowProbeOfTheSwitchNeverUndoesTheAnswerOfACheckStartedAfterIt() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        // The switch's probe answers last, offline; a check after a network change at once.
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(listOf(9.seconds to HealthStatus.OFFLINE, Duration.ZERO to HealthStatus.ONLINE))
+
+        val took = switchTimed(h, "local-b")
+        assertTrue(took <= 6_500, "switched after $took ms")
+        h.manager.checkServerHealth()
+        assertTrue(h.manager.isServerOnline(machine))
+        val published = mutableListOf<Boolean?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { h.manager.statusUpdates.collect { published += it[machine] } }
+
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertTrue(published.all { it == true }, "the switch's late answer isn't the check's: $published")
+        assertTrue(h.manager.isServerOnline(machine))
+    }
+
+    @Test
     fun aLocalPinIsAskedUntilRight() = profileTest { h ->
         h.twoLocals(HealthStatus.ONLINE, bPin = "1234")
         h.pins = mutableListOf("0000", "1234")
