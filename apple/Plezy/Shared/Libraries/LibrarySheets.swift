@@ -202,7 +202,9 @@ private struct FilterEditorHost<Editor: View>: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             #if os(macOS)
-            content.popover(isPresented: $isPresented, arrowEdge: .bottom) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            content.statePresentation($isPresented) { base, shown in
+                base.popover(isPresented: shown, arrowEdge: .bottom) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            }
             #else
             content.appSheet(isPresented: $isPresented) { OpenedEditor(edits: edits(), open: open, editor: editor) }
             #endif

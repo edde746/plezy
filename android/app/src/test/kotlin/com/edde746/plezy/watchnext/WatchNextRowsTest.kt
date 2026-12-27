@@ -56,6 +56,15 @@ class WatchNextRowsTest {
     }
 
     @Test
+    fun anUprightPosterIsRatioTwoByThreeAndChangingItUpdatesTheRow() {
+        val wide = program(item("tt1"))
+        val upright = program(item("tt1").copy(uprightPoster = true), poster = "content://art/series")
+        assertEquals(WatchNextPrograms.ASPECT_RATIO_2_3, upright.posterAspectRatio)
+        val rows = apply(emptyList(), planWatchNext(ALICE, listOf(wide), emptyList(), emptyMap()))
+        assertEquals(listOf(rows[0].id to upright), planWatchNext(ALICE, listOf(upright), rows, emptyMap()).update)
+    }
+
+    @Test
     fun aRowNeverCarriesThePostersSource() {
         val row = program(item("tt1"))
         assertEquals(false, row.toString().contains("token"))

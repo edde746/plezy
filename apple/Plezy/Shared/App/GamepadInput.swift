@@ -494,8 +494,10 @@ private struct GamepadInputHost: ViewModifier {
     #if os(macOS)
     /// Back from the window (`WindowBack`): the shell's (a screen pops, a destination's root goes to the first
     /// destination, the first's arms the exit, then quits), but for the keyboard's Escape at the first destination's
-    /// root outside a TV layout, which only takes the window out of full screen. The player takes its own Escape.
+    /// root outside a TV layout, which only takes the window out of full screen. The player takes its own Escape;
+    /// nothing goes back under a profile switch's cover.
     private static func back(_ app: AppModel, keyboard: Bool) {
+        if app.profileSession.state.covered { return }
         if BackStackLayout.companion.of(backStack: app.backStack).screens.last is RoutePlayer { return }
         let shell = app.session.shell
         if keyboard, !app.appearance.state.tv, shell.atFirstRoot {
@@ -506,8 +508,10 @@ private struct GamepadInputHost: ViewModifier {
     }
     #elseif os(iOS)
     /// A controller's B: closes the sheet or cover over the app, else the shell's Back short of its root, where iPhone and
-    /// iPad have no exit to arm. The cover the profile picker lies in stays: only what it presents (a PIN) closes.
+    /// iPad have no exit to arm. The cover the profile picker lies in stays: only what it presents (a PIN) closes. Under a
+    /// profile switch's cover it does nothing (the PIN has its own Cancel).
     private static func back(_ app: AppModel) {
+        if app.profileSession.state.covered { return }
         let layout = BackStackLayout.companion.of(backStack: app.backStack)
         let pickerInCover = !layout.cover.isEmpty && (layout.screens.last is RoutePlayer || layout.screens.last is RouteNowPlaying)
         let top = GamepadInput.presented
@@ -528,6 +532,8 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
     let select: (Tab) -> Void
 
     @State private var screen = Screen()
+    /// Off under a cover that disables the screens (a profile switch's, the profile picker's).
+    @Environment(\.isEnabled) private var isEnabled
     #if os(iOS)
     @Environment(\.windowScene) private var scene
     #endif
@@ -575,7 +581,7 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        screen.enabled = enabled
+        screen.enabled = enabled && isEnabled
         screen.tabs = tabs
         screen.selected = selected
         screen.select = select

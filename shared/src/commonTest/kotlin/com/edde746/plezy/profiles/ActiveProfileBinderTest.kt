@@ -89,15 +89,20 @@ class ActiveProfileBinderTest {
     }
 
     @Test
-    fun aServerOnlineWhileAnotherConnectionStillBindsShows() = profileTest { h ->
+    fun slowPlexAndJellyfinServersHoldTheBindForSecondsOnlyAndShowOnceTheyAnswer() = profileTest { h ->
         h.twoServersOneSlow(8.seconds)
         val jf = jellyfin()
         h.store(jf)
         h.bindings.upsert(ProfileConnection(homeId, jf.id, jf.accessToken, jf.userId))
         h.mediaBrowser.healthDelay[jf.id] = 9.seconds
+        val started = testScheduler.currentTime
 
         assertTrue(h.startAndSettle())
+        assertTrue(testScheduler.currentTime - started < 8_000, "settled after ${testScheduler.currentTime - started} ms")
+        assertEquals(setOf(srv1), h.manager.visibleServerIds)
 
+        advanceTimeBy(9.seconds)
+        runCurrent()
         assertEquals(setOf(srv1, srv2, ServerId("jf-machine")), h.manager.visibleServerIds)
     }
 

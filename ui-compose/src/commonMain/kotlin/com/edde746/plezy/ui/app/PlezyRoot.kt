@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.RootScreen
 import com.edde746.plezy.app.RootSession
+import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.updates.UpdateDialog
@@ -58,7 +59,10 @@ fun PlezyRoot(
                 val startup by root.startup.state.collectAsState()
                 StartingScreen(startup.status, transparent = loading)
             }
-            is RootScreen.Failed -> StartupFailureScreen(shown.record, root::retry, onResetData, root::startWithoutEarlierRelease.takeIf { shown.canSkipImport })
+            is RootScreen.Failed -> StartupFailureScreen(
+                shown.record, root::retry, onResetData, root::startWithoutEarlierRelease.takeIf { shown.canSkipImport },
+                root::signInAgain.takeIf { shown.record.phase == StartupPhase.CREDENTIALS },
+            )
             is RootScreen.Main -> key(shown.app) { AppContent(shown.app) }
         }
         platform.updates?.let { updates ->

@@ -1294,6 +1294,7 @@
       "criticRating": "影评人评分",
       "userRating": "用户评分",
       "datePlayed": "播放日期",
+      "dateViewed": "观看日期",
       "playCount": "播放次数",
       "productionYear": "制作年份",
       "runtime": "时长",

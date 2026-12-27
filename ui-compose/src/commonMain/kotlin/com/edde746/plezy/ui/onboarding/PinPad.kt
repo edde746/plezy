@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.IconButtonStyle
+import com.edde746.plezy.ui.components.LocalOverCover
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
@@ -58,9 +60,9 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * The PIN the app is asking for ([PinPrompter.request]), drawn once over everything while there is one: a [PinPad] in a
- * dialog, shaking as a new error comes. Four digits answer ([PinPrompter.submit]) at once; Cancel, Back or a click
- * outside cancel. Focus the screen below takes while it shows comes back to the key that had it, so a remote never
- * drives the screen under it.
+ * dialog, shaking as a new error comes, over the app's cover too ([LocalOverCover]). Four digits answer
+ * ([PinPrompter.submit]) at once; Cancel, Back or a click outside cancel. Focus the screen below takes while it shows
+ * comes back to the key that had it, so a remote never drives the screen under it.
  *
  * Harness names: `pin.dialog` and [PinPad]'s.
  */
@@ -83,29 +85,31 @@ fun PinPrompt(prompter: PinPrompter) {
         })
     }
     val first = remember { FocusRequester() }
-    ModalOverlay(
-        title = null,
-        onDismiss = prompter::cancel,
-        modifier = Modifier.graphicsLayer { translationX = shake.value * density }.layoutProbe("pin.dialog", reportsFocus = false),
-        initialFocus = first,
-        maxWidth = if (pinPadBeside()) 720.dp else 400.dp,
-    ) {
-        PinPad(
-            title = shown.title,
-            entered = digits.length,
-            length = PIN_LENGTH,
-            message = shown.error,
-            first = first,
-            onDigit = { digit ->
-                if (digits.length < PIN_LENGTH) {
-                    digits += digit
-                    if (digits.length == PIN_LENGTH) prompter.submit(digits)
-                }
-            },
-            onBackspace = { digits = digits.dropLast(1) },
-            onCancel = prompter::cancel,
-            header = { Icon(PlezyIcons.Lock, contentDescription = null, Modifier.size(28.dp), tint = PlezyColors.Primary) },
-        )
+    CompositionLocalProvider(LocalOverCover provides true) {
+        ModalOverlay(
+            title = null,
+            onDismiss = prompter::cancel,
+            modifier = Modifier.graphicsLayer { translationX = shake.value * density }.layoutProbe("pin.dialog", reportsFocus = false),
+            initialFocus = first,
+            maxWidth = if (pinPadBeside()) 720.dp else 400.dp,
+        ) {
+            PinPad(
+                title = shown.title,
+                entered = digits.length,
+                length = PIN_LENGTH,
+                message = shown.error,
+                first = first,
+                onDigit = { digit ->
+                    if (digits.length < PIN_LENGTH) {
+                        digits += digit
+                        if (digits.length == PIN_LENGTH) prompter.submit(digits)
+                    }
+                },
+                onBackspace = { digits = digits.dropLast(1) },
+                onCancel = prompter::cancel,
+                header = { Icon(PlezyIcons.Lock, contentDescription = null, Modifier.size(28.dp), tint = PlezyColors.Primary) },
+            )
+        }
     }
 }
 

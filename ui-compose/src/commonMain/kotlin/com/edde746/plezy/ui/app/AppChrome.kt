@@ -35,7 +35,6 @@ import com.edde746.plezy.presentation.navigation.AuthErrorBannerUi
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.ItemMenuEntry
@@ -69,7 +68,6 @@ internal fun ProfileButton(app: AppSession, expanded: Boolean, selected: Boolean
     Box {
         PlezySurface(
             onClick = { open = true },
-            enabled = !state.switching,
             shape = CircleShape,
             color = if (selected) PlezyColors.Text.copy(alpha = 0.16f) else Color.Transparent,
             selected = selected,
@@ -157,14 +155,10 @@ internal fun ProfileMenu(
     UserMenuNotices(app)
 }
 
-/**
- * The profile menu's notices: "Switching profile…" over the app while a switch runs, wherever it started, then Log out's
- * confirmation and its message. Harness name `nav.profile.switching`.
- */
+/** The profile menu's notices: Log out's confirmation and its message. */
 @Composable
 private fun UserMenuNotices(app: AppSession) {
     val state by app.userMenu.state.collectAsState()
-    if (state.switching) BusyOverlay(T.profiles.switchingProfile, null, "nav.profile.switching")
     state.confirm?.let { confirm ->
         ConfirmDialog(
             confirm.title,

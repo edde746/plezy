@@ -28,7 +28,10 @@ interface HomeScreen {
 
 /** The artwork a home screen draws. */
 enum class HomeScreenArtwork {
-    /** 16:9 at 640×360: an episode's thumbnail (spoiler-safe art when Hide Spoilers asks), a movie's poster image. */
+    /**
+     * 16:9 at 640×360: an episode's thumbnail (spoiler-safe art when Hide Spoilers asks), a movie's poster image. Under
+     * the series or season poster setting an episode shows that poster instead, 2:3 at 600×900.
+     */
     LANDSCAPE,
 
     /** 2:3 at 600×900: the series poster for an episode (the season's under the season-poster setting), a movie's poster. */
@@ -51,6 +54,9 @@ data class HomeScreenShelf(val ownerId: String?, val generation: Long, val secti
  * @param episodeTitle the episode's own title; null for anything but an episode of a show.
  * @param posterSource where the app downloads the poster from: a media server URL with its credentials, for the app's
  *   own request only (see [HomeScreen]); null for none.
+ * @param uprightPoster a [HomeScreenArtwork.LANDSCAPE] item whose poster is a 2:3 series or season poster.
+ * @param posterFallbacks what a [HomeScreenArtwork.LANDSCAPE] home screen tries in turn when [posterSource] can't be
+ *   had: a server's item may name a season or series picture the server doesn't have.
  * @param positionMillis where Play resumes it; 0 when it starts from the beginning (up next).
  * @param durationMillis the video's length; 0 when unknown.
  * @param lastEngagedMillis when it was last watched, else when it was added to its server; 0 when neither is known.
@@ -67,12 +73,17 @@ data class HomeScreenItem(
     val lastEngagedMillis: Long,
     val seasonNumber: Int?,
     val episodeNumber: Int?,
+    val uprightPoster: Boolean = false,
+    val posterFallbacks: List<HomeScreenPoster> = emptyList(),
 ) {
     /** What selecting the item opens: `plezy://play?content_id=<contentId>`. */
     val playUrl: String get() = ShelfContentId.playUrl(contentId)
 
     val isEpisode: Boolean get() = kind == MediaKind.EPISODE
 }
+
+/** A poster to download from [source]; [upright] as [HomeScreenItem.uprightPoster]. */
+data class HomeScreenPoster(val source: String, val upright: Boolean)
 
 /** How many items a home screen gets: one row's worth, as Android TV's Watch Next and the Top Shelf show. */
 const val HOME_SCREEN_LIMIT: Int = 20

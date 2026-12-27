@@ -1,14 +1,11 @@
 package com.edde746.plezy.presentation.onboarding
 
 import com.edde746.plezy.profiles.Profile
-import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 
 /**
  * A 4-digit PIN the app is asking for: [title] (the profile's name, or Set PIN / Confirm PIN) and [error] (the last
@@ -64,10 +61,3 @@ class PinPrompter {
         answer?.complete(null)
     }
 }
-
-/**
- * Whether a screen's "Switching profile…" shows: its own switch is [running], past its PIN ([ProfileServices.switching]),
- * and no PIN is being asked (a bind may ask one), so it never covers the keypad.
- */
-fun profileSwitchBusy(running: Flow<Boolean>, profiles: ProfileServices, pins: PinPrompter): Flow<Boolean> =
-    combine(running, profiles.switching, pins.request) { running, switching, asked -> running && switching && asked == null }

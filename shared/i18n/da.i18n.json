@@ -1306,6 +1306,7 @@
       "criticRating": "Kritikerbedømmelse",
       "userRating": "Brugerbedømmelse",
       "datePlayed": "Afspilningsdato",
+      "dateViewed": "Set dato",
       "playCount": "Antal afspilninger",
       "productionYear": "Produktionsår",
       "runtime": "Spilletid",

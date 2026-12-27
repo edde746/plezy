@@ -10,7 +10,9 @@ import com.edde746.plezy.data.connections.putConnection
 import com.edde746.plezy.data.connections.removeConnection
 import com.edde746.plezy.data.connections.staged
 import com.edde746.plezy.data.db.Profile_connections
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.secrets.SecretStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -61,9 +63,9 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
     suspend fun listForProfile(profileId: String): List<ProfileConnection> =
         db.read { profileQueries.selectBindingsForProfile(profileId).executeAsList() }.map { it.withToken() }
 
-    /** [listForProfile] now and after every change. */
+    /** [listForProfile] now and after every change, for the screens ([shown]). */
     fun observeForProfile(profileId: String): Flow<List<ProfileConnection>> =
-        db.observeList(db.database.profileQueries.selectBindingsForProfile(profileId)).map { rows -> rows.map { it.withToken() } }
+        db.observeList(db.database.profileQueries.selectBindingsForProfile(profileId)).map { it.shown() }
 
     suspend fun listForConnection(connectionId: String): List<ProfileConnection> =
         db.read { profileQueries.selectBindingsForConnection(connectionId).executeAsList() }.map { it.withToken() }
@@ -81,9 +83,8 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
     /** [listAll] without the tokens, for removals: no secret is read. */
     internal suspend fun allBindings(): List<ProfileConnection> = db.read { profileQueries.selectAllBindings().executeAsList() }.map { it.withoutToken() }
 
-    /** Every binding now and after every change. */
-    fun observeAll(): Flow<List<ProfileConnection>> =
-        db.observeList(db.database.profileQueries.selectAllBindings()).map { rows -> rows.map { it.withToken() } }
+    /** Every binding now and after every change, for the screens ([shown]). */
+    fun observeAll(): Flow<List<ProfileConnection>> = db.observeList(db.database.profileQueries.selectAllBindings()).map { it.shown() }
 
     /**
      * Stores [binding] and its token. It becomes its profile's default when [makeDefault] or [ProfileConnection.isDefault]
@@ -182,6 +183,17 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
     }
 
     private suspend fun Profile_connections.withToken() = withoutToken().copy(userToken = secrets.get(secretKey())?.decodeToString()?.ifEmpty { null })
+
+    /** The rows with their tokens, or all without while a secret store that can be locked can't read them. */
+    private suspend fun List<Profile_connections>.shown(): List<ProfileConnection> = try {
+        map { it.withToken() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (!secrets.lockable) throw e
+        Log.w("bindings", e) { "the bindings' tokens can't be read for now" }
+        map { it.withoutToken() }
+    }
 
     private fun Profile_connections.withoutToken() = ProfileConnection(
         profileId = profile_id,

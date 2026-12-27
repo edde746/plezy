@@ -1294,6 +1294,7 @@
       "criticRating": "평론가 평점",
       "userRating": "사용자 평점",
       "datePlayed": "재생일",
+      "dateViewed": "시청일",
       "playCount": "재생 횟수",
       "productionYear": "제작 연도",
       "runtime": "재생 시간",
