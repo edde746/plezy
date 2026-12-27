@@ -21,6 +21,9 @@ import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.profiles.profileTest
 import com.edde746.plezy.profiles.resources
 import com.edde746.plezy.profiles.serverJson
+import com.edde746.plezy.profiles.mediaBrowser
+import com.edde746.plezy.secrets.LockedKeyring
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
@@ -765,6 +768,51 @@ class ReconnectRuleTest {
 
 class ProfilePickerStoreTest {
     @Test
+    fun `a keyring locked meanwhile leaves the profiles as they were and their actions change nothing`() {
+        for (hides in listOf(false, true)) {
+            val keyring = LockedKeyring()
+            profileTest(keyring) { h ->
+                h.services.start()
+                h.services.addMediaBrowserConnection(jellyfin())
+                h.store(plexAccount())
+                val id = h.services.active.value!!.id
+                h.bindings.upsert(ProfileConnection(id, "plex.account", "t", "home-user"))
+                val kids = h.services.createLocalProfile("Kids")
+                h.services.addMediaBrowserConnection(jellyfin(userId = "user-b"), targetProfile = kids)
+                fun picker() = ProfilePickerStore(Route.ProfilePicker(required = false), h.services, h.removal, h.connections, h.bindings, PinPrompter(), FakeHost(), backgroundScope)
+                picker()
+                advanceTimeBy(5_000)
+                keyring.locked = true
+                keyring.hides = hides
+
+                val picker = picker()
+                val detail = ProfileDetailStore(Route.ProfileDetail(id), h.services, h.removal, h.connections, h.bindings, PinPrompter(), FakeHost(), backgroundScope)
+                advanceTimeBy(5_000)
+
+                assertEquals("User user-a", detail.state.value.name)
+                assertEquals(listOf("User user-a · Jellyfin", "Owner"), detail.state.value.connections.map { it.label })
+                assertEquals(listOf(2, 1), picker.state.value.tiles.sortedByDescending { it.chips.size }.map { it.chips.size })
+
+                detail.remove("plex.account")
+                detail.confirm()
+                advanceTimeBy(5_000)
+                assertEquals(T.profiles.removeConnectionFailed("Owner"), detail.state.value.message)
+
+                picker.select(kids.id)
+                advanceTimeBy(5_000)
+                assertEquals(id, h.services.active.value?.id)
+                assertEquals(T.errors.failedToSwitchProfile("Kids"), picker.state.value.message)
+                assertEquals(listOf("jf-machine/user-a", "plex.account"), h.bindings.bindingsForProfile(id).map { it.connectionId })
+
+                // One that left the database meanwhile leaves the screen too.
+                h.connections.remove("plex.account")
+                advanceTimeBy(5_000)
+                assertEquals(listOf("User user-a · Jellyfin"), detail.state.value.connections.map { it.label })
+            }
+        }
+    }
+
+    @Test
     fun `a profile shows its users picture and initials without one`() = profileTest { h ->
         h.services.start()
         val withPicture = jellyfin().copy(primaryImageTag = "abc")
@@ -968,6 +1016,26 @@ class AddPlexAccountStoreTest {
 }
 
 class EditConnectionStoreTest {
+    @Test
+    fun `a token the keyring keeps back is never saved over`() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.store(jellyfin())
+            keyring.locked = true
+            keyring.hides = true
+            val http = FakeHttp(this) { jsonResponse("""{"Id":"jf-machine","ServerName":"Jellyfin","Version":"10.10.7","ProductName":"Jellyfin Server"}""") }
+            val store = EditConnectionStore(Route.EditConnection(jellyfin().id), h.services, h.connections, http.client, FakeHost(), backgroundScope)
+            runCurrent()
+
+            store.setUrls("https://away.example.com")
+            store.save()
+            advanceTimeBy(30_000)
+
+            keyring.locked = false
+            assertEquals("jf-token-user-a", h.connections.get(jellyfin().id)?.mediaBrowser()?.accessToken)
+        }
+    }
+
     @Test
     fun `a second save while one runs is refused and the screen closes once`() = profileTest { h ->
         h.store(jellyfin())

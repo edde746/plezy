@@ -3,6 +3,7 @@ package com.edde746.plezy.data.connections
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.db.Connections
 import com.edde746.plezy.log.Log
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.mediaBrowser
@@ -56,6 +57,9 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     private val identity = IdentitySecrets(db, secrets)
     private val mutations = Mutex()
 
+    /** The connections [observe] last showed, for a read the secret store refuses. */
+    @Volatile private var shown = emptyList<StoredConnection>()
+
     /** The connections by creation; one whose row doesn't read is left out (and logged). */
     suspend fun list(): List<StoredConnection> = db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection() }
 
@@ -66,9 +70,31 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     internal suspend fun listForRemoval(): List<StoredConnection> =
         db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection(skipUnreadable = true) }
 
-    /** [list] now and after every change. */
-    fun observe(): Flow<List<StoredConnection>> =
-        db.observeList(db.database.connectionQueries.selectAll()).map { rows -> rows.mapNotNull { it.toConnection() } }
+    /**
+     * [list] now and after every change, for the screens. One a secret store that can be locked can't read for now stays
+     * as last shown.
+     */
+    fun observe(): Flow<List<StoredConnection>> = db.observeList(db.database.connectionQueries.selectAll()).map { rows ->
+        val last = shown.associateBy { it.id }
+        rows.mapNotNull { row ->
+            try {
+                row.toConnection(certain = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!secrets.lockable) throw e
+                Log.w(TAG, e) { "connection ${row.id} can't be read for now" }
+                // Never shown yet: as the rest of the app reads it, signed out where that finds no token.
+                last[row.id] ?: try {
+                    row.toConnection()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }.also { shown = it }
+    }
 
     /**
      * The connections' summaries by creation, now and after every change, read without a secret. A row whose kind or
@@ -78,6 +104,10 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         db.observeList(db.database.connectionQueries.selectAll()).map { rows -> rows.mapNotNull { it.toSummary() } }
 
     suspend fun get(id: String): StoredConnection? = db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection()
+
+    /** [get] that throws where the store can't tell whether it holds a token ([SecretStore.getCertain]). */
+    internal suspend fun getCertain(id: String): StoredConnection? =
+        db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection(certain = true)
 
     /**
      * Fails where the secret store can't say what it holds of the stored sign-ins: a keyring that is locked, or not

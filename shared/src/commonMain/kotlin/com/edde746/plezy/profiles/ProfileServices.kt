@@ -241,6 +241,9 @@ class ProfileServices(
     /** The outcome of the bind running now, or of the last one. */
     suspend fun awaitBindingSettle(): Boolean = binder.awaitBindingSettle()
 
+    /** [ConnectionStore.checkReadable]. */
+    internal suspend fun checkReadable() = connections.checkReadable()
+
     suspend fun rebindActive() = binder.rebindActive()
 
     /** Binds the active profile again when it is [profileId] (its connections changed). */
@@ -260,6 +263,15 @@ class ProfileServices(
 
     /** [switchProfile] with [beforeSwitch] run once the PIN is accepted, the profile active before still so. */
     internal suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt, beforeSwitch: suspend () -> Unit): ProfileSwitchResult {
+        // Its bind would fail on a locked keyring, after the servers bound now were already let go.
+        try {
+            connections.checkReadable()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Not switching to ${profile.displayName}: the sign-ins can't be read" }
+            return ProfileSwitchResult.FAILED
+        }
         // Claimed before the PIN is asked or checked with plex.tv: a switch asked for later supersedes this one while it
         // waits there.
         val request = provider.beginRequest()
