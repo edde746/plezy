@@ -880,7 +880,7 @@ class ProfilePickerStoreTest {
     }
 
     @Test
-    fun `a PIN protected profile switches once its PIN is right and shows switching only after that`() = profileTest { h ->
+    fun `a PIN protected profile switches once its PIN is right and only then`() = profileTest { h ->
         h.services.start()
         h.store(jellyfin())
         val result = h.services.addMediaBrowserConnection(jellyfin())
@@ -898,17 +898,17 @@ class ProfilePickerStoreTest {
 
         store.select(kids.id)
         runCurrent()
-        assertFalse(store.state.value.switching, "nothing covers the PIN pad")
+        assertFalse(h.services.switching.value, "no switch while the PIN pad shows")
         pins.submit("0000")
         runCurrent()
         assertEquals(T.profiles.incorrectPinTryAgain, pins.request.value?.error)
-        assertFalse(store.state.value.switching, "nothing covers the PIN pad asked again")
+        assertFalse(h.services.switching.value, "no switch while the PIN pad shows again")
         pins.submit("1234")
         advanceTimeBy(1_000)
-        assertTrue(store.state.value.switching)
+        assertTrue(h.services.switching.value)
         advanceTimeBy(5_000)
         assertEquals(kids.id, h.services.active.first()?.id)
-        assertFalse(store.state.value.switching)
+        assertFalse(h.services.switching.value)
     }
 
     @Test
@@ -930,25 +930,6 @@ class ProfilePickerStoreTest {
         assertEquals(guest.id, h.services.active.first()?.id)
         assertEquals(guest.id, h.services.profiles.value.first().id, "the profiles list the one used last first")
         assertEquals(before, store.state.value.tiles.map { it.id })
-    }
-
-    @Test
-    fun `a switch another screen started shows no switching on the picker`() = profileTest { h ->
-        h.services.start()
-        h.store(jellyfin())
-        h.services.addMediaBrowserConnection(jellyfin())
-        val guest = h.services.createLocalProfile("Guest")
-        h.services.addMediaBrowserConnection(jellyfin(userId = "user-b"), targetProfile = guest)
-        val store = ProfilePickerStore(Route.ProfilePicker(required = false), h.services, h.removal, h.connections, h.bindings, PinPrompter(), FakeHost(), backgroundScope)
-        advanceTimeBy(5_000)
-        h.mediaBrowser.healthDelay[jellyfin(userId = "user-b").id] = 2.seconds
-
-        val switch = async { h.services.switchProfile(guest, h.pinPrompt) }
-        advanceTimeBy(1_000)
-
-        assertTrue(h.services.switching.value)
-        assertFalse(store.state.value.switching)
-        switch.await()
     }
 
     @Test

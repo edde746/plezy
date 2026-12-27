@@ -703,7 +703,7 @@ class AppSessionPlayTest {
         runCurrent()
 
         assertEquals("profile-a", app.profiles.active.value?.id)
-        assertEquals(1, app.profileSession.value, "the screens start anew")
+        assertEquals(1, app.profileSession.value.count, "the screens start anew")
         assertSame(active, app.player.value, "the video plays on")
         assertFalse(platform.playbacks.single().scripted.released)
         assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
@@ -744,7 +744,7 @@ class AppSessionPlayTest {
         // restart): opened after the wait, the screen is the new profile's and stays.
         app.profiles.switchProfile(app.profiles.profiles.value.single()) { _, _ -> null }
         app.awaitScreensFor("profile-a")
-        assertEquals(1, app.profileSession.value, "the screens started anew first")
+        assertEquals(1, app.profileSession.value.count, "the screens started anew first")
         app.navigator.navigate(Route.WatchTogether)
         runCurrent()
 

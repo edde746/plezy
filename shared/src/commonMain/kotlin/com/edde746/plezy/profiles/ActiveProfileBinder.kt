@@ -1,5 +1,6 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
@@ -301,7 +302,7 @@ class ActiveProfileBinder(
             }
             hasTriedBind = true
             Log.i(TAG) { "Binding ${profile.displayName} (${profile.id})" }
-            val alreadyOnline = manager.registeredServerIds.filterTo(HashSet(), manager::isServerOnline)
+            val bind = manager.beginBind()
             val joinRows = bindings.listForProfile(profile.id)
             val connectionsById = connections.list().associateBy { it.id }
             if (!isCurrentBind(profile.id, generation)) return false
@@ -340,7 +341,7 @@ class ActiveProfileBinder(
                 }
             }
 
-            if (visible.isEmpty()) manager.awaitFirstConnect(expected)
+            if (visible.isEmpty()) manager.awaitFirstConnect(expected, bind)
             if (!isCurrentBind(profile.id, generation)) return false
 
             // Read before the sweep: removing a server forgets its refusal.
@@ -351,8 +352,8 @@ class ActiveProfileBinder(
                 manager.removeServer(serverId)
             }
             swept = true
-            // One whose connect outlasted its own bind may have come online while the others were still at theirs.
-            expected.filterTo(visible) { it !in alreadyOnline && it in manager.registeredServerIds && it !in refused && manager.isServerOnline(it) }
+            // One whose attempt outlasted its own bind may have answered while the others were still at theirs.
+            manager.answeredServerIds(expected, bind).filterTo(visible) { it in manager.registeredServerIds }
             manager.setServerOrder(expected.toList())
             servers.setExpectedVisibleServerIds(expected)
             servers.setVisibleServerIds(visible)
@@ -808,11 +809,11 @@ class ActiveProfileBinder(
     }
 
     private suspend fun bindMediaBrowser(connection: JellyfinConnection, profileId: String, generation: Int): BindResult {
-        val online = manager.addMediaBrowserConnection(connection)
+        val health = manager.addMediaBrowserConnection(connection)
         val serverId = connection.serverId
         if (!isCurrentBind(profileId, generation)) return BindResult(emptySet(), setOf(serverId))
         // A refusing server stays visible, so its banner shows instead of the server vanishing.
-        if (online || serverId in manager.refusedServerIds) return BindResult.visible(setOf(serverId))
+        if (health != null && health != HealthStatus.OFFLINE) return BindResult.visible(setOf(serverId))
         return BindResult(emptySet(), setOf(serverId))
     }
 

@@ -1878,7 +1878,7 @@ class MultiServerManagerTest {
     }
 
     /** Adds [userId] on the shared machine whose health probe waits for the returned gate, then answers [health]. */
-    private fun TestScope.addWithGatedHealth(h: ManagerHarness, userId: String, health: HealthStatus, accessToken: String = "token-$userId"): Pair<Deferred<Boolean>, CompletableDeferred<Unit>> {
+    private fun TestScope.addWithGatedHealth(h: ManagerHarness, userId: String, health: HealthStatus, accessToken: String = "token-$userId"): Pair<Deferred<HealthStatus?>, CompletableDeferred<Unit>> {
         val release = CompletableDeferred<Unit>()
         h.mediaBrowser.configure = { client ->
             client.health = {
@@ -1900,7 +1900,7 @@ class MultiServerManagerTest {
         assertTrue(h.manager.isServerOnline(jf))
 
         releaseA.complete(Unit)
-        assertFalse(addA.await())
+        assertNull(addA.await(), "superseded: no answer")
 
         assertSame(userB, h.manager.client(jf))
         assertTrue(h.manager.isServerOnline(jf))
@@ -1939,9 +1939,9 @@ class MultiServerManagerTest {
         val h = ManagerHarness(this)
         val client = h.addJellyfin("user-a")
 
-        val healthy = h.manager.addMediaBrowserConnection(FakeMediaBrowserConnection("jf-machine", "user-a"))
+        val health = h.manager.addMediaBrowserConnection(FakeMediaBrowserConnection("jf-machine", "user-a"))
 
-        assertTrue(healthy)
+        assertEquals(HealthStatus.ONLINE, health)
         assertSame(client, h.manager.mediaBrowserClient("jf-machine/user-a"))
         assertSame(client, h.manager.client(jf))
         assertEquals(1, h.mediaBrowser.clients.size, "no new client")

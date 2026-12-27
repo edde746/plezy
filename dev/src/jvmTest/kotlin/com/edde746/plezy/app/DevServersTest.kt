@@ -104,9 +104,9 @@ class DevServersTest {
             assertTrue(profile is LocalProfile && profile.displayName == "maestro", "$profile")
             assertEquals(listOf("machine-1/user-1"), app.servers.connections.list().map { it.id })
             // The screens are the profile's already: no switch from no profile restarts them once they show.
-            val screens = app.profileSession.value
+            val screens = app.profileSession.value.count
             app.profiles.bindState.first { !it.unsettled }
-            assertEquals(screens, app.profileSession.value)
+            assertEquals(screens, app.profileSession.value.count)
         }
     }
 

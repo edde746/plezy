@@ -171,8 +171,9 @@ class ProfileServices(
     private var verifiedSwitches = 0
 
     /**
-     * A [switchProfile] is under way past its PIN: from the PIN accepted (or none needed) until the switch has ended,
-     * however it ends. A PIN still being asked or checked isn't a switch yet.
+     * A [switchProfile] to another profile is under way past its PIN: from the PIN accepted (or none needed) until the
+     * switch has ended, however it ends, and what its caller closes after it ([switchProfile]'s `afterSwitch`) with it.
+     * A PIN still being asked or checked isn't a switch yet.
      */
     val switching: StateFlow<Boolean> = mutableSwitching.asStateFlow()
 
@@ -274,10 +275,18 @@ class ProfileServices(
      * active before comes back (without its PIN) and the switch [ProfileSwitchResult.FAILED]. [switching] holds from
      * the PIN accepted until this returns or is cancelled.
      */
-    suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt): ProfileSwitchResult = switchProfile(profile, pinPrompt) {}
+    suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt): ProfileSwitchResult = switchProfile(profile, pinPrompt, beforeSwitch = {})
 
-    /** [switchProfile] with [beforeSwitch] run once the PIN is accepted, the profile active before still so. */
-    internal suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt, beforeSwitch: suspend () -> Unit): ProfileSwitchResult {
+    /**
+     * [switchProfile] with [beforeSwitch] run once the PIN is accepted, the profile active before still so, and
+     * [afterSwitch] with its result while [switching] still holds: what the switch came from (a picker) closes under it.
+     */
+    internal suspend fun switchProfile(
+        profile: Profile,
+        pinPrompt: ProfilePinPrompt,
+        beforeSwitch: suspend () -> Unit,
+        afterSwitch: suspend (ProfileSwitchResult) -> Unit = {},
+    ): ProfileSwitchResult {
         // Its bind would fail on a locked keyring, after the servers bound now were already let go.
         try {
             connections.checkReadable()
@@ -293,10 +302,12 @@ class ProfileServices(
         var verified = false
         try {
             return switchAfterPin(profile, pinPrompt, request) {
-                verified = true
-                mutableSwitching.value = ++verifiedSwitches > 0
+                if (profile.id != active.value?.id) {
+                    verified = true
+                    mutableSwitching.value = ++verifiedSwitches > 0
+                }
                 beforeSwitch()
-            }
+            }.also { afterSwitch(it) }
         } finally {
             if (verified) mutableSwitching.value = --verifiedSwitches > 0
         }

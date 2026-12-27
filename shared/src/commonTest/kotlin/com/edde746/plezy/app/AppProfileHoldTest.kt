@@ -124,7 +124,7 @@ class AppProfileHoldTest {
         away(app)
         val seen = mutableListOf<Boolean>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            app.session.navigator.backStack.collect { stack -> if (PICKER !in stack) seen += app.session.profileSession.value > 0 }
+            app.session.navigator.backStack.collect { stack -> if (PICKER !in stack) seen += app.session.profileSession.value.count > 0 }
         }
         app.session.profiles.switchProfile(app.session.profiles.profiles.value.single { it.id == "b" }, pinPrompt = { _, _ -> null })
         app.session.onboarding.profileChosen(PICKER)
