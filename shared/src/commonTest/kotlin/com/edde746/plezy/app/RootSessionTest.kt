@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.FakeResponse
@@ -11,7 +12,9 @@ import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
+import com.edde746.plezy.secrets.LockedKeyring
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
@@ -152,6 +155,27 @@ class RootSessionTest {
         root.close()
     }
 
+    /** The sign-in would have the server replace the token the keyring still holds. */
+    @Test
+    fun aKeyringLockedAtTheStartShowsTheStartupFailureAndRetryEntersSignedIn() = runTest {
+        val keyring = LockedKeyring()
+        val graph = signedInGraph(JellyfinTestServer(handler = { FakeResponse(503) }), secrets = keyring)
+        keyring.locked = true
+        keyring.hides = true
+        val root = RootSession(graph, FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        runCurrent()
+
+        assertEquals(StartupPhase.CREDENTIALS, assertIs<RootScreen.Failed>(root.screen.value).record.phase)
+        assertNull(root.app)
+
+        keyring.locked = false
+        root.retry()
+        val main = assertIs<RootScreen.Main>(root.screen.first { it is RootScreen.Main })
+        assertEquals(BootRoute.MAIN, main.entry)
+        graph.startupFailures.clear()
+        root.close()
+    }
+
     @Test
     fun withANetworkTheMainScreenShowsWhileTheStartupBindWaitsForTheServer() = runTest {
         val answering = CompletableDeferred<Unit>()
@@ -239,9 +263,8 @@ class RootSessionTest {
      * A graph whose active profile is bound to one Jellyfin user of [server]; with [liveTvKept], its servers' Live TV
      * answer from an earlier start is kept.
      */
-    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer, liveTvKept: Boolean = true): AppGraph {
+    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer, liveTvKept: Boolean = true, secrets: SecretStore = MemorySecretStore()): AppGraph {
         val data = testData()
-        val secrets = MemorySecretStore()
         val connection = server.connection()
         ConnectionStore(data, secrets).upsert(StoredConnection(connection.id, connection.kind, connection.toConfigJson(), connection.createdAt))
         data.profiles.upsert(LocalProfile(id = "profile-1", displayName = "Me", createdAt = 0))

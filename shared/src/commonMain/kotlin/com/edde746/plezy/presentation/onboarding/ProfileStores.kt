@@ -853,7 +853,15 @@ class EditConnectionStore(
 
     init {
         scope.launch {
-            val row = connections.get(route.connectionId) ?: return@launch
+            // The certain read: a token the keyring keeps back would be saved over as none.
+            val row = try {
+                connections.getCertain(route.connectionId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("EditConnection", e) { "Reading ${route.connectionId} failed" }
+                null
+            } ?: return@launch
             val conn = row.mediaBrowser() ?: return@launch
             stored = row
             mutableState.value = EditConnectionUiState(

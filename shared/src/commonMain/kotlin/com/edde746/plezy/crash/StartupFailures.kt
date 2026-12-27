@@ -31,6 +31,9 @@ internal expect fun osDescription(): String
 /** The named steps of the app's start; their ids are stable: persisted records and Sentry tags match on them. */
 enum class StartupPhase(val id: String) {
     PREFERENCES("preferences"),
+
+    /** Reading the stored sign-ins from a secret store that can be locked (Linux's keyring). */
+    CREDENTIALS("credentials"),
     CRASH_REPORTING("crash-reporting"),
     LOCALE("locale"),
     WINDOW_MANAGER("window-manager"),
@@ -283,11 +286,13 @@ class StartupFailures(directory: String) {
      * Sends the record on disk to the crash reporter, once: [send] (null while no reporter runs: the record waits for
      * the next start) gives it to the reporter and says whether it took it; only then is it marked reported. A user who
      * turned reports off ([optedIn] false) or a build that has none ([canEverReport] false) never sends it, so it is
-     * marked reported at once rather than kept forever.
+     * marked reported at once rather than kept forever. So is a locked keyring ([StartupPhase.CREDENTIALS]), which is
+     * no crash.
      */
     suspend fun flush(optedIn: Boolean, canEverReport: Boolean, send: ((StartupFailureRecord) -> Boolean)?) {
         val record = peek()
         if (record == null || record.reported) return
+        if (record.phase == StartupPhase.CREDENTIALS) return markReported(record)
         if (!optedIn || !canEverReport) {
             Log.d(TAG) { if (optedIn) "startup failure not reported: this build has no crash reports" else "startup failure not reported: crash reports are off" }
             markReported(record)

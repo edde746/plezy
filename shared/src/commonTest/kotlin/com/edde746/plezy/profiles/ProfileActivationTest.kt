@@ -24,6 +24,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import com.edde746.plezy.secrets.LockedKeyring
 
 class ProfileActivationTest {
     private val user = homeUser(protected = true)
@@ -52,6 +53,29 @@ class ProfileActivationTest {
 
         assertEquals(listOf("local-b" to false, "local-b" to true), h.prompts)
         assertEquals("local-b", h.services.active.value?.id)
+    }
+
+    @Test
+    fun aProtectedHomeUserWhoseAccountCantBeReadIsNotSwitchedTo() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.data.profiles.upsert(local("local-a"))
+            h.store(plexAccount())
+            h.cacheHomeUsers("plex.account", user)
+            val jf = jellyfin()
+            h.store(jf)
+            h.bindings.upsert(ProfileConnection(homeId, jf.id, jf.accessToken, jf.userId))
+            h.identity.setActiveProfileId("local-a")
+            h.startAndSettle()
+            val home = h.services.profiles.value.single { it.id == homeId }
+            // The keyring is gone, and only the other server was signed in to anew.
+            keyring.gone = true
+            h.store(jf)
+
+            assertEquals(ProfileSwitchResult.FAILED, h.services.switchProfile(home, h.pinPrompt))
+
+            assertEquals("local-a", h.services.active.value?.id)
+        }
     }
 
     @Test
