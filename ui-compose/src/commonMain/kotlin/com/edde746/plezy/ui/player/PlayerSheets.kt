@@ -234,8 +234,6 @@ internal fun CentredList(
     var viewport by remember { mutableIntStateOf(0) }
     LaunchedEffect(current, count) {
         if (current !in 0 until count) return@LaunchedEffect
-        // The rows are laid out by the next frame.
-        withFrameNanos { }
         val centred = tops[current] - (viewport - heights[current]) / 2
         val start = (1..current).lastOrNull { tops[it] <= centred }?.let { tops[it] } ?: 0
         scroll.scrollTo(start.coerceIn(0, scroll.maxValue))
