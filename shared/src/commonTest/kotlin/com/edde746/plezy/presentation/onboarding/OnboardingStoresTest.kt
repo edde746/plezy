@@ -287,6 +287,24 @@ class SignInStoreTest {
         assertTrue(host.added.isEmpty())
     }
 
+    /** The sign-in [com.edde746.plezy.app.RootSession.signInAgain] opens has stored sign-ins under it. */
+    @Test
+    fun `a locked keyring keeps the first sign in from asking plex tv`() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.store(jellyfin())
+            keyring.locked = true
+            val store = SignInStore(h.services, FakeHost(), recoveryRequired = false, backgroundScope)
+            runCurrent()
+
+            store.plex.startBrowser()
+            advanceTimeBy(5_000)
+
+            assertEquals(emptyList(), h.requests)
+            assertEquals(PlexPinPhase.IDLE, store.plex.state.value.phase)
+        }
+    }
+
     @Test
     fun `Jellyfin and Emby open the server form for the device`() = profileTest { h ->
         val host = FakeHost()
@@ -467,6 +485,33 @@ class AddMediaBrowserStoreTest {
         assertEquals("local-b", h.services.active.value?.id)
         assertEquals(1, h.bindings.listForProfile("local-a").size)
         assertTrue(h.bindings.listForProfile("local-b").isEmpty())
+    }
+
+    /** The server drops the device's stored token as it signs in, and the new one couldn't be kept. */
+    @Test
+    fun `a keyring locked before the sign in sends the server nothing`() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.server(quickConnect = false)
+            val asked = mutableListOf<String>()
+            val answer = h.jellyfinServer
+            h.jellyfinServer = { req -> asked += req.url.encodedPath; answer(req) }
+            h.store(jellyfin())
+            val store = h.store(FakeHost())
+            store.setUrls("http://192.168.1.10:8096")
+            store.findServer()
+            advanceTimeBy(5_000)
+            keyring.locked = true
+            keyring.hides = true
+            asked.clear()
+
+            store.setUsername("maestro")
+            store.signIn()
+            advanceTimeBy(5_000)
+
+            assertEquals(emptyList(), asked)
+            assertEquals(T.addServer.signInFailed(localizedErrorReason(IllegalStateException())), store.state.value.error)
+        }
     }
 
     @Test
@@ -977,6 +1022,43 @@ class AddPlexAccountStoreTest {
         assertEquals(1, host.backs)
         assertTrue(host.added.isEmpty())
         assertEquals(PlexPinPhase.IDLE, store.plex.state.value.phase)
+    }
+
+    @Test
+    fun `a keyring locked before the Plex sign in asks plex tv for nothing`() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.plexTvSignsInAnn()
+            h.store(jellyfin())
+            val store = AddPlexAccountStore(Route.AddPlexAccount(null), h.services, FakeHost(), backgroundScope)
+            runCurrent()
+            keyring.locked = true
+            keyring.hides = true
+
+            store.plex.startBrowser()
+            advanceTimeBy(5_000)
+
+            assertEquals(emptyList(), h.requests)
+            assertEquals(PlexPinPhase.IDLE, store.plex.state.value.phase)
+        }
+    }
+
+    @Test
+    fun `a declined attach keeps a stored account one of whose tokens is gone`() = profileTest { h ->
+        h.plexTvSignsInAnn()
+        val first = AddPlexAccountStore(Route.AddPlexAccount(null), h.services, FakeHost(), backgroundScope)
+        runCurrent()
+        first.plex.startBrowser()
+        advanceTimeBy(5_000)
+        val before = h.plexAccounts()
+        h.secrets.delete(h.secrets.entries.keys.single { ".server." in it })
+
+        val store = AddPlexAccountStore(Route.AddPlexAccount("local-kids"), h.services, FakeHost().apply { borrowAnswer = false }, backgroundScope)
+        runCurrent()
+        store.plex.startBrowser()
+        advanceTimeBy(5_000)
+
+        assertEquals(before, h.plexAccounts())
     }
 
     @Test

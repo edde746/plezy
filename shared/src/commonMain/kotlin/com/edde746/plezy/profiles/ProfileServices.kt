@@ -244,6 +244,15 @@ class ProfileServices(
     /** [ConnectionStore.checkReadable]. */
     internal suspend fun checkReadable() = connections.checkReadable()
 
+    /**
+     * [ConnectionStore.checkWritable], for a sign-in. A keyring locked at the start left the profiles unread: a sign-in
+     * over them would make new ones, so it fails until the app started again.
+     */
+    internal suspend fun checkWritable() {
+        if (starting && connections.lockable) started.await()
+        connections.checkWritable()
+    }
+
     suspend fun rebindActive() = binder.rebindActive()
 
     /** Binds the active profile again when it is [profileId] (its connections changed). */
@@ -347,7 +356,8 @@ class ProfileServices(
         // for every account here: its bindings move to this row and it goes.
         val legacyId = "plex.${connection.clientIdentifier}"
         val legacy = if (build.accountUuid.isNotEmpty() && legacyId != connection.id) connections.get(legacyId)?.plexAccount() else null
-        val existedBefore = connections.get(connection.id) != null || legacy != null
+        // From the database: a stored account whose tokens don't read is no new one.
+        val existedBefore = connections.observeSummaries().first().any { it.id == connection.id } || legacy != null
         val moved = if (legacy == null) emptyList() else bindings.listForConnection(legacyId).map { it.copy(connectionId = connection.id) }
         bindings.commit(
             IdentityChange(

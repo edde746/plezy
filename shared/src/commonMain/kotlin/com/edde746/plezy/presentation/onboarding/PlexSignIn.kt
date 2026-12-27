@@ -72,6 +72,8 @@ class PlexPinFlow(
     private val scope: CoroutineScope,
     /** Called as each attempt starts. */
     private val onStart: () -> Unit = {},
+    /** Runs before anything is asked of plex.tv; throwing fails the attempt. */
+    private val beforeSignIn: suspend () -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(PlexPinUiState())
     private var service: PlexAuthService? = null
@@ -118,6 +120,7 @@ class PlexPinFlow(
             var inApp = false
             var qr = useQr
             val token = try {
+                beforeSignIn()
                 if (qr) {
                     showCode(svc)
                 } else {
@@ -197,7 +200,11 @@ class SignInStore(
     /** On TV the QR code is the first button and the browser hand-off the second (none on Apple TV). */
     val tv: Boolean get() = host.tv
 
-    val plex = PlexPinFlow(profiles.plexAuth, host, ::signIn, scope) { mutableNotice.value = null }
+    val plex = PlexPinFlow(
+        profiles.plexAuth, host, ::signIn, scope,
+        onStart = { mutableNotice.value = null },
+        beforeSignIn = profiles::checkWritable,
+    )
 
     /** The server form opened last: Back from it finds focus on its button. Null before one opened. */
     var opened: MediaBrowserDialect? = null
@@ -247,7 +254,7 @@ class AddPlexAccountStore(
 ) {
     private val scope = parentScope.childScope()
 
-    val plex = PlexPinFlow(profiles.plexAuth, host, ::register, scope)
+    val plex = PlexPinFlow(profiles.plexAuth, host, ::register, scope, beforeSignIn = profiles::checkWritable)
 
     fun close() = scope.cancel()
 

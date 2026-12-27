@@ -5,6 +5,7 @@ import com.edde746.plezy.data.db.Connections
 import com.edde746.plezy.log.Log
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.Uuid
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.mediaBrowser
 import com.edde746.plezy.profiles.plexAccount
@@ -56,6 +57,9 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     private val db = localData.db
     private val identity = IdentitySecrets(db, secrets)
     private val mutations = Mutex()
+
+    /** [SecretStore.lockable]. */
+    internal val lockable: Boolean get() = secrets.lockable
 
     /** The connections [observe] last showed, for a read the secret store refuses. */
     @Volatile private var shown = emptyList<StoredConnection>()
@@ -118,6 +122,17 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     internal suspend fun checkReadable() {
         if (!secrets.lockable) return
         for (row in db.read { connectionQueries.selectAll().executeAsList() }) row.secretKeys().forEach { secrets.getCertain(it) }
+    }
+
+    /**
+     * Fails unless the store keeps a new secret, before a sign-in: its token must not be lost, and a Jellyfin or Emby
+     * server drops the one it held for this device. A locked keyring refuses; without one the store's file takes it.
+     */
+    internal suspend fun checkWritable() {
+        // A key never used before: the file would take one it already holds while the keyring refuses.
+        val key = WRITE_CHECK_PREFIX + Uuid.random().toHexString()
+        secrets.put(key, byteArrayOf(0))
+        secrets.delete(key)
     }
 
     /**
@@ -247,6 +262,9 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
 
     private companion object {
         const val TAG = "connections"
+
+        /** Starts the key [checkWritable] writes and deletes again. */
+        const val WRITE_CHECK_PREFIX = "connection.write_check."
     }
 }
 

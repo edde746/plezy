@@ -182,6 +182,7 @@ class AddMediaBrowserStore(
         run(errorText = { e ->
             (e as? MediaServerAuthException)?.display ?: T.addServer.signInFailed(localizedErrorReason(e))
         }) {
+            profiles.checkWritable()
             val connection = profiles.jellyfinAuth(dialect).authenticateByName(
                 raced.activeBaseUrl,
                 s.username,
@@ -209,6 +210,7 @@ class AddMediaBrowserStore(
 
     private suspend fun startQuickConnectNow() {
         val raced = endpoint ?: return
+        profiles.checkWritable()
         val auth = profiles.jellyfinAuth(dialect)
         val initiation = auth.initiateQuickConnect(raced.activeBaseUrl)
         mutableState.value = mutableState.value.copy(
