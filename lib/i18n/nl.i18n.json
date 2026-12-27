@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Beoordelen",
     "playFromBeginning": "Afspelen vanaf het begin",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Afleveringen altijd vanaf het begin afspelen",
+    "restartThisShow": "Deze serie",
+    "restartEntireLibrary": "Hele bibliotheek",
+    "restartEpisodesDescription": "De geselecteerde afleveringen beginnen bij 0:00, ook als je ze hebt gedownload. Deze instelling geldt alleen voor je profiel op dit apparaat.",
     "playVersion": "Versie afspelen..."
   },
   "rateSheet": {

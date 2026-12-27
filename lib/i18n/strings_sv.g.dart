@@ -849,6 +849,10 @@ class _Translations$mediaMenu$sv extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Det gick inte att ta bort medieobjektet';
 	@override String get rate => 'Betygsätt';
 	@override String get playFromBeginning => 'Spela från början';
+	@override String get alwaysRestartEpisodes => 'Spela alltid avsnitt från början';
+	@override String get restartThisShow => 'Den här serien';
+	@override String get restartEntireLibrary => 'Hela biblioteket';
+	@override String get restartEpisodesDescription => 'Valda avsnitt börjar vid 0:00, även de som du har laddat ner. Inställningen gäller bara din profil på den här enheten.';
 	@override String get playVersion => 'Spela version...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsSv {
 			'mediaMenu.mediaFailedToDelete' => 'Det gick inte att ta bort medieobjektet',
 			'mediaMenu.rate' => 'Betygsätt',
 			'mediaMenu.playFromBeginning' => 'Spela från början',
+			'mediaMenu.alwaysRestartEpisodes' => 'Spela alltid avsnitt från början',
+			'mediaMenu.restartThisShow' => 'Den här serien',
+			'mediaMenu.restartEntireLibrary' => 'Hela biblioteket',
+			'mediaMenu.restartEpisodesDescription' => 'Valda avsnitt börjar vid 0:00, även de som du har laddat ner. Inställningen gäller bara din profil på den här enheten.',
 			'mediaMenu.playVersion' => 'Spela version...',
 			'rateSheet.title' => 'Betygsätt',
 			'rateSheet.server' => 'Server',
@@ -4420,12 +4428,12 @@ extension on TranslationsSv {
 			'profiles.profileNameHint' => 't.ex. Gäster, Barn eller Familjerum',
 			'profiles.pinProtectionOptional' => 'PIN-skydd (valfritt)',
 			'profiles.pinExplain' => 'En fyrsiffrig PIN-kod krävs för att byta profil.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Fortsätt',
 			'profiles.pinsDontMatch' => 'PIN-koderna stämmer inte överens',
 			'profiles.tokenIdentityMismatch' => 'Plex-profiltoken kopplades till en oväntad server',
 			'connections.sectionTitle' => 'Anslutningar',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Lägg till anslutning',
 			'connections.addConnectionSubtitleNoProfile' => 'Logga in med Plex eller anslut en Jellyfin- eller Emby-server',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Lägg till för ${displayName}: Plex, Jellyfin, Emby eller en annan profilanslutning',
@@ -4934,12 +4942,12 @@ extension on TranslationsSv {
 			'liveTv.recordSettings.startEarly' => 'Börja tidigare (sekunder)',
 			'liveTv.recordSettings.endLate' => 'Sluta senare (sekunder)',
 			'liveTv.recordSettings.newOnly' => 'Endast nya avsnitt',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Spela in på alla kanaler',
 			'liveTv.recordSettings.anyTime' => 'Spela in när som helst',
 			'liveTv.recordSettings.skipInLibrary' => 'Hoppa över avsnitt som redan finns i biblioteket',
 			'liveTv.recordSettings.keepUpTo' => 'Avsnitt att behålla',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 behåller alla avsnitt',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Börjar om ${minutes} min',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} kl. ${time}',
@@ -5448,12 +5456,12 @@ extension on TranslationsSv {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Programvara',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Maskinvara',
 			'performanceOverlay.tunnelingActive' => 'Aktiv',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} misslyckades)',

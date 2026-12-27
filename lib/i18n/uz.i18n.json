@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Baho berish",
     "playFromBeginning": "Boshidan ijro etish",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Qismlarni doim boshidan ijro etish",
+    "restartThisShow": "Bu serial",
+    "restartEntireLibrary": "Butun kutubxona",
+    "restartEpisodesDescription": "Tanlangan qismlar, jumladan yuklab olinganlari ham 0:00 dan boshlanadi. Bu sozlama faqat shu qurilmadagi profilingizga taalluqli.",
     "playVersion": "Versiyani ijro etish..."
   },
   "rateSheet": {

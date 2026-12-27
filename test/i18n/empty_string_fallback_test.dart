@@ -9,6 +9,10 @@ void main() {
       english.videoControls.hidePlaybackControls,
       english.settings.tvCornerSpotlightBackdrop,
       english.settings.tvCornerSpotlightBackdropDescription,
+      english.mediaMenu.alwaysRestartEpisodes,
+      english.mediaMenu.restartThisShow,
+      english.mediaMenu.restartEntireLibrary,
+      english.mediaMenu.restartEpisodesDescription,
     ];
 
     expect(englishValues, everyElement(isNotEmpty));
@@ -20,6 +24,10 @@ void main() {
         translations.videoControls.hidePlaybackControls,
         translations.settings.tvCornerSpotlightBackdrop,
         translations.settings.tvCornerSpotlightBackdropDescription,
+        translations.mediaMenu.alwaysRestartEpisodes,
+        translations.mediaMenu.restartThisShow,
+        translations.mediaMenu.restartEntireLibrary,
+        translations.mediaMenu.restartEpisodesDescription,
       ];
 
       for (var index = 0; index < localizedValues.length; index++) {

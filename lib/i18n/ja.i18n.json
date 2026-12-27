@@ -760,10 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "評価",
     "playFromBeginning": "最初から再生",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "エピソードを常に最初から再生",
+    "restartThisShow": "このシリーズ",
+    "restartEntireLibrary": "ライブラリ全体",
+    "restartEpisodesDescription": "対象のエピソードはダウンロード済みのものも含めて0:00から再生します。この設定は、このデバイスで使用中のプロフィールにのみ適用されます。",
     "playVersion": "バージョンを選んで再生…"
   },
   "rateSheet": {

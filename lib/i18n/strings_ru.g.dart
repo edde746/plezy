@@ -855,6 +855,10 @@ class _Translations$mediaMenu$ru extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Не удалось удалить медиаэлемент';
 	@override String get rate => 'Оценить';
 	@override String get playFromBeginning => 'Воспроизвести сначала';
+	@override String get alwaysRestartEpisodes => 'Всегда смотреть эпизоды с начала';
+	@override String get restartThisShow => 'Этот сериал';
+	@override String get restartEntireLibrary => 'Вся библиотека';
+	@override String get restartEpisodesDescription => 'Выбранные эпизоды, в том числе скачанные, воспроизводятся с 0:00. Настройка действует только для вашего профиля на этом устройстве.';
 	@override String get playVersion => 'Воспроизвести версию...';
 }
 
@@ -4139,6 +4143,10 @@ extension on TranslationsRu {
 			'mediaMenu.mediaFailedToDelete' => 'Не удалось удалить медиаэлемент',
 			'mediaMenu.rate' => 'Оценить',
 			'mediaMenu.playFromBeginning' => 'Воспроизвести сначала',
+			'mediaMenu.alwaysRestartEpisodes' => 'Всегда смотреть эпизоды с начала',
+			'mediaMenu.restartThisShow' => 'Этот сериал',
+			'mediaMenu.restartEntireLibrary' => 'Вся библиотека',
+			'mediaMenu.restartEpisodesDescription' => 'Выбранные эпизоды, в том числе скачанные, воспроизводятся с 0:00. Настройка действует только для вашего профиля на этом устройстве.',
 			'mediaMenu.playVersion' => 'Воспроизвести версию...',
 			'rateSheet.title' => 'Оценить',
 			'rateSheet.server' => 'Сервер',
@@ -4444,12 +4452,12 @@ extension on TranslationsRu {
 			'profiles.profileNameHint' => 'например, Гости, Дети, Семейная комната',
 			'profiles.pinProtectionOptional' => 'Защита PIN-кодом (необязательно)',
 			'profiles.pinExplain' => 'Для переключения профилей нужен 4-значный PIN.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Продолжить',
 			'profiles.pinsDontMatch' => 'PIN-коды не совпадают',
 			'profiles.tokenIdentityMismatch' => 'Токен профиля Plex указал на неожиданный сервер',
 			'connections.sectionTitle' => 'Подключения',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Добавить подключение',
 			'connections.addConnectionSubtitleNoProfile' => 'Войдите через Plex или подключите сервер Jellyfin или Emby',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Добавить к ${displayName}: Plex, Jellyfin, Emby или подключение другого профиля',
@@ -4958,12 +4966,12 @@ extension on TranslationsRu {
 			'liveTv.recordSettings.startEarly' => 'Начинать раньше (секунды)',
 			'liveTv.recordSettings.endLate' => 'Заканчивать позже (секунды)',
 			'liveTv.recordSettings.newOnly' => 'Только новые эпизоды',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Записывать на любом канале',
 			'liveTv.recordSettings.anyTime' => 'Записывать в любое время',
 			'liveTv.recordSettings.skipInLibrary' => 'Пропускать эпизоды, уже имеющиеся в библиотеке',
 			'liveTv.recordSettings.keepUpTo' => 'Сколько эпизодов хранить',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 — хранить все эпизоды',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Начало через ${minutes} мин',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} в ${time}',
@@ -5472,12 +5480,12 @@ extension on TranslationsRu {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android, аппаратный',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA, аппаратный',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm, аппаратный',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek, аппаратный',
 			'performanceOverlay.decoderExynosHw' => 'Exynos, аппаратный',
 			'performanceOverlay.decoderSoftware' => 'Программный',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Аппаратный',
 			'performanceOverlay.tunnelingActive' => 'Активно',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (ошибок: ${failures})',

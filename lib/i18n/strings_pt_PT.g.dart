@@ -851,6 +851,10 @@ class _Translations$mediaMenu$pt_PT extends Translations$mediaMenu$pt {
 	@override String get mediaFailedToDelete => 'Falha ao eliminar o item multimédia';
 	@override String get rate => 'Avaliar';
 	@override String get playFromBeginning => 'Reproduzir do início';
+	@override String get alwaysRestartEpisodes => 'Reproduzir sempre os episódios do início';
+	@override String get restartThisShow => 'Esta série';
+	@override String get restartEntireLibrary => 'Toda a biblioteca';
+	@override String get restartEpisodesDescription => 'Os episódios selecionados começam em 0:00, incluindo os transferidos. Esta definição aplica-se apenas ao seu perfil neste dispositivo.';
 	@override String get playVersion => 'Reproduzir versão...';
 }
 
@@ -4152,6 +4156,10 @@ extension on TranslationsPtPt {
 			'mediaMenu.mediaFailedToDelete' => 'Falha ao eliminar o item multimédia',
 			'mediaMenu.rate' => 'Avaliar',
 			'mediaMenu.playFromBeginning' => 'Reproduzir do início',
+			'mediaMenu.alwaysRestartEpisodes' => 'Reproduzir sempre os episódios do início',
+			'mediaMenu.restartThisShow' => 'Esta série',
+			'mediaMenu.restartEntireLibrary' => 'Toda a biblioteca',
+			'mediaMenu.restartEpisodesDescription' => 'Os episódios selecionados começam em 0:00, incluindo os transferidos. Esta definição aplica-se apenas ao seu perfil neste dispositivo.',
 			'mediaMenu.playVersion' => 'Reproduzir versão...',
 			'rateSheet.title' => 'Avaliar',
 			'rateSheet.server' => 'Servidor',
@@ -4457,12 +4465,12 @@ extension on TranslationsPtPt {
 			'profiles.failedToLoadHomeUsers' => 'Não foi possível carregar os utilizadores do Plex Home. Verifique a sua ligação e tente novamente.',
 			'profiles.failedToVerifyPin' => 'Não foi possível verificar o PIN.',
 			'profiles.newProfile' => 'Novo perfil',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.profileNameHint' => 'Ex.: Visitas, Crianças, Sala',
 			'profiles.pinProtectionOptional' => 'Proteção por PIN (opcional)',
 			'profiles.pinExplain' => 'PIN de 4 dígitos necessário para mudar de perfil.',
 			'profiles.continueButton' => 'Continuar',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.pinsDontMatch' => 'Os PINs não correspondem',
 			'profiles.tokenIdentityMismatch' => 'O token do perfil do Plex foi associado a um servidor inesperado',
 			'connections.sectionTitle' => 'Ligações',
@@ -4971,12 +4979,12 @@ extension on TranslationsPtPt {
 			'liveTv.editRule' => 'Editar regra',
 			'liveTv.editRuleAction' => 'Editar',
 			'liveTv.recordingRuleUpdated' => 'Regra de gravação atualizada',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.guideReloadRequested' => 'Atualização do guia pedida',
 			'liveTv.guideReloadFailed' => 'Não foi possível atualizar o guia',
 			'liveTv.rulesProcessRequested' => 'Reavaliação de regras pedida',
 			'liveTv.rulesProcessFailed' => 'Não foi possível reavaliar as regras de gravação',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordShow' => 'Gravar programa',
 			'liveTv.recordSettings.startEarly' => 'Começar antes (segundos)',
 			'liveTv.recordSettings.endLate' => 'Terminar depois (segundos)',
@@ -5485,12 +5493,12 @@ extension on TranslationsPtPt {
 			'performanceOverlay.maxCll' => 'MaxCLL',
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache usada',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.cacheLimit' => 'Limite da cache',
 			'performanceOverlay.speed' => 'Velocidade',
 			'performanceOverlay.player' => 'Reprodutor',
 			'performanceOverlay.playMethod' => 'Método de reprodução',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.memory' => 'Memória',
 			'performanceOverlay.uiFps' => 'UI FPS',
 			'performanceOverlay.fps' => 'FPS',

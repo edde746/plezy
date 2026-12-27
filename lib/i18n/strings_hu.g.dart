@@ -849,6 +849,10 @@ class _Translations$mediaMenu$hu extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Nem sikerült a médiaelem törlése';
 	@override String get rate => 'Értékelés';
 	@override String get playFromBeginning => 'Lejátszás az elejétől';
+	@override String get alwaysRestartEpisodes => 'Epizódok mindig az elejétől';
+	@override String get restartThisShow => 'Ez a sorozat';
+	@override String get restartEntireLibrary => 'A teljes könyvtár';
+	@override String get restartEpisodesDescription => 'Az érintett epizódok 0:00-tól indulnak, a letöltöttek is. A beállítás csak ezen az eszközön érvényes a profilodra.';
 	@override String get playVersion => 'Verzió lejátszása...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsHu {
 			'mediaMenu.mediaFailedToDelete' => 'Nem sikerült a médiaelem törlése',
 			'mediaMenu.rate' => 'Értékelés',
 			'mediaMenu.playFromBeginning' => 'Lejátszás az elejétől',
+			'mediaMenu.alwaysRestartEpisodes' => 'Epizódok mindig az elejétől',
+			'mediaMenu.restartThisShow' => 'Ez a sorozat',
+			'mediaMenu.restartEntireLibrary' => 'A teljes könyvtár',
+			'mediaMenu.restartEpisodesDescription' => 'Az érintett epizódok 0:00-tól indulnak, a letöltöttek is. A beállítás csak ezen az eszközön érvényes a profilodra.',
 			'mediaMenu.playVersion' => 'Verzió lejátszása...',
 			'rateSheet.title' => 'Értékelés',
 			'rateSheet.server' => 'Szerver',
@@ -4420,12 +4428,12 @@ extension on TranslationsHu {
 			'profiles.profileNameHint' => 'pl. Vendégek, Gyerekek, Nappali',
 			'profiles.pinProtectionOptional' => 'PIN-védelem (opcionális)',
 			'profiles.pinExplain' => '4 jegyű PIN-kód szükséges a profilváltáshoz.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Folytatás',
 			'profiles.pinsDontMatch' => 'A PIN-kódok nem egyeznek',
 			'profiles.tokenIdentityMismatch' => 'A Plex-profil tokenje nem a várt szerverhez tartozik',
 			'connections.sectionTitle' => 'Kapcsolatok',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Kapcsolat hozzáadása',
 			'connections.addConnectionSubtitleNoProfile' => 'Jelentkezz be Plexszel, vagy csatlakoztass egy Jellyfin- vagy Emby-szervert',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Hozzáadás a következőhöz (${displayName}): Plex, Jellyfin, Emby vagy más profilkapcsolat',
@@ -4934,12 +4942,12 @@ extension on TranslationsHu {
 			'liveTv.recordSettings.startEarly' => 'Korábbi kezdés (másodperc)',
 			'liveTv.recordSettings.endLate' => 'Későbbi befejezés (másodperc)',
 			'liveTv.recordSettings.newOnly' => 'Csak új epizódok',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Felvétel bármelyik csatornáról',
 			'liveTv.recordSettings.anyTime' => 'Felvétel bármikor',
 			'liveTv.recordSettings.skipInLibrary' => 'A könyvtárban már meglévő epizódok kihagyása',
 			'liveTv.recordSettings.keepUpTo' => 'Megtartandó epizódok',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => 'A 0 minden epizódot megtart',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} perc múlva kezdődik',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, ${time}',
@@ -5448,12 +5456,12 @@ extension on TranslationsHu {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Szoftveres',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Hardveres',
 			'performanceOverlay.tunnelingActive' => 'Aktív',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} sikertelen)',

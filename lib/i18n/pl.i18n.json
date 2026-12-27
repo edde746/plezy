@@ -769,10 +769,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Oceń",
     "playFromBeginning": "Odtwórz od początku",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Zawsze odtwarzaj odcinki od początku",
+    "restartThisShow": "Ten serial",
+    "restartEntireLibrary": "Cała biblioteka",
+    "restartEpisodesDescription": "Wybrane odcinki, również pobrane, są odtwarzane od 0:00. To ustawienie dotyczy tylko Twojego profilu na tym urządzeniu.",
     "playVersion": "Odtwórz wersję..."
   },
   "rateSheet": {

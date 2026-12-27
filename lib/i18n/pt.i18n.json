@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Avaliar",
     "playFromBeginning": "Reproduzir do início",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Sempre reproduzir episódios do início",
+    "restartThisShow": "Esta série",
+    "restartEntireLibrary": "Toda a biblioteca",
+    "restartEpisodesDescription": "Os episódios selecionados começam em 0:00, inclusive os baixados. Essa configuração vale apenas para seu perfil neste dispositivo.",
     "playVersion": "Reproduzir versão..."
   },
   "rateSheet": {

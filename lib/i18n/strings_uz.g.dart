@@ -849,6 +849,10 @@ class _Translations$mediaMenu$uz extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Media elementini oʻchirib boʻlmadi';
 	@override String get rate => 'Baho berish';
 	@override String get playFromBeginning => 'Boshidan ijro etish';
+	@override String get alwaysRestartEpisodes => 'Qismlarni doim boshidan ijro etish';
+	@override String get restartThisShow => 'Bu serial';
+	@override String get restartEntireLibrary => 'Butun kutubxona';
+	@override String get restartEpisodesDescription => 'Tanlangan qismlar, jumladan yuklab olinganlari ham 0:00 dan boshlanadi. Bu sozlama faqat shu qurilmadagi profilingizga taalluqli.';
 	@override String get playVersion => 'Versiyani ijro etish...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsUz {
 			'mediaMenu.mediaFailedToDelete' => 'Media elementini oʻchirib boʻlmadi',
 			'mediaMenu.rate' => 'Baho berish',
 			'mediaMenu.playFromBeginning' => 'Boshidan ijro etish',
+			'mediaMenu.alwaysRestartEpisodes' => 'Qismlarni doim boshidan ijro etish',
+			'mediaMenu.restartThisShow' => 'Bu serial',
+			'mediaMenu.restartEntireLibrary' => 'Butun kutubxona',
+			'mediaMenu.restartEpisodesDescription' => 'Tanlangan qismlar, jumladan yuklab olinganlari ham 0:00 dan boshlanadi. Bu sozlama faqat shu qurilmadagi profilingizga taalluqli.',
 			'mediaMenu.playVersion' => 'Versiyani ijro etish...',
 			'rateSheet.title' => 'Baho berish',
 			'rateSheet.server' => 'Server',
@@ -4420,12 +4428,12 @@ extension on TranslationsUz {
 			'profiles.profileNameHint' => 'masalan, Mehmonlar, Bolalar',
 			'profiles.pinProtectionOptional' => 'PIN himoyasi (ixtiyoriy)',
 			'profiles.pinExplain' => 'Profillar orasida oʻtish uchun 4 xonali PIN kod talab qilinadi.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Davom ettirish',
 			'profiles.pinsDontMatch' => 'PIN kodlar mos kelmadi',
 			'profiles.tokenIdentityMismatch' => 'Plex profil tokeni kutilmagan serverga tegishli boʻlib chiqdi',
 			'connections.sectionTitle' => 'Ulanishlar',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Ulanish qoʻshish',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex orqali kiring yoki Jellyfin yoki Emby serveriga ulaning',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName} profiliga qoʻshish: Plex, Jellyfin, Emby yoki boshqa ulanish',
@@ -4934,12 +4942,12 @@ extension on TranslationsUz {
 			'liveTv.recordSettings.startEarly' => 'Erta boshlash (soniya)',
 			'liveTv.recordSettings.endLate' => 'Kech tugatish (soniya)',
 			'liveTv.recordSettings.newOnly' => 'Faqat yangi epizodlar',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Istalgan kanaldan yozib olish',
 			'liveTv.recordSettings.anyTime' => 'Istalgan vaqtda yozib olish',
 			'liveTv.recordSettings.skipInLibrary' => 'Kutubxonada mavjud epizodlarni oʻtkazib yuborish',
 			'liveTv.recordSettings.keepUpTo' => 'Saqlanadigan epizodlar',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 barcha epizodlarni saqlaydi',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} daqiqadan keyin boshlanadi',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, soat ${time} da',
@@ -5448,12 +5456,12 @@ extension on TranslationsUz {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Dasturiy',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Apparat',
 			'performanceOverlay.tunnelingActive' => 'Faol',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} ta muvaffaqiyatsiz)',

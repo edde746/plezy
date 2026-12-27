@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Bedøm",
     "playFromBeginning": "Afspil fra begyndelsen",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Start altid afsnit forfra",
+    "restartThisShow": "Denne serie",
+    "restartEntireLibrary": "Hele biblioteket",
+    "restartEpisodesDescription": "De valgte afsnit starter ved 0:00, også dem du har downloadet. Indstillingen gælder kun for din profil på denne enhed.",
     "playVersion": "Afspil version..."
   },
   "rateSheet": {

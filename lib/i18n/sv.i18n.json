@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Betygsätt",
     "playFromBeginning": "Spela från början",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Spela alltid avsnitt från början",
+    "restartThisShow": "Den här serien",
+    "restartEntireLibrary": "Hela biblioteket",
+    "restartEpisodesDescription": "Valda avsnitt börjar vid 0:00, även de som du har laddat ner. Inställningen gäller bara din profil på den här enheten.",
     "playVersion": "Spela version..."
   },
   "rateSheet": {

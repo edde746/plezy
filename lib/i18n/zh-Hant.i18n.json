@@ -760,10 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "評分",
     "playFromBeginning": "從頭播放",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "一律從頭播放每一集",
+    "restartThisShow": "這部影集",
+    "restartEntireLibrary": "整個媒體庫",
+    "restartEpisodesDescription": "所選範圍內的每一集都會從 0:00 開始播放，包括已下載的集數。這項設定僅適用於此裝置上的目前使用者。",
     "playVersion": "播放版本…"
   },
   "rateSheet": {

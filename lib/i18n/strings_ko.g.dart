@@ -846,6 +846,10 @@ class _Translations$mediaMenu$ko extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => '미디어 항목 삭제 실패';
 	@override String get rate => '평가';
 	@override String get playFromBeginning => '처음부터 재생';
+	@override String get alwaysRestartEpisodes => '에피소드를 항상 처음부터 재생';
+	@override String get restartThisShow => '이 시리즈';
+	@override String get restartEntireLibrary => '전체 라이브러리';
+	@override String get restartEpisodesDescription => '다운로드한 에피소드를 포함해 선택한 범위의 에피소드를 0:00부터 재생합니다. 이 설정은 이 기기의 내 프로필에만 적용됩니다.';
 	@override String get playVersion => '버전 재생...';
 }
 
@@ -4103,6 +4107,10 @@ extension on TranslationsKo {
 			'mediaMenu.mediaFailedToDelete' => '미디어 항목 삭제 실패',
 			'mediaMenu.rate' => '평가',
 			'mediaMenu.playFromBeginning' => '처음부터 재생',
+			'mediaMenu.alwaysRestartEpisodes' => '에피소드를 항상 처음부터 재생',
+			'mediaMenu.restartThisShow' => '이 시리즈',
+			'mediaMenu.restartEntireLibrary' => '전체 라이브러리',
+			'mediaMenu.restartEpisodesDescription' => '다운로드한 에피소드를 포함해 선택한 범위의 에피소드를 0:00부터 재생합니다. 이 설정은 이 기기의 내 프로필에만 적용됩니다.',
 			'mediaMenu.playVersion' => '버전 재생...',
 			'rateSheet.title' => '평가',
 			'rateSheet.server' => '서버',
@@ -4408,12 +4416,12 @@ extension on TranslationsKo {
 			'profiles.profileNameHint' => '예: 손님, 어린이, 가족실',
 			'profiles.pinProtectionOptional' => 'PIN 보호 (선택 사항)',
 			'profiles.pinExplain' => '프로필 전환에는 4자리 PIN이 필요합니다.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => '계속',
 			'profiles.pinsDontMatch' => 'PIN이 일치하지 않습니다',
 			'profiles.tokenIdentityMismatch' => 'Plex 프로필 토큰이 예상과 다른 서버로 확인되었습니다',
 			'connections.sectionTitle' => '연결',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => '연결 추가',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex로 로그인하거나 Jellyfin 또는 Emby 서버에 연결',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName}에 추가: Plex, Jellyfin, Emby 또는 다른 프로필 연결',
@@ -4922,12 +4930,12 @@ extension on TranslationsKo {
 			'liveTv.recordSettings.startEarly' => '일찍 시작 (초)',
 			'liveTv.recordSettings.endLate' => '늦게 종료 (초)',
 			'liveTv.recordSettings.newOnly' => '새 에피소드만',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => '모든 채널에서 녹화',
 			'liveTv.recordSettings.anyTime' => '모든 시간대에 녹화',
 			'liveTv.recordSettings.skipInLibrary' => '라이브러리에 이미 있는 에피소드 건너뛰기',
 			'liveTv.recordSettings.keepUpTo' => '보관할 에피소드 수',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0이면 모든 에피소드 보관',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes}분 후 시작',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5436,12 +5444,12 @@ extension on TranslationsKo {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => '소프트웨어',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => '하드웨어',
 			'performanceOverlay.tunnelingActive' => '활성',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures}개 실패)',

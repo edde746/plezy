@@ -849,6 +849,10 @@ class _Translations$mediaMenu$az extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Media elementi silinə bilmədi';
 	@override String get rate => 'Qiymətləndir';
 	@override String get playFromBeginning => 'Əvvəldən oynat';
+	@override String get alwaysRestartEpisodes => 'Seriyaları həmişə əvvəldən oynat';
+	@override String get restartThisShow => 'Bu serial';
+	@override String get restartEntireLibrary => 'Bütün kitabxana';
+	@override String get restartEpisodesDescription => 'Seçilmiş seriyalar, o cümlədən endirilənlər 0:00-dan başlayır. Bu ayar yalnız bu cihazdakı profilinizə aiddir.';
 	@override String get playVersion => 'Versiyanı oynat...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsAz {
 			'mediaMenu.mediaFailedToDelete' => 'Media elementi silinə bilmədi',
 			'mediaMenu.rate' => 'Qiymətləndir',
 			'mediaMenu.playFromBeginning' => 'Əvvəldən oynat',
+			'mediaMenu.alwaysRestartEpisodes' => 'Seriyaları həmişə əvvəldən oynat',
+			'mediaMenu.restartThisShow' => 'Bu serial',
+			'mediaMenu.restartEntireLibrary' => 'Bütün kitabxana',
+			'mediaMenu.restartEpisodesDescription' => 'Seçilmiş seriyalar, o cümlədən endirilənlər 0:00-dan başlayır. Bu ayar yalnız bu cihazdakı profilinizə aiddir.',
 			'mediaMenu.playVersion' => 'Versiyanı oynat...',
 			'rateSheet.title' => 'Qiymətləndir',
 			'rateSheet.server' => 'Server',
@@ -4420,12 +4428,12 @@ extension on TranslationsAz {
 			'profiles.profileNameHint' => 'məs. Qonaqlar, Uşaqlar, Qonaq otağı',
 			'profiles.pinProtectionOptional' => 'PIN mühafizəsi (istəyə bağlı)',
 			'profiles.pinExplain' => 'Profillər arası keçid üçün 4 rəqəmli PIN tələb olunur.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Davam et',
 			'profiles.pinsDontMatch' => 'PIN-lər uyğun gəlmir',
 			'profiles.tokenIdentityMismatch' => 'Plex profil tokeni gözlənilməyən serveri müəyyən etdi',
 			'connections.sectionTitle' => 'Qoşulmalar',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Qoşulma əlavə et',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex ilə daxil olun və ya Jellyfin yaxud Emby serverinə qoşulun',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName} profilinə əlavə et: Plex, Jellyfin, Emby və ya başqa profil qoşulması',
@@ -4934,12 +4942,12 @@ extension on TranslationsAz {
 			'liveTv.recordSettings.startEarly' => 'Erkən başla (saniyə)',
 			'liveTv.recordSettings.endLate' => 'Gec bitir (saniyə)',
 			'liveTv.recordSettings.newOnly' => 'Yalnız yeni epizodlar',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'İstənilən kanalda yaz',
 			'liveTv.recordSettings.anyTime' => 'İstənilən vaxt yaz',
 			'liveTv.recordSettings.skipInLibrary' => 'Kitabxanada artıq olan epizodları ötür',
 			'liveTv.recordSettings.keepUpTo' => 'Saxlanılacaq epizodlar',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 bütün epizodları saxlayır',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} dəq sonra başlayır',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, saat ${time}',
@@ -5448,12 +5456,12 @@ extension on TranslationsAz {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Proqram təminatı',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Aparat təminatı',
 			'performanceOverlay.tunnelingActive' => 'Aktiv',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} uğursuz)',

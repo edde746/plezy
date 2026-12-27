@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Értékelés",
     "playFromBeginning": "Lejátszás az elejétől",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Epizódok mindig az elejétől",
+    "restartThisShow": "Ez a sorozat",
+    "restartEntireLibrary": "A teljes könyvtár",
+    "restartEpisodesDescription": "Az érintett epizódok 0:00-tól indulnak, a letöltöttek is. A beállítás csak ezen az eszközön érvényes a profilodra.",
     "playVersion": "Verzió lejátszása..."
   },
   "rateSheet": {

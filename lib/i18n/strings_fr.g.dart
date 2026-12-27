@@ -849,6 +849,10 @@ class _Translations$mediaMenu$fr extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Échec de la suppression de l\'élément média';
 	@override String get rate => 'Noter';
 	@override String get playFromBeginning => 'Lire depuis le début';
+	@override String get alwaysRestartEpisodes => 'Toujours lire les épisodes depuis le début';
+	@override String get restartThisShow => 'Cette série';
+	@override String get restartEntireLibrary => 'Toute la bibliothèque';
+	@override String get restartEpisodesDescription => 'Les épisodes concernés commencent à 0:00, y compris les épisodes téléchargés. Ce réglage s’applique uniquement à votre profil sur cet appareil.';
 	@override String get playVersion => 'Lire la version...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsFr {
 			'mediaMenu.mediaFailedToDelete' => 'Échec de la suppression de l\'élément média',
 			'mediaMenu.rate' => 'Noter',
 			'mediaMenu.playFromBeginning' => 'Lire depuis le début',
+			'mediaMenu.alwaysRestartEpisodes' => 'Toujours lire les épisodes depuis le début',
+			'mediaMenu.restartThisShow' => 'Cette série',
+			'mediaMenu.restartEntireLibrary' => 'Toute la bibliothèque',
+			'mediaMenu.restartEpisodesDescription' => 'Les épisodes concernés commencent à 0:00, y compris les épisodes téléchargés. Ce réglage s’applique uniquement à votre profil sur cet appareil.',
 			'mediaMenu.playVersion' => 'Lire la version...',
 			'rateSheet.title' => 'Noter',
 			'rateSheet.server' => 'Serveur',
@@ -4420,12 +4428,12 @@ extension on TranslationsFr {
 			'profiles.profileNameHint' => 'ex. Invités, Enfants, Salon familial',
 			'profiles.pinProtectionOptional' => 'Protection par PIN (optionnelle)',
 			'profiles.pinExplain' => 'PIN à 4 chiffres requis pour changer de profil.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Continuer',
 			'profiles.pinsDontMatch' => 'Les PIN ne correspondent pas',
 			'profiles.tokenIdentityMismatch' => 'Le jeton du profil Plex correspond à un serveur inattendu',
 			'connections.sectionTitle' => 'Connexions',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Ajouter une connexion',
 			'connections.addConnectionSubtitleNoProfile' => 'Connectez-vous avec Plex ou connectez un serveur Jellyfin ou Emby',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Ajouter à ${displayName} : Plex, Jellyfin, Emby ou une autre connexion de profil',
@@ -4934,12 +4942,12 @@ extension on TranslationsFr {
 			'liveTv.recordSettings.startEarly' => 'Démarrer en avance (secondes)',
 			'liveTv.recordSettings.endLate' => 'Terminer en retard (secondes)',
 			'liveTv.recordSettings.newOnly' => 'Uniquement les nouveaux épisodes',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Enregistrer sur n’importe quelle chaîne',
 			'liveTv.recordSettings.anyTime' => 'Enregistrer à n’importe quelle heure',
 			'liveTv.recordSettings.skipInLibrary' => 'Ignorer les épisodes déjà présents dans la bibliothèque',
 			'liveTv.recordSettings.keepUpTo' => 'Épisodes à conserver',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 conserve tous les épisodes',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Commence dans ${minutes} min',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} à ${time}',
@@ -5448,12 +5456,12 @@ extension on TranslationsFr {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Matériel Android',
 			'performanceOverlay.decoderNvidiaHw' => 'Matériel NVIDIA',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Matériel Qualcomm',
 			'performanceOverlay.decoderMediatekHw' => 'Matériel MediaTek',
 			'performanceOverlay.decoderExynosHw' => 'Matériel Exynos',
 			'performanceOverlay.decoderSoftware' => 'Logiciel',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Matériel',
 			'performanceOverlay.tunnelingActive' => 'Actif',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} échecs)',

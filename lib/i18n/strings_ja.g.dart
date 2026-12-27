@@ -846,6 +846,10 @@ class _Translations$mediaMenu$ja extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'メディアアイテムの削除に失敗しました';
 	@override String get rate => '評価';
 	@override String get playFromBeginning => '最初から再生';
+	@override String get alwaysRestartEpisodes => 'エピソードを常に最初から再生';
+	@override String get restartThisShow => 'このシリーズ';
+	@override String get restartEntireLibrary => 'ライブラリ全体';
+	@override String get restartEpisodesDescription => '対象のエピソードはダウンロード済みのものも含めて0:00から再生します。この設定は、このデバイスで使用中のプロフィールにのみ適用されます。';
 	@override String get playVersion => 'バージョンを選んで再生…';
 }
 
@@ -4103,6 +4107,10 @@ extension on TranslationsJa {
 			'mediaMenu.mediaFailedToDelete' => 'メディアアイテムの削除に失敗しました',
 			'mediaMenu.rate' => '評価',
 			'mediaMenu.playFromBeginning' => '最初から再生',
+			'mediaMenu.alwaysRestartEpisodes' => 'エピソードを常に最初から再生',
+			'mediaMenu.restartThisShow' => 'このシリーズ',
+			'mediaMenu.restartEntireLibrary' => 'ライブラリ全体',
+			'mediaMenu.restartEpisodesDescription' => '対象のエピソードはダウンロード済みのものも含めて0:00から再生します。この設定は、このデバイスで使用中のプロフィールにのみ適用されます。',
 			'mediaMenu.playVersion' => 'バージョンを選んで再生…',
 			'rateSheet.title' => '評価',
 			'rateSheet.server' => 'サーバー',
@@ -4408,12 +4416,12 @@ extension on TranslationsJa {
 			'profiles.profileNameHint' => '例：ゲスト、キッズ、ファミリールーム',
 			'profiles.pinProtectionOptional' => 'PIN保護（オプション）',
 			'profiles.pinExplain' => 'プロフィール切り替えには4桁のPINが必要です。',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => '続ける',
 			'profiles.pinsDontMatch' => 'PINが一致しません',
 			'profiles.tokenIdentityMismatch' => 'Plexプロフィールのトークンから予期しないサーバーが特定されました',
 			'connections.sectionTitle' => '接続',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => '接続を追加',
 			'connections.addConnectionSubtitleNoProfile' => 'Plexでサインインするか、JellyfinまたはEmbyサーバーに接続',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName}に追加：Plex、Jellyfin、Emby、または別のプロフィールの接続',
@@ -4922,12 +4930,12 @@ extension on TranslationsJa {
 			'liveTv.recordSettings.startEarly' => '早めに開始（秒）',
 			'liveTv.recordSettings.endLate' => '遅めに終了（秒）',
 			'liveTv.recordSettings.newOnly' => '新しいエピソードのみ',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'すべてのチャンネルで録画',
 			'liveTv.recordSettings.anyTime' => 'すべての時間帯で録画',
 			'liveTv.recordSettings.skipInLibrary' => 'ライブラリにあるエピソードをスキップ',
 			'liveTv.recordSettings.keepUpTo' => '保持するエピソード数',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 ですべてのエピソードを保持',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes}分後に開始',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5436,12 +5444,12 @@ extension on TranslationsJa {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'ソフトウェア',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'ハードウェア',
 			'performanceOverlay.tunnelingActive' => '有効',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted}（${failures}件失敗）',

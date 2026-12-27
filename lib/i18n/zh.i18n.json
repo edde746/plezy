@@ -760,10 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "评分",
     "playFromBeginning": "从头播放",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "始终从头播放每一集",
+    "restartThisShow": "这部剧集",
+    "restartEntireLibrary": "整个媒体库",
+    "restartEpisodesDescription": "所选范围内的每一集都会从 0:00 开始播放，包括已下载的剧集。此设置仅对本设备上的当前用户生效。",
     "playVersion": "播放版本…"
   },
   "rateSheet": {

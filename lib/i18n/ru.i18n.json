@@ -769,10 +769,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Оценить",
     "playFromBeginning": "Воспроизвести сначала",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Всегда смотреть эпизоды с начала",
+    "restartThisShow": "Этот сериал",
+    "restartEntireLibrary": "Вся библиотека",
+    "restartEpisodesDescription": "Выбранные эпизоды, в том числе скачанные, воспроизводятся с 0:00. Настройка действует только для вашего профиля на этом устройстве.",
     "playVersion": "Воспроизвести версию..."
   },
   "rateSheet": {

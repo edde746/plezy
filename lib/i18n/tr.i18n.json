@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Oyla",
     "playFromBeginning": "Baştan Oynat",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Bölümleri her zaman baştan oynat",
+    "restartThisShow": "Bu dizi",
+    "restartEntireLibrary": "Tüm kitaplık",
+    "restartEpisodesDescription": "İndirilenler de dahil olmak üzere seçilen kapsamdaki bölümler 0:00'dan başlar. Bu ayar yalnızca bu cihazdaki profiliniz için geçerlidir.",
     "playVersion": "Sürümü Oynat..."
   },
   "rateSheet": {

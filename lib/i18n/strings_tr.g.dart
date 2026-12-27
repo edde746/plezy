@@ -849,6 +849,10 @@ class _Translations$mediaMenu$tr extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Medya ögesi silinemedi';
 	@override String get rate => 'Oyla';
 	@override String get playFromBeginning => 'Baştan Oynat';
+	@override String get alwaysRestartEpisodes => 'Bölümleri her zaman baştan oynat';
+	@override String get restartThisShow => 'Bu dizi';
+	@override String get restartEntireLibrary => 'Tüm kitaplık';
+	@override String get restartEpisodesDescription => 'İndirilenler de dahil olmak üzere seçilen kapsamdaki bölümler 0:00\'dan başlar. Bu ayar yalnızca bu cihazdaki profiliniz için geçerlidir.';
 	@override String get playVersion => 'Sürümü Oynat...';
 }
 
@@ -4115,6 +4119,10 @@ extension on TranslationsTr {
 			'mediaMenu.mediaFailedToDelete' => 'Medya ögesi silinemedi',
 			'mediaMenu.rate' => 'Oyla',
 			'mediaMenu.playFromBeginning' => 'Baştan Oynat',
+			'mediaMenu.alwaysRestartEpisodes' => 'Bölümleri her zaman baştan oynat',
+			'mediaMenu.restartThisShow' => 'Bu dizi',
+			'mediaMenu.restartEntireLibrary' => 'Tüm kitaplık',
+			'mediaMenu.restartEpisodesDescription' => 'İndirilenler de dahil olmak üzere seçilen kapsamdaki bölümler 0:00\'dan başlar. Bu ayar yalnızca bu cihazdaki profiliniz için geçerlidir.',
 			'mediaMenu.playVersion' => 'Sürümü Oynat...',
 			'rateSheet.title' => 'Oyla',
 			'rateSheet.server' => 'Sunucu',
@@ -4420,12 +4428,12 @@ extension on TranslationsTr {
 			'profiles.profileNameHint' => 'ör. Misafirler, Çocuklar, Oturma Odası',
 			'profiles.pinProtectionOptional' => 'PIN koruması (isteğe bağlı)',
 			'profiles.pinExplain' => 'Profiller arasında geçiş yapmak için 4 haneli PIN gereklidir.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Devam Et',
 			'profiles.pinsDontMatch' => 'PIN\'ler eşleşmiyor',
 			'profiles.tokenIdentityMismatch' => 'Plex profil belirtecinin beklenmeyen bir sunucuya ait olduğu belirlendi',
 			'connections.sectionTitle' => 'Bağlantılar',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Bağlantı ekle',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex ile giriş yapın veya bir Jellyfin ya da Emby sunucusu bağlayın',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName} profiline ekle: Plex, Jellyfin, Emby veya başka bir profil bağlantısı',
@@ -4934,12 +4942,12 @@ extension on TranslationsTr {
 			'liveTv.recordSettings.startEarly' => 'Erken başlat (saniye)',
 			'liveTv.recordSettings.endLate' => 'Geç bitir (saniye)',
 			'liveTv.recordSettings.newOnly' => 'Yalnızca yeni bölümler',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Herhangi bir kanalda kaydet',
 			'liveTv.recordSettings.anyTime' => 'Herhangi bir saatte kaydet',
 			'liveTv.recordSettings.skipInLibrary' => 'Kitaplıkta zaten bulunan bölümleri atla',
 			'liveTv.recordSettings.keepUpTo' => 'Saklanacak bölüm sayısı',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 tüm bölümleri saklar',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} dk içinde başlıyor',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} saat ${time}',
@@ -5448,12 +5456,12 @@ extension on TranslationsTr {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android Donanım',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA Donanım',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm Donanım',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek Donanım',
 			'performanceOverlay.decoderExynosHw' => 'Exynos Donanım',
 			'performanceOverlay.decoderSoftware' => 'Yazılım',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Donanım',
 			'performanceOverlay.tunnelingActive' => 'Etkin',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} başarısız)',

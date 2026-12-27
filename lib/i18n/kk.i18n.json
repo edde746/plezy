@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Бағалау",
     "playFromBeginning": "Басынан бастап ойнату",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Бөлімдерді әрқашан басынан ойнату",
+    "restartThisShow": "Осы сериал",
+    "restartEntireLibrary": "Бүкіл кітапхана",
+    "restartEpisodesDescription": "Таңдалған бөлімдер, соның ішінде жүктеп алынғандары да 0:00-ден басталады. Бұл параметр тек осы құрылғыдағы профиліңізге қолданылады.",
     "playVersion": "Нұсқаны ойнату..."
   },
   "rateSheet": {

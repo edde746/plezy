@@ -855,6 +855,10 @@ class _Translations$mediaMenu$pl extends Translations$mediaMenu$en {
 	@override String get mediaFailedToDelete => 'Nie udało się usunąć elementu multimedialnego';
 	@override String get rate => 'Oceń';
 	@override String get playFromBeginning => 'Odtwórz od początku';
+	@override String get alwaysRestartEpisodes => 'Zawsze odtwarzaj odcinki od początku';
+	@override String get restartThisShow => 'Ten serial';
+	@override String get restartEntireLibrary => 'Cała biblioteka';
+	@override String get restartEpisodesDescription => 'Wybrane odcinki, również pobrane, są odtwarzane od 0:00. To ustawienie dotyczy tylko Twojego profilu na tym urządzeniu.';
 	@override String get playVersion => 'Odtwórz wersję...';
 }
 
@@ -4139,6 +4143,10 @@ extension on TranslationsPl {
 			'mediaMenu.mediaFailedToDelete' => 'Nie udało się usunąć elementu multimedialnego',
 			'mediaMenu.rate' => 'Oceń',
 			'mediaMenu.playFromBeginning' => 'Odtwórz od początku',
+			'mediaMenu.alwaysRestartEpisodes' => 'Zawsze odtwarzaj odcinki od początku',
+			'mediaMenu.restartThisShow' => 'Ten serial',
+			'mediaMenu.restartEntireLibrary' => 'Cała biblioteka',
+			'mediaMenu.restartEpisodesDescription' => 'Wybrane odcinki, również pobrane, są odtwarzane od 0:00. To ustawienie dotyczy tylko Twojego profilu na tym urządzeniu.',
 			'mediaMenu.playVersion' => 'Odtwórz wersję...',
 			'rateSheet.title' => 'Oceń',
 			'rateSheet.server' => 'Serwer',
@@ -4444,12 +4452,12 @@ extension on TranslationsPl {
 			'profiles.profileNameHint' => 'np. Goście, Dzieci, Salon',
 			'profiles.pinProtectionOptional' => 'Ochrona PIN-em (opcjonalnie)',
 			'profiles.pinExplain' => 'Do przełączania profili wymagany jest 4-cyfrowy PIN.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Kontynuuj',
 			'profiles.pinsDontMatch' => 'PIN-y nie pasują',
 			'profiles.tokenIdentityMismatch' => 'Token profilu Plex został powiązany z nieoczekiwanym serwerem',
 			'connections.sectionTitle' => 'Połączenia',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Dodaj połączenie',
 			'connections.addConnectionSubtitleNoProfile' => 'Zaloguj się przez Plex lub połącz serwer Jellyfin albo Emby',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Dodaj do ${displayName}: Plex, Jellyfin, Emby lub połączenie innego profilu',
@@ -4958,12 +4966,12 @@ extension on TranslationsPl {
 			'liveTv.recordSettings.startEarly' => 'Zacznij wcześniej (sekundy)',
 			'liveTv.recordSettings.endLate' => 'Zakończ później (sekundy)',
 			'liveTv.recordSettings.newOnly' => 'Tylko nowe odcinki',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => 'Nagrywaj na dowolnym kanale',
 			'liveTv.recordSettings.anyTime' => 'Nagrywaj o dowolnej porze',
 			'liveTv.recordSettings.skipInLibrary' => 'Pomijaj odcinki już obecne w bibliotece',
 			'liveTv.recordSettings.keepUpTo' => 'Odcinki do zachowania',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 zachowuje wszystkie odcinki',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Rozpocznie się za ${minutes} min',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} o ${time}',
@@ -5472,12 +5480,12 @@ extension on TranslationsPl {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android (sprzętowy)',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA (sprzętowy)',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm (sprzętowy)',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek (sprzętowy)',
 			'performanceOverlay.decoderExynosHw' => 'Exynos (sprzętowy)',
 			'performanceOverlay.decoderSoftware' => 'Programowy',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Sprzętowy',
 			'performanceOverlay.tunnelingActive' => 'Aktywne',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (niepowodzenia: ${failures})',

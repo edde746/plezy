@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Оцени",
     "playFromBeginning": "Пусни от началото",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Винаги пускай епизодите отначало",
+    "restartThisShow": "Този сериал",
+    "restartEntireLibrary": "Цялата библиотека",
+    "restartEpisodesDescription": "Избраните епизоди започват от 0:00, включително изтеглените. Настройката важи само за профила ви на това устройство.",
     "playVersion": "Пусни версия..."
   },
   "rateSheet": {

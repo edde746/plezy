@@ -760,10 +760,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "평가",
     "playFromBeginning": "처음부터 재생",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "에피소드를 항상 처음부터 재생",
+    "restartThisShow": "이 시리즈",
+    "restartEntireLibrary": "전체 라이브러리",
+    "restartEpisodesDescription": "다운로드한 에피소드를 포함해 선택한 범위의 에피소드를 0:00부터 재생합니다. 이 설정은 이 기기의 내 프로필에만 적용됩니다.",
     "playVersion": "버전 재생..."
   },
   "rateSheet": {

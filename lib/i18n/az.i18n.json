@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Qiymətləndir",
     "playFromBeginning": "Əvvəldən oynat",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Seriyaları həmişə əvvəldən oynat",
+    "restartThisShow": "Bu serial",
+    "restartEntireLibrary": "Bütün kitabxana",
+    "restartEpisodesDescription": "Seçilmiş seriyalar, o cümlədən endirilənlər 0:00-dan başlayır. Bu ayar yalnız bu cihazdakı profilinizə aiddir.",
     "playVersion": "Versiyanı oynat..."
   },
   "rateSheet": {

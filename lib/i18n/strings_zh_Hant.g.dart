@@ -847,6 +847,10 @@ class _Translations$mediaMenu$zh_Hant extends Translations$mediaMenu$zh {
 	@override String get mediaFailedToDelete => '刪除媒體失敗';
 	@override String get rate => '評分';
 	@override String get playFromBeginning => '從頭播放';
+	@override String get alwaysRestartEpisodes => '一律從頭播放每一集';
+	@override String get restartThisShow => '這部影集';
+	@override String get restartEntireLibrary => '整個媒體庫';
+	@override String get restartEpisodesDescription => '所選範圍內的每一集都會從 0:00 開始播放，包括已下載的集數。這項設定僅適用於此裝置上的目前使用者。';
 	@override String get playVersion => '播放版本…';
 }
 
@@ -4104,6 +4108,10 @@ extension on TranslationsZhHant {
 			'mediaMenu.mediaFailedToDelete' => '刪除媒體失敗',
 			'mediaMenu.rate' => '評分',
 			'mediaMenu.playFromBeginning' => '從頭播放',
+			'mediaMenu.alwaysRestartEpisodes' => '一律從頭播放每一集',
+			'mediaMenu.restartThisShow' => '這部影集',
+			'mediaMenu.restartEntireLibrary' => '整個媒體庫',
+			'mediaMenu.restartEpisodesDescription' => '所選範圍內的每一集都會從 0:00 開始播放，包括已下載的集數。這項設定僅適用於此裝置上的目前使用者。',
 			'mediaMenu.playVersion' => '播放版本…',
 			'rateSheet.title' => '評分',
 			'rateSheet.server' => '伺服器',
@@ -4409,12 +4417,12 @@ extension on TranslationsZhHant {
 			'profiles.profileNameHint' => '例如：訪客、兒童、客廳',
 			'profiles.pinProtectionOptional' => 'PIN 碼保護（選填）',
 			'profiles.pinExplain' => '切換至此使用者設定檔時需要 4 位數 PIN 碼。',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => '繼續',
 			'profiles.pinsDontMatch' => 'PIN 碼不符合',
 			'profiles.tokenIdentityMismatch' => 'Plex 使用者設定檔權杖解析到非預期的伺服器',
 			'connections.sectionTitle' => '連線',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => '新增連線',
 			'connections.addConnectionSubtitleNoProfile' => '使用 Plex 登入或連線至 Jellyfin 或 Emby 伺服器',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '新增至 ${displayName}：Plex、Jellyfin、Emby 或其他設定檔連線',
@@ -4923,12 +4931,12 @@ extension on TranslationsZhHant {
 			'liveTv.recordSettings.startEarly' => '提早開始（秒）',
 			'liveTv.recordSettings.endLate' => '延後結束（秒）',
 			'liveTv.recordSettings.newOnly' => '僅新劇集',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordSettings.anyChannel' => '在任何頻道錄影',
 			'liveTv.recordSettings.anyTime' => '在任何時間錄影',
 			'liveTv.recordSettings.skipInLibrary' => '略過媒體庫中已有的劇集',
 			'liveTv.recordSettings.keepUpTo' => '要保留的劇集數',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 表示保留所有劇集',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} 分鐘後開始',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5437,12 +5445,12 @@ extension on TranslationsZhHant {
 			'performanceOverlay.fps' => 'FPS',
 			'performanceOverlay.decoderAndroidHw' => 'Android 硬體',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA 硬體',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm 硬體',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek 硬體',
 			'performanceOverlay.decoderExynosHw' => 'Exynos 硬體',
 			'performanceOverlay.decoderSoftware' => '軟體',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => '硬體',
 			'performanceOverlay.tunnelingActive' => '已啟用',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted}（${failures} 個失敗）',

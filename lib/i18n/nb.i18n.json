@@ -763,10 +763,10 @@
     "mediaDeletionDisabledOnServer": "",
     "rate": "Vurder",
     "playFromBeginning": "Spill fra begynnelsen",
-    "alwaysRestartEpisodes": "",
-    "restartThisShow": "",
-    "restartEntireLibrary": "",
-    "restartEpisodesDescription": "",
+    "alwaysRestartEpisodes": "Start alltid episoder fra begynnelsen",
+    "restartThisShow": "Denne serien",
+    "restartEntireLibrary": "Hele biblioteket",
+    "restartEpisodesDescription": "De valgte episodene starter på 0:00, også de som er lastet ned. Innstillingen gjelder bare for profilen din på denne enheten.",
     "playVersion": "Spill av versjon..."
   },
   "rateSheet": {
