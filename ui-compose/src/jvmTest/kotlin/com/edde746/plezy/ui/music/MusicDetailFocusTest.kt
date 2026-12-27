@@ -41,8 +41,10 @@ import dev.edde746.focus.LocalScreenFocus
 import dev.edde746.focus.ScreenFocus
 import dev.edde746.focus.arrowKeyFocus
 import dev.edde746.focus.focusGate
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -85,6 +87,31 @@ class MusicDetailFocusTest {
             onNode(track(track)).assertIsFocused()
         }
         onNode(play).assertExists()
+    }
+
+    /** Up from far down a playlist onto the header's buttons brings the page back to its top, the title where it opened. */
+    @Test
+    fun upOntoTheHeaderBringsThePlaylistBackToItsTop() = runComposeUiTest {
+        page()
+        val title = onNodeWithText("Plezy Mix").getBoundsInRoot()
+        downTo(track(20))
+        repeat(TRACKS) { key(Key.DirectionUp) }
+        onNode(track(1) and isFocused()).assertDoesNotExist()
+        assertEquals(title, onNodeWithText("Plezy Mix").getBoundsInRoot())
+    }
+
+    /** Up from far down an artist's albums onto the header's buttons, under a keyboard's scrolling, brings the page back to its top. */
+    @Test
+    fun upOntoTheHeaderBringsTheArtistBackToItsTop() = runComposeUiTest {
+        val artist = screens.artist(Route.MusicArtist(SERVER, "artist"))
+        page { ArtistScreen(artist, menu, onBack = {}) }
+        // The store's one item stands for the artist too, so its name is "Album".
+        val title = onNodeWithText("Album").getBoundsInRoot()
+        repeat(5) { key(Key.DirectionDown) }
+        onNode(play).assertDoesNotExist()
+        repeat(5) { key(Key.DirectionUp) }
+        onNode(isFocused() and (hasText(T.common.shuffle) or hasContentDescription(T.common.shuffle) or hasText(T.common.play))).assertExists()
+        assertEquals(title, onNodeWithText("Album").getBoundsInRoot())
     }
 
     /**

@@ -55,7 +55,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +63,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -125,6 +123,7 @@ import com.edde746.plezy.ui.components.heroScrimStops
 import com.edde746.plezy.ui.components.NarrowHero
 import com.edde746.plezy.ui.components.rising
 import dev.edde746.focus.FocusInto
+import dev.edde746.focus.LocalFocusVisibility
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.focusRing
@@ -144,17 +143,10 @@ import com.edde746.plezy.ui.ratings.RatingLogo
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import com.edde746.plezy.ui.focus.PageHead
+import com.edde746.plezy.ui.focus.PageHeadSpec
 import kotlin.time.Clock
 
 /** What the catalog detail screen asks of its store and the app. */
@@ -219,7 +211,8 @@ fun CatalogDetailScreen(app: AppSession, route: Route.CatalogDetail, modifier: M
  * actions — Watchlist, Request, Watch trailer, focus starting on the first —, the stats as badges, the overview folded
  * until opened), then the library availability, More like this, the related titles, the cast, the ratings and the
  * Information (facts, recommenders, schedule, crew, tags with "Show spoiler tags", the outbound links). The D-pad
- * walks them in that order. Until the detail has [settled][CatalogDetailUiState.settled] only the backdrop and the title
+ * walks them in that order; focus on anything down to the library availability brings the page as near its top as shows
+ * it ([HeadedColumn]). Until the detail has [settled][CatalogDetailUiState.settled] only the backdrop and the title
  * show: the lines, the actions and the sections come in together, at their place, so nothing that showed moves. The
  * store's one-off message shows at the foot. A long press on a card of More like this opens its [menu]. Harness names:
  * `catalogDetail.*`.
@@ -308,6 +301,7 @@ private val BackButtonSpace = 68.dp
  * Phones and narrow windows: one column. The backdrop across the top, its picture fading into the page's colour behind
  * the title, which sits centred where an iPhone has it ([NarrowHero]).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
@@ -328,18 +322,23 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
     val titleTop = if (logo) slotFoot - place.logoHeight else nameTop
     val titleFoot = if (logo) slotFoot + 14.dp else nameTop + line
     val scroll = rememberScrollState()
-    val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
-    Column(Modifier.fillMaxSize().then(scrollBack.modifier).verticalScroll(scroll).padding(bottom = dimens.sectionSpacing * 2)) {
-        Box(Modifier.fillMaxWidth()) {
-            if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
-            Column(Modifier.fillMaxWidth().padding(top = head).padding(horizontal = dimens.screenPadding)) {
-                Headline(
-                    state, intents, memory, firstAction, centred = true, titleHeight = place.logoHeight, scrollBack = scrollBack, slot = place.slot,
-                    nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
-                )
+    HeadedColumn(
+        scroll,
+        LocalBringIntoViewSpec.current,
+        head = {
+            Box(Modifier.fillMaxWidth()) {
+                if (backdrop != null) NarrowBackdrop(backdrop, logo, titleTop, titleFoot, Modifier.fillMaxWidth().height(place.picture))
+                Column(Modifier.fillMaxWidth().padding(top = head).padding(horizontal = dimens.screenPadding)) {
+                    Headline(
+                        state, intents, memory, firstAction, centred = true, titleHeight = place.logoHeight, slot = place.slot,
+                        nameModifier = Modifier.onSizeChanged { nameHeight = it.height }, onLogo = { logoFailed = !it },
+                    )
+                }
             }
-        }
-        if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
+            if (state.settled) LibraryInHead(state, intents, memory, firstAction)
+        },
+    ) {
+        if (state.settled) Body(state, intents, menu, memory, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
     ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + overlap)
@@ -348,8 +347,8 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
 /**
  * Wide windows and TV: the backdrop behind the whole screen, near the page's colour under the details column and
  * clearing past it, fading into the page at the bottom; the details in a column at the start (at most [InfoMaxWidth]),
- * starting under the picture's top third. Focus landing on what is in view leaves the page where it is
- * ([StayInViewSpec]): the first action taking focus as the page settles never scrolls it.
+ * starting under the picture's top third. Focus landing on what is in view below the head leaves the page where it is
+ * ([StayInViewSpec]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -359,24 +358,22 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
     val infoWidth = (width - dimens.screenPadding * 2).coerceAtMost(InfoMaxWidth)
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
     val scroll = rememberScrollState()
-    val scrollBack = remember(scroll) { ScrollBackUp(scroll) }
     val platformScroll = LocalBringIntoViewSpec.current
     val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
     Box(Modifier.fillMaxSize()) {
         WideBackdrop(backdrop, dimens.screenPadding + infoWidth, softEdge = (width * 0.25f).coerceIn(200.dp, 400.dp), Modifier.fillMaxSize())
-        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .then(scrollBack.modifier)
-                    .verticalScroll(scroll)
-                    .padding(top = (height * 0.3f).coerceAtLeast(BackButtonSpace + statusBarOverlap), bottom = dimens.sectionSpacing * 2),
-            ) {
+        HeadedColumn(
+            scroll,
+            stayInView,
+            top = (height * 0.3f).coerceAtLeast(BackButtonSpace + statusBarOverlap),
+            head = {
                 Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
-                    Headline(state, intents, memory, firstAction, centred = false, titleHeight = WideTitleHeight, scrollBack = scrollBack)
+                    Headline(state, intents, memory, firstAction, centred = false, titleHeight = WideTitleHeight)
                 }
-                if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
-            }
+                if (state.settled) LibraryInHead(state, intents, memory, firstAction)
+            },
+        ) {
+            if (state.settled) Body(state, intents, menu, memory, width, Modifier.padding(top = dimens.sectionSpacing))
         }
         // TV has no back button over the page.
         if (intents.back != null) ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
@@ -384,27 +381,41 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
 }
 
 /**
- * A page's way back up as Up enters its actions ([Headline]): [modifier] goes on its scrolling column, before the scroll,
- * where it sees the page's keys and its viewport. [enteredByUp]: focus moves on the Up key held down now. [toActions]
- * scrolls up as far towards the top as keeps the actions, whose bottom is [actionsBottom] in the window, on screen; never
- * down.
+ * The page's column, [top] clear over it: its [head] (the headline and where the title is in the libraries, where the
+ * topmost control is, whichever that is) over the [rest]. Focus in the head brings the page as near its top as shows
+ * what has it ([PageHeadSpec]); anything else comes into view as [scrolling] brings it.
  */
-private class ScrollBackUp(private val scroll: ScrollState) {
-    private var up = false
-    private var viewportTop = 0f
-
-    val modifier: Modifier = Modifier
-        .onGloballyPositioned { viewportTop = it.positionInRoot().y }
-        .onPreviewKeyEvent { event ->
-            up = event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
-            false
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeadedColumn(
+    scroll: ScrollState,
+    scrolling: BringIntoViewSpec,
+    top: Dp = 0.dp,
+    head: @Composable ColumnScope.() -> Unit,
+    rest: @Composable ColumnScope.() -> Unit,
+) {
+    var headHeight by remember { mutableIntStateOf(0) }
+    val topPx = with(LocalDensity.current) { top.roundToPx() }
+    val focus = LocalFocusVisibility.current
+    val spec = remember(scroll, scrolling, topPx, focus) { PageHeadSpec(scrolling, focus) { PageHead(scroll.value.toFloat(), (topPx + headHeight).toFloat()) } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = top, bottom = LocalPlezyDimens.current.sectionSpacing * 2)) {
+            // [spec] is the column's alone: a row in it scrolls sideways.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides scrolling) {
+                Column(Modifier.fillMaxWidth().onSizeChanged { headHeight = it.height }, content = head)
+                rest()
+            }
         }
+    }
+}
 
-    fun enteredByUp(): Boolean = up.also { up = false }
-
-    suspend fun toActions(actionsBottom: Float) {
-        val keepsActions = (scroll.value + actionsBottom - viewportTop - scroll.viewportSize).roundToInt()
-        scroll.animateScrollTo(keepsActions.coerceIn(0, scroll.value))
+/** Where the title is in the libraries ([Library]), under the headline: the head's last part. */
+@Composable
+private fun LibraryInHead(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, firstAction: FocusRequester) {
+    if (state.library == CatalogLibrarySection.SaidByStatus) return
+    val dimens = LocalPlezyDimens.current
+    Box(Modifier.padding(horizontal = dimens.screenPadding).padding(top = dimens.sectionSpacing)) {
+        Library(state.library, memory, firstAction.takeUnless { state.actionTakesPress }, intents.openCopy)
     }
 }
 
@@ -465,8 +476,7 @@ private const val COLUMN_SCRIM = 0.86f
 /**
  * The title, the lines under it and the actions; [centred] on narrow windows. The title fills a box [titleHeight] tall
  * ([TitleArt]; with a [slot], a logo stands on its foot); the actions follow ([CatalogActions]), then the stats as badges and the overview, folded until opened.
- * A move Up onto the actions with the keyboard or a D-pad brings the page back towards its top ([ScrollBackUp]). Until the
- * detail has settled the title shows alone.
+ * Until the detail has settled the title shows alone.
  */
 @Composable
 private fun Headline(
@@ -476,15 +486,12 @@ private fun Headline(
     firstAction: FocusRequester,
     centred: Boolean,
     titleHeight: Dp,
-    scrollBack: ScrollBackUp,
     slot: Dp? = null,
     nameModifier: Modifier = Modifier,
     onLogo: (Boolean) -> Unit = {},
 ) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centred) TextAlign.Center else TextAlign.Start
-    val scope = rememberCoroutineScope()
-    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = alignment) {
         TitleArt(state, centred, titleHeight, slot, nameModifier, onLogo)
         if (!state.settled) return@Column
@@ -496,19 +503,7 @@ private fun Headline(
                 state.genres?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, textAlign = textAlign) }
             }
         }
-        if (state.hasActions) {
-            val bottom = remember { floatArrayOf(0f) }
-            val back = remember { arrayOfNulls<Job>(1) }
-            CatalogActions(
-                state, intents, memory, firstAction, centred,
-                Modifier
-                    .onGloballyPositioned { bottom[0] = it.positionInRoot().y + it.size.height }
-                    .onFocusChanged {
-                        back[0]?.cancel()
-                        back[0] = if (it.hasFocus && keyboard && scrollBack.enteredByUp()) scope.launch { scrollBack.toActions(bottom[0]) } else null
-                    },
-            )
-        }
+        if (state.hasActions) CatalogActions(state, intents, memory, firstAction, centred)
         if (state.stats.isNotEmpty()) Badges(state.stats, centred, Modifier.layoutProbe("catalogDetail.stats", reportsFocus = false))
         state.overview?.let { FoldedText(state.title, it, OVERVIEW_LINES, "catalogDetail.overview", memory, textAlign) }
     }
@@ -562,7 +557,7 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp, 
  * that takes a press. Harness name `catalogDetail.actions`.
  */
 @Composable
-private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, first: FocusRequester, centred: Boolean, modifier: Modifier) {
+private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, first: FocusRequester, centred: Boolean) {
     class Pill(val action: RowAction, val enabled: Boolean = true, val widthOf: List<String> = emptyList(), val busy: Boolean = false)
     val pills = buildList {
         state.watchlist?.let { add(Pill(RowAction(if (it.onWatchlist == true) PlezyIcons.Bookmark else PlezyIcons.BookmarkBorder, it.label, WATCHLIST_PROBE, onClick = intents.toggleWatchlist), busy = it.busy)) }
@@ -578,7 +573,7 @@ private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIn
     val labelled = pills.ifEmpty { listOfNotNull(trailer?.let { Pill(it) }) }
     if (labelled.isEmpty()) return
     val fold = if (pills.isEmpty()) emptyList() else listOfNotNull(trailer)
-    FoldingActionRow("catalogDetail.actions", fold, "catalogDetail.more", modifier, centred = centred) {
+    FoldingActionRow("catalogDetail.actions", fold, "catalogDetail.more", centred = centred) {
         labelled.forEachIndexed { index, pill ->
             val action = pill.action
             val style = if (index == 0) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY
@@ -646,16 +641,12 @@ private fun requestIcon(blocked: SeerrBlock?): ImageVector = when (blocked) {
     SeerrBlock.BLOCKLISTED -> PlezyIcons.Block
 }
 
-/**
- * Below the headline: the library availability, More like this, the related titles, the cast, the ratings and the
- * Information.
- */
+/** Below the head: More like this, the related titles, the cast, the ratings and the Information. */
 @Composable
-private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, modifier: Modifier) {
+private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, width: Dp, modifier: Modifier) {
     val dimens = LocalPlezyDimens.current
     val padded = Modifier.padding(horizontal = dimens.screenPadding)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dimens.sectionSpacing)) {
-        if (state.library != CatalogLibrarySection.SaidByStatus) Box(padded) { Library(state.library, memory, firstAction.takeUnless { state.actionTakesPress }, intents.openCopy) }
         if (state.related.isNotEmpty()) Related(state, menu, memory, intents.openItem)
         if (state.relations.isNotEmpty()) Section(T.explore.detail.relatedTitles, padded) { Relations(state.relations, memory, width - dimens.screenPadding * 2, intents.openItem) }
         if (state.cast.isNotEmpty()) Section(state.castTitle, padded) { Cast(state, memory, intents.openPerson) }
