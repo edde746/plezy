@@ -211,8 +211,9 @@ class DeepLinks(
         // A session about to be replaced by a profile switch must not act.
         if (session.profileId != host.activeProfileId) return
         this.pending = null
-        // Taken as the link is handled: whatever turns offline or online while it waits for the screens.
-        val waitsForServer = pending.switched || !(pending.openedOffline ?: host.offline)
+        // Taken as the link is handled: whatever turns offline or online while it waits for the screens. Online as it
+        // came or as it is handled, or after its own switch, it waits.
+        val waitsForServer = pending.switched || pending.openedOffline == false || !host.offline
         launched = scope.launch(sessionJob!!) {
             try {
                 if (session.profileId?.let { host.awaitScreens(it) } == false) return@launch

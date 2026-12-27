@@ -183,6 +183,44 @@ class AppLinksTest {
     }
 
     @Test
+    fun `a link that replaces another during its switch waits for the slow server of the profile it lands in`() = runTest {
+        val server = JellyfinTestServer(
+            dispatcher = StandardTestDispatcher(testScheduler),
+            handler = { request ->
+                when (request.url.host) {
+                    "a.local" -> FakeResponse(503)
+                    "fast.local" -> {
+                        if (request.path == "/Users/Me") delay(2.seconds)
+                        answer(request.path, "machine-f")
+                    }
+                    else -> {
+                        if (request.path == "/Users/Me") delay(7.seconds)
+                        answer(request.path)
+                    }
+                }
+            },
+        )
+        val slow = server.connection()
+        val fast = slow.copy(id = "machine-f/user-1", baseUrl = "http://fast.local:8096", serverMachineId = "machine-f", serverName = "machine-f")
+        val down = slow.copy(id = "machine-a/user-1", baseUrl = "http://a.local:8096", serverMachineId = "machine-a", serverName = "machine-a")
+        val (app, platform) = appOn(server, "a" to listOf(down), "b" to listOf(slow, fast), active = "a")
+        advanceTimeBy(2.seconds)
+        assertTrue(app.offline, "the first profile's only server is down")
+
+        app.links.open("plezy://open?profile=b")
+        advanceTimeBy(1.seconds)
+        // Opened while the switch to the second profile is under way, still offline.
+        app.links.open("plezy://play?server=machine-1&id=movie-1")
+        advanceTimeBy(20.seconds)
+        runCurrent()
+
+        assertEquals("b", app.profiles.active.value?.id)
+        assertNull(app.links.message.value)
+        assertEquals(1, platform.playbacks.size, "the second link's video plays")
+        app.close()
+    }
+
+    @Test
     fun `an invalid link while another waits for its server leaves that one waiting`() = runTest {
         var down = true
         val server = JellyfinTestServer(handler = { request -> if (down) FakeResponse(503) else answer(request.path) })
