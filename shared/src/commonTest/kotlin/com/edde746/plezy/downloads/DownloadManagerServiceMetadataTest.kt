@@ -123,28 +123,60 @@ class DownloadManagerServiceMetadataTest {
         assertEquals("Offline Plex", item?.title)
     }
 
-    @Test
-    fun `cold Plex hydration finds a download whose server the persisted account no longer lists`() = runTest {
+    /** [profileId]'s finished download of `plex-machine`, which the saved Plex account `plex-account` doesn't list. */
+    private suspend fun downloadOfAnUnlistedServer(profileId: String): String {
         harness = DmsHarness.create()
-        val scope = PlexProfileScopeId.of(ServerId("plex-machine"), "profile-b").value
         harness.connection(
-            "plex-account-uuid",
+            "plex-account",
             "plex",
             kotlinx.serialization.json.Json.parseToJsonElement("""{"servers":[{"clientIdentifier":"other-machine"}]}""") as JsonObject,
         )
+        val scope = PlexProfileScopeId.of(ServerId("plex-machine"), profileId).value
         harness.data.insertDownload("plex-machine", "item-1", status = COMPLETED, clientScopeId = scope)
-        harness.library.addDownloadOwner("profile-b", "plex-machine:item-1", BackendKind.PLEX.id, scope)
-        harness.putPlexMetadata(scope, "item-1", plexFields("ratingKey" to "item-1", "type" to "movie", "title" to "Offline Plex"))
+        harness.library.addDownloadOwner(profileId, "plex-machine:item-1", BackendKind.PLEX.id, scope)
+        return scope
+    }
+
+    private suspend fun pinPlexMovie(scope: String, title: String) {
+        harness.putPlexMetadata(scope, "item-1", plexFields("ratingKey" to "item-1", "type" to "movie", "title" to title))
         harness.plexCache.pinForOffline(scope, "item-1")
+    }
+
+    @Test
+    fun `cold Plex hydration finds a download whose server the persisted account no longer lists`() = runTest {
+        val profile = "plex-home-plex-account-0123456789abcdef"
+        val scope = downloadOfAnUnlistedServer(profile)
+        pinPlexMovie(scope, "Offline Plex")
         val manager = harness.manager()
 
-        val all = manager.getAllPinnedMetadata("profile-b")
-        val item = manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = "profile-b")
+        val all = manager.getAllPinnedMetadata(profile)
 
         assertEquals("Offline Plex", all.items["plex-machine:item-1"]?.title)
         assertEquals(mapOf("plex-machine" to scope), all.scopesByServer)
-        assertEquals("Offline Plex", item?.title)
-        assertNull(manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = "profile-a"))
+        assertEquals("Offline Plex", manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = profile)?.title)
+    }
+
+    @Test
+    fun `a download of an unlisted server shows only while its profile keeps the Plex account`() = runTest {
+        val scope = downloadOfAnUnlistedServer("profile-b")
+        pinPlexMovie(scope, "Borrowed Plex")
+        val manager = harness.manager()
+
+        assertTrue(manager.getAllPinnedMetadata("profile-b").items.isEmpty())
+        assertNull(manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = "profile-b"))
+
+        harness.binding("profile-b", "plex-account", "home-user")
+        assertEquals("Borrowed Plex", manager.getAllPinnedMetadata("profile-b").items["plex-machine:item-1"]?.title)
+    }
+
+    @Test
+    fun `a download of an unlisted server without metadata of its profile shows no other`() = runTest {
+        val profile = "plex-home-plex-account-0123456789abcdef"
+        downloadOfAnUnlistedServer(profile)
+        pinPlexMovie("plex-machine", "Legacy bare")
+        val manager = harness.manager()
+
+        assertNull(manager.lookupMetadata(ServerId("plex-machine"), "item-1", preferActiveScope = true, activeProfileId = profile))
     }
 
     @Test
