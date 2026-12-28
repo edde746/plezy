@@ -69,6 +69,9 @@ import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.edde746.plezy.ui.probe.FocusedProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -76,7 +79,6 @@ import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import androidx.compose.ui.test.assertIsNotDisplayed
 import kotlin.test.assertTrue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.requestFocus
@@ -189,16 +191,63 @@ class CatalogDetailScreenTest {
         assertEquals(top, onNodeWithText("Why are they here?").getBoundsInRoot())
     }
 
-    /** Focus put on the actions by anything but Up (a sheet closing, the page coming back) leaves the page where it is. */
+    /**
+     * On TV a title only Available has nothing to press in its actions row: the overview is the page's topmost stop, and
+     * Up onto it from below brings the page back to its top.
+     */
     @Test
-    fun focusOnTheActionsWithoutUpKeepsThePlace() = runComposeUiTest {
-        detail(FormFactor.TV, state().copy(tagline = "Why are they here?", stats = (1..40).map { "Stat $it" }, overview = LONG_OVERVIEW, cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks"))))
-        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
-        // An Up that stays below the actions counts for no later focus on them.
-        press(Key.DirectionUp)
-        onNodeWithText(T.explore.addToWatchlist).requestFocus()
+    fun upOntoTheOverviewBringsThePageToItsTopWhereNoActionTakesAPress() = runComposeUiTest {
+        detail(FormFactor.TV, available().copy(settled = false, overview = LONG_OVERVIEW, library = copies(MOVIES)))
+        val top = onNodeWithText("Arrival").getBoundsInRoot()
+        runOnIdle { shown = checkNotNull(shown).copy(settled = true) }
         waitForIdle()
-        onNodeWithText("Why are they here?").assertIsNotDisplayed()
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        assertNotEquals(top, onNodeWithText("Arrival").getBoundsInRoot(), "the page scrolled down")
+
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.overview") press(Key.DirectionUp) }
+        assertEquals("catalogDetail.overview", probe.focused)
+        assertEquals(top, onNodeWithText("Arrival").getBoundsInRoot())
+    }
+
+    /**
+     * With an overview that shows whole, the library copy is the topmost stop: Up onto it brings the page back to how it
+     * opened, as near its top as shows the copy.
+     */
+    @Test
+    fun upOntoACopyBringsThePageBackToHowItOpenedWhereNothingAboveTakesFocus() = runComposeUiTest {
+        detail(FormFactor.TV, available().copy(library = copies(MOVIES)))
+        onNode(button(MOVIES)).assertIsFocused()
+        val opened = onNodeWithText("Arrival").getBoundsInRoot()
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        assertNotEquals(opened, onNodeWithText("Arrival").getBoundsInRoot(), "the page scrolled down")
+
+        press(Key.DirectionUp)
+        onNode(button(MOVIES)).assertIsFocused()
+        assertEquals(opened, onNodeWithText("Arrival").getBoundsInRoot())
+    }
+
+    /** A title only Available, with a cast and a background long enough to scroll its head away. */
+    private fun available() = state().copy(
+        watchlist = null,
+        request = CatalogRequestAction(329865, "Arrival", SeerrBlock.AVAILABLE),
+        hasTrailer = false,
+        cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
+    )
+
+    /**
+     * With focus not showing (a mouse's), focus handed to a control still in view, as a sheet closing does, leaves a
+     * scrolled page where it is.
+     */
+    @Test
+    fun focusHandedBackUnshownKeepsAScrolledPageInPlace() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(overview = LONG_OVERVIEW), focusShown = false)
+        onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100f) }
+        waitForIdle()
+        val scrolled = onNodeWithText("Arrival").getBoundsInRoot()
+        onNodeWithText(T.seerr.request).requestFocus()
+        waitForIdle()
+        onNodeWithText(T.seerr.request).assertIsFocused()
+        assertEquals(scrolled, onNodeWithText("Arrival").getBoundsInRoot())
     }
 
     /** Two characters of one name and role (an anime's supporting cast) each have their card. */
@@ -475,7 +524,8 @@ class CatalogDetailScreenTest {
 
     private lateinit var focus: FocusManager
 
-    private fun ComposeUiTest.detail(formFactor: FormFactor, state: CatalogDetailUiState, touch: Boolean = false) {
+    private fun ComposeUiTest.detail(formFactor: FormFactor, state: CatalogDetailUiState, touch: Boolean = false, focusShown: Boolean = true) {
+        val visibility = FocusVisibility(focusShown)
         shown = state
         setContent {
             focus = LocalFocusManager.current
@@ -487,6 +537,7 @@ class CatalogDetailScreenTest {
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalAppearance provides Appearance.of(AppearanceSettings(), formFactor, supporterUnlocked = false),
                 LocalLayoutProbe provides probe,
+                LocalFocusVisibility provides visibility,
             ) {
                 PlezyTheme {
                     Box(Modifier.size(size)) {

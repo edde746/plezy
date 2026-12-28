@@ -46,6 +46,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.edde746.plezy.ui.focus.PageHeadSpec
+import com.edde746.plezy.ui.focus.rememberPageHeadSpec
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -108,6 +110,7 @@ private fun trackListPadding() = (LocalPlezyDimens.current.screenPadding - RowIn
  * An artist: the circular portrait, name, genres and bio with Play, Shuffle and Instant Mix, over the discography as
  * titled square grids (one untitled grid for one group); a card's long press opens its album's item [menu].
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ArtistScreen(store: ArtistStore, menu: MediaMenu, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by store.state.collectAsState()
@@ -123,36 +126,39 @@ fun ArtistScreen(store: ArtistStore, menu: MediaMenu, onBack: () -> Unit, modifi
             state.load == LoadState.LOADING -> LoadingState()
             header == null -> MusicLoadFailed(state.load, state.error, store::retry)
             else -> Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyVerticalGrid(
-                    mediaGridCells(CardShape.SQUARE, appearance),
-                    state = grid,
-                    contentPadding = PaddingValues(start = side, end = side, bottom = bottomPadding()),
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        MusicDetailHeader(header, PlaceholderKind.ARTIST, compactArtwork = 140, onArtist = null, actions = {
-                            MusicActions(memory, store::play, store::shuffle, if (state.instantMix) store::instantMix else null)
-                        })
-                    }
-                    when (state.load) {
-                        LoadState.ERROR -> item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(state.error.orEmpty(), onRetry = store::retry) }
-                        LoadState.LOADING -> {}
-                        LoadState.EMPTY -> item(span = { GridItemSpan(maxLineSpan) }) { EmptyState(T.messages.noItemsAvailable, icon = PlezyIcons.Album) }
-                        LoadState.CONTENT -> state.sections.forEachIndexed { index, section ->
-                            section.title?.let { title ->
-                                item(key = "section$index", span = { GridItemSpan(maxLineSpan) }) {
-                                    SectionTitle(title, Modifier.padding(start = 3.dp, top = 8.dp).layoutProbe("music.section.$index"))
+                val scroll = grid.rememberPageHeadSpec(LocalBringIntoViewSpec.current)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+                    LazyVerticalGrid(
+                        mediaGridCells(CardShape.SQUARE, appearance),
+                        state = grid,
+                        contentPadding = PaddingValues(start = side, end = side, bottom = bottomPadding()),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            MusicDetailHeader(header, PlaceholderKind.ARTIST, compactArtwork = 140, onArtist = null, actions = {
+                                MusicActions(memory, store::play, store::shuffle, if (state.instantMix) store::instantMix else null)
+                            })
+                        }
+                        when (state.load) {
+                            LoadState.ERROR -> item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(state.error.orEmpty(), onRetry = store::retry) }
+                            LoadState.LOADING -> {}
+                            LoadState.EMPTY -> item(span = { GridItemSpan(maxLineSpan) }) { EmptyState(T.messages.noItemsAvailable, icon = PlezyIcons.Album) }
+                            LoadState.CONTENT -> state.sections.forEachIndexed { index, section ->
+                                section.title?.let { title ->
+                                    item(key = "section$index", span = { GridItemSpan(maxLineSpan) }) {
+                                        SectionTitle(title, Modifier.padding(start = 3.dp, top = 8.dp).layoutProbe("music.section.$index"))
+                                    }
                                 }
-                            }
-                            itemsIndexed(section.cards, key = { _, card -> card.id }) { cardIndex, card ->
-                                PosterCard(
-                                    card,
-                                    onClick = { store.open(card.id) },
-                                    modifier = Modifier.fillMaxWidth().rememberFocus(memory, card.id).layoutProbe("music.card.$index.$cardIndex"),
-                                    shape = CardShape.SQUARE,
-                                    onLongClick = { store.card(card.id)?.let { menu.open(it, store.menuPlace) } },
-                                )
+                                itemsIndexed(section.cards, key = { _, card -> card.id }) { cardIndex, card ->
+                                    PosterCard(
+                                        card,
+                                        onClick = { store.open(card.id) },
+                                        modifier = Modifier.fillMaxWidth().rememberFocus(memory, card.id).layoutProbe("music.card.$index.$cardIndex"),
+                                        shape = CardShape.SQUARE,
+                                        onLongClick = { store.card(card.id)?.let { menu.open(it, store.menuPlace) } },
+                                    )
+                                }
                             }
                         }
                     }
@@ -172,6 +178,7 @@ private fun RestoreMusicFocus(memory: FocusMemory, load: LoadState, header: Musi
  * An album: the cover, title, artist (opens the artist) and "year · N tracks · length" with Play, Shuffle, Instant
  * Mix and ⋮ (the album's item [menu]), over the track rows with a "Disc N" group header per disc on a multi-disc album.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumScreen(store: AlbumStore, menu: MediaMenu, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by store.state.collectAsState()
@@ -180,54 +187,56 @@ fun AlbumScreen(store: AlbumStore, menu: MediaMenu, onBack: () -> Unit, modifier
         val list = rememberLazyListState()
         MusicScreenHeader(onBack, scrolled = { list.canScrollBackward })
         val header = state.header
+        val scroll = list.rememberPageHeadSpec(LocalBringIntoViewSpec.current)
         when {
             state.load == LoadState.LOADING -> LoadingState()
             header == null -> MusicLoadFailed(state.load, state.error, store::retry)
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = trackListPadding(), end = trackListPadding(), bottom = bottomPadding())) {
-                item {
-                    MusicDetailHeader(
-                        header,
-                        PlaceholderKind.ALBUM,
-                        compactArtwork = 200,
-                        onArtist = if (header.artistLinked) store::openArtist else null,
-                        artistModifier = Modifier.rememberFocus(memory, "artist"),
-                        actions = {
-                            MusicActions(
-                                memory,
-                                store::play,
-                                store::shuffle,
-                                if (state.instantMix) store::instantMix else null,
-                                more = RowAction(PlezyIcons.MoreVert, T.common.options, "music.album.more", Modifier.rememberFocus(memory, "more")) {
-                                    // Without what the row shows: Play, Instant Mix (on the row or in its fold), the download.
-                                    val onRow = setOfNotNull(
-                                        OnRow.PLAY,
-                                        OnRow.INSTANT_MIX.takeIf { state.instantMix },
-                                        OnRow.DOWNLOAD.takeIf { state.download != null },
-                                    )
-                                    store.item?.let { menu.open(it, store.menuPlace, onRow = onRow) }
-                                },
-                            ) {
-                                state.download?.let { DetailDownloadButton(it, store::download, Modifier.layoutProbe("music.album.download")) }
-
-                            }
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                itemsIndexed(state.rows, key = { _, row -> if (row is AlbumRow.Track) row.row.key else "disc${(row as AlbumRow.DiscHeader).disc}" }) { index, row ->
-                    when (row) {
-                        is AlbumRow.DiscHeader -> GroupHeader(row.label)
-                        is AlbumRow.Track -> TrackRow(
-                            row.row,
-                            current = row.row.globalKey == state.playingKey,
-                            playing = state.playing,
-                            onClick = { store.playFrom(row.row.index) },
-                            modifier = Modifier.rememberFocus(memory, row.row.key),
-                            onMenu = { store.track(row.row.index)?.let { menu.open(it, store.menuPlace) } },
+            else -> CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = trackListPadding(), end = trackListPadding(), bottom = bottomPadding())) {
+                    item {
+                        MusicDetailHeader(
+                            header,
+                            PlaceholderKind.ALBUM,
+                            compactArtwork = 200,
+                            onArtist = if (header.artistLinked) store::openArtist else null,
+                            artistModifier = Modifier.rememberFocus(memory, "artist"),
+                            actions = {
+                                MusicActions(
+                                    memory,
+                                    store::play,
+                                    store::shuffle,
+                                    if (state.instantMix) store::instantMix else null,
+                                    more = RowAction(PlezyIcons.MoreVert, T.common.options, "music.album.more", Modifier.rememberFocus(memory, "more")) {
+                                        // Without what the row shows: Play, Instant Mix (on the row or in its fold), the download.
+                                        val onRow = setOfNotNull(
+                                            OnRow.PLAY,
+                                            OnRow.INSTANT_MIX.takeIf { state.instantMix },
+                                            OnRow.DOWNLOAD.takeIf { state.download != null },
+                                        )
+                                        store.item?.let { menu.open(it, store.menuPlace, onRow = onRow) }
+                                    },
+                                ) {
+                                    state.download?.let { DetailDownloadButton(it, store::download, Modifier.layoutProbe("music.album.download")) }
+                                }
+                            },
                         )
+                        Spacer(Modifier.height(8.dp))
                     }
+                    itemsIndexed(state.rows, key = { _, row -> if (row is AlbumRow.Track) row.row.key else "disc${(row as AlbumRow.DiscHeader).disc}" }) { index, row ->
+                        when (row) {
+                            is AlbumRow.DiscHeader -> GroupHeader(row.label)
+                            is AlbumRow.Track -> TrackRow(
+                                row.row,
+                                current = row.row.globalKey == state.playingKey,
+                                playing = state.playing,
+                                onClick = { store.playFrom(row.row.index) },
+                                modifier = Modifier.rememberFocus(memory, row.row.key),
+                                onMenu = { store.track(row.row.index)?.let { menu.open(it, store.menuPlace) } },
+                            )
+                        }
+                    }
+                    if (state.load == LoadState.ERROR) item { ErrorState(state.error.orEmpty(), onRetry = store::retry) }
                 }
-                if (state.load == LoadState.ERROR) item { ErrorState(state.error.orEmpty(), onRetry = store::retry) }
             }
         }
     }
@@ -240,7 +249,8 @@ fun AlbumScreen(store: AlbumStore, menu: MediaMenu, onBack: () -> Unit, modifier
  * each with its item [menu]. Edit mode (Done in the top bar, or Back, leaves it) edits the playlist as the video
  * playlist screen does: a row's handle drags it to a new place (pointer) or, selected, starts move mode (Up and Down move
  * it, Select saves, Back puts it back), its ✕ removes it; Down from Done goes to the first row's handle. Taking focus,
- * a row never leaves the header (artwork, title and actions) cut in half ([WholeHeaderSpec]). Harness names:
+ * a row never leaves the header (artwork, title and actions) cut in half ([WholeHeaderSpec]), and one of the header's
+ * controls brings the list to its top ([PageHeadSpec]). Harness names:
  * `music.playlist`, `music.playlist.<edit|delete|done>`, `music.track.<i>[.handle|.remove]`.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -286,7 +296,7 @@ fun MusicPlaylistScreen(store: MusicPlaylistStore, menu: MediaMenu, onBack: () -
         // Move mode keeps the moving row in view as it goes (the header is the list's first item).
         FollowMovingRow(list, remember(state.rows) { state.rows.map { it.key } }, state.moving, before = 1)
         val platformScroll = LocalBringIntoViewSpec.current
-        val scroll = remember(platformScroll, list) { WholeHeaderSpec(platformScroll, list) }
+        val scroll = list.rememberPageHeadSpec(remember(platformScroll, list) { WholeHeaderSpec(platformScroll, list) })
         when {
             state.load == LoadState.LOADING -> LoadingState()
             header == null -> MusicLoadFailed(state.load, state.error, store::retry)
@@ -349,9 +359,9 @@ fun MusicPlaylistScreen(store: MusicPlaylistStore, menu: MediaMenu, onBack: () -
 }
 
 /**
- * The music playlist list's scrolling for focus, over [platform]'s: where that would leave the header (the list's first
- * item: artwork, title, actions) partly in view, the list goes instead to its top, the header whole, when what takes
- * focus shows whole there, else to just past the header. Focus inside the header keeps [platform]'s scrolling.
+ * The music playlist list's scrolling for focus on its rows, over [platform]'s: where that would leave the header (the
+ * list's first item: artwork, title, actions) partly in view, the list goes instead to its top, the header whole, when
+ * what takes focus shows whole there, else to just past the header. Focus inside the header is [PageHeadSpec]'s.
  */
 @OptIn(ExperimentalFoundationApi::class)
 private class WholeHeaderSpec(private val platform: BringIntoViewSpec, private val list: LazyListState) : BringIntoViewSpec {

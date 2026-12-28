@@ -5,6 +5,7 @@ import com.edde746.plezy.presentation.browse.PlaceholderKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -88,8 +89,9 @@ import com.edde746.plezy.presentation.detail.CollectionStore
 /**
  * A collection's items ([Route.CollectionDetail]) as a folder screen: its backdrop faded behind the top where
  * it has one, its title with Back ([ScreenHeader][com.edde746.plezy.ui.components.ScreenHeader]), then its poster
- * (square for music) beside the meta line ("12 items  ·  1999–2021  ·  PG-13") and the summary (three lines, then
- * More), Play and Shuffle under them (once it has items; the queue's loading dialog with Cancel while it builds), and
+ * (square for music) beside the meta line ("12 items  ·  1999–2021  ·  PG-13"), the summary (three lines, then
+ * More) and Play and Shuffle (once it has items; the queue's loading dialog with Cancel while it builds; under the
+ * poster where the window is too narrow for them beside it), and
  * the grid of its items, loaded in pages ([PagedGridScreen]). Opened from a downloads folder ([CollectionUiState.offline])
  * Mark as watched or unwatched and Delete downloads (asked first; the screen goes back once deleted) take Play's and
  * Shuffle's place. Its messages (an empty or failed play) show as toasts. Focus starts on the first item; Up from the
@@ -225,33 +227,46 @@ private fun FolderBackdrop(key: Any, backdrops: List<Artwork>) {
 private const val BACKDROP_ALPHA = 0.3f
 private const val BACKDROP_FADE = 0.6f
 
-/** The poster beside the meta line and the summary, with [actions] under both. */
+/**
+ * The poster beside the meta line, the summary and [actions], so the first titles show under it; where the column beside
+ * the poster would be narrower than [ActionsBesideWidth] (a phone held upright), [actions] in a row under both.
+ */
 @Composable
 private fun CollectionHeader(state: CollectionUiState, shape: CardShape, memory: FocusMemory, modifier: Modifier, actions: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier
-                    .width(rowCardWidth(shape))
-                    .aspectRatio(shape.aspectRatio)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(PlezyColors.SurfaceHigh),
-            ) {
-                RemoteImage(
-                    state.poster,
-                    contentDescription = null,
-                    modifier = Modifier.matchParentSize(),
-                    error = { ArtworkPlaceholder(PlaceholderKind.COLLECTION) },
-                )
+    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)) {
+        val poster = rowCardWidth(shape)
+        val shown = state.canPlay || state.offline != null
+        val beside = maxWidth - poster - 16.dp >= ActionsBesideWidth
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(
+                    Modifier
+                        .width(poster)
+                        .aspectRatio(shape.aspectRatio)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(PlezyColors.SurfaceHigh),
+                ) {
+                    RemoteImage(
+                        state.poster,
+                        contentDescription = null,
+                        modifier = Modifier.matchParentSize(),
+                        error = { ArtworkPlaceholder(PlaceholderKind.COLLECTION) },
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.metaLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted) }
+                    state.summary?.let { Overview(it, state.title, memory, up = null, Modifier.widthIn(max = 720.dp)) }
+                    // The header's 16 dp over the buttons, the column's 8 dp included.
+                    if (shown && beside) Box(Modifier.padding(top = 8.dp)) { actions() }
+                }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.metaLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted) }
-                state.summary?.let { Overview(it, state.title, memory, up = null, Modifier.widthIn(max = 720.dp)) }
-            }
+            if (shown && !beside) actions()
         }
-        if (state.canPlay || state.offline != null) actions()
     }
 }
+
+/** The narrowest column beside the poster that takes the buttons. */
+private val ActionsBesideWidth = 320.dp
 
 /**
  * The collection's [FoldingActionRow]: Play and a round Shuffle; a downloads folder's watched toggle (once it has items)
