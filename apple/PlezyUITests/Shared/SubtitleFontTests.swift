@@ -7,8 +7,9 @@ import UIKit
 /// server. Each test shoots what it reaches; the subtitles' shots are the evidence of the font, looked at by eye.
 /// - `PLEZY_SYSTEM_FONT`: a system family the page lists (on Apple TV, without it, the first one listed).
 /// - `PLEZY_FONT_FILE` and `PLEZY_FONT_FAMILY` (iPhone, iPad and Mac): a font file on the Mac running the tests and its
-///   family, which Add Font File… imports. The Mac's open dialog goes to the file by its path; on a simulator the file is
-///   first copied into On My iPhone, the Files app's own storage in the simulator's data, where the picker finds it.
+///   family, which Add Font File… imports. The Mac's open dialog goes to the file by its path; on a simulator the picker
+///   finds it by its name in On My iPhone, the Files app's own storage in the simulator's data, where the harness has put
+///   it before the tests (the tests' runner may not write there).
 /// - `PLEZY_SENTENCE_PLAY` (`--dev-play`'s `<server>:<item>`): an English forced SRT track shown by default, with cues
 ///   at 0:05 to 0:08 at the bottom and 0:15 to 0:18 at the top (Codec Many Tracks).
 /// - `PLEZY_SCRIPTS_PLAY`: one forced SRT cue in nine scripts, Chinese, Japanese and Korean among them, from 0:00.5 to
@@ -169,9 +170,8 @@ final class SubtitleFontTests: PlezyUITestCase {
     private func importFont(_ path: String) {
         let add = reveal("settings.row.add")
         #if os(iOS)
-        let name = placeOnMyIPhone(path)
         add.tap()
-        pickInDocumentPicker(name)
+        pickInDocumentPicker((path as NSString).lastPathComponent)
         #else
         add.click()
         // The open panel (another process's window, which may not show in the app's tree), its Go to Folder field, the
@@ -202,33 +202,6 @@ final class SubtitleFontTests: PlezyUITestCase {
     #endif
 
     #if os(iOS)
-    /// Copies the file at `path` (on the Mac) into On My iPhone: the File Provider Storage folder of the simulator's
-    /// `group.com.apple.FileProvider.LocalStorage` app group, beside this runner's container (each group's container
-    /// names its group in its metadata). Returns the file's name.
-    private func placeOnMyIPhone(_ path: String) -> String {
-        let source = URL(fileURLWithPath: path)
-        let files = FileManager.default
-        // The runner's home is <simulator>/data/Containers/Data/Application/<id>.
-        let containers = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let groups = (try? files.contentsOfDirectory(at: containers.appendingPathComponent("Shared/AppGroup"), includingPropertiesForKeys: nil)) ?? []
-        let local = groups.first { group in
-            let metadata = NSDictionary(contentsOf: group.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist"))
-            return metadata?["MCMMetadataIdentifier"] as? String == "group.com.apple.FileProvider.LocalStorage"
-        }
-        guard let storage = local?.appendingPathComponent("File Provider Storage"), files.fileExists(atPath: storage.path) else {
-            fail("no On My iPhone storage in \(containers.path)")
-            return source.lastPathComponent
-        }
-        let target = storage.appendingPathComponent(source.lastPathComponent)
-        try? files.removeItem(at: target)
-        do {
-            try files.copyItem(at: source, to: target)
-        } catch {
-            fail("couldn't copy \(path) to \(target.path): \(error)")
-        }
-        return source.lastPathComponent
-    }
-
     /// Picks the file `name` in On My iPhone (On My iPad) in the document picker: iPhone's under its Browse tab, iPad's in
     /// the picker's sidebar of locations.
     private func pickInDocumentPicker(_ name: String) {
