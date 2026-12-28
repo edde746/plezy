@@ -279,7 +279,8 @@ private class IgnoreHeldSelectNode :
  * text (an addon's or a person's), which takes its direction from its first letter ([contentDirection]). [leading] (a
  * profile's avatar) takes the icon's place everywhere; [trailing] follows the label (a lock). An entry with [children]
  * is a submenu: picking it shows them in its place, under a row back to the menu it is in (on TV the sheet's title and
- * Back); [onClick] is not called. A [keepsOpen] entry (a switch's) leaves the menu open when picked. Not
+ * Back); [onClick] is not called. A child that [startsGroup] follows a divider there (a sort's orders after its
+ * directions). A [keepsOpen] entry (a switch's) leaves the menu open when picked. Not
  * [enabled], it takes no press. [widthOf]: the labels it can change to while the menu is open; its row holds the size
  * of the largest.
  */
@@ -295,6 +296,7 @@ class ItemMenuEntry(
     val leading: (@Composable () -> Unit)? = null,
     val trailing: (@Composable () -> Unit)? = null,
     val children: List<ItemMenuEntry> = emptyList(),
+    val startsGroup: Boolean = false,
     val keepsOpen: Boolean = false,
     val enabled: Boolean = true,
     val widthOf: List<String> = emptyList(),
@@ -544,9 +546,15 @@ private class MenuPages {
         var page = MenuPage(null, sections, probe)
         for (index in path) {
             val entry = page.sections.flatMap { it.entries }.getOrNull(index)?.takeIf { it.children.isNotEmpty() } ?: return MenuPage(null, sections, probe)
-            page = MenuPage(entry, listOf(ItemMenuSection(null, entry.children)), "${page.probe}.${entry.probe ?: index}")
+            page = MenuPage(entry, groups(entry.children), "${page.probe}.${entry.probe ?: index}")
         }
         return page
+    }
+
+    /** A submenu's [children] as sections, a new one at each child that [ItemMenuEntry.startsGroup]. */
+    private fun groups(children: List<ItemMenuEntry>): List<ItemMenuSection> {
+        val starts = children.indices.filter { it == 0 || children[it].startsGroup }
+        return starts.mapIndexed { at, start -> ItemMenuSection(null, children.subList(start, starts.getOrElse(at + 1) { children.size })) }
     }
 }
 
