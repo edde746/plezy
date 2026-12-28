@@ -121,7 +121,7 @@ internal object ThirdPartyNotices {
     /** The folders of mpv-android's AAR's assets/licenses/, which ThirdPartyLicenseFilesTest checks against the pinned AAR. */
     private val mpvAndroidFolders = listOf(
         "mpv", "ffmpeg", "libass", "libplacebo", "dav1d", "openssl", "freetype", "fribidi", "harfbuzz", "libunibreak", "lua",
-        "libdovi", "rust-std", "libc++", "mpv-android",
+        "libxml2", "uchardet", "libiconv", "libdovi", "rust-std", "libc++", "mpv-android",
     )
 
     /**

@@ -199,6 +199,8 @@ internal class AndroidPlaybackOutput(
         val pinned = window()?.attributes?.preferredDisplayModeId ?: 0
         restore()
         if (content == null || pinned == 0 || content.id == initial?.id) return
+        // The engine's frame-rate vote outlives a hold and would keep the display on the content's mode.
+        engine.withdrawFrameRateVote()
         val left = ModeSwitch.awaitLeft(shown, content.id)
         Log.i(TAG, if (left) "Display left mode ${content.id} before the exit: mode ${shown.value?.id}" else "Display still on mode ${content.id} at the exit")
     }
