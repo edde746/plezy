@@ -831,7 +831,6 @@ struct DetailSeasonChips: View {
     }
 }
 
-/// Focus moving into a group lands on `key` (the selected season chip, the first linked name).
 private struct SelectedChipFocus: ViewModifier {
     let focus: FocusState<String?>.Binding?
     let key: String?
@@ -1143,7 +1142,7 @@ struct DetailInformation: View {
     var id = "detail.info"
     /// A name's page (`MediaDetailStore.personRoute`, asked as a cast card asks it); nil: every name is plain.
     var personRoute: ((MediaRole) -> RoutePerson?)?
-    /// The page's focus, which the names take as `<id>.<i>` (Apple TV): moving into them lands on the first.
+    /// The page's focus, which the names take as `<id>.<i>` (Apple TV), so focus comes back to the one opened.
     var focus: FocusState<String?>.Binding?
 
     @Environment(\.formFactor) private var formFactor
@@ -1227,7 +1226,6 @@ private struct DetailInfoLinks: View {
                 }
             }
         }
-        .modifier(SelectedChipFocus(focus: focus, key: routes.firstIndex { $0 != nil }.map { "\(id).\($0)" }))
         #else
         FlowLayout(spacing: 0, lineSpacing: 2) {
             ForEach(Array(links.enumerated()), id: \.offset) { index, link in
