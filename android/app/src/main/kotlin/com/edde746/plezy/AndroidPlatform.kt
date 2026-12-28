@@ -20,6 +20,8 @@ import android.os.PersistableBundle
 import android.os.Process
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -365,6 +367,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
                 factory = {
                     MpvVideoView(it).apply {
                         setEngine((engine as PlezyMpvEngine).mpv)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) redrawAfterVideoResize()
                         onPictureChanged = { width, height -> activityPictureInPicture?.onPicture(width, height) { pictureBoundsInWindow() } }
                     }
                 },
@@ -647,3 +650,22 @@ internal fun assistsThroughControls(touchExploration: Boolean, services: List<As
 private const val SPOKEN_FEEDBACK = AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE
 
 private const val CONTENT_EVENTS = AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+
+/**
+ * Draws the window once more after the video SurfaceView (the view's first child) changes size. Compose lays the view
+ * out while the window draws, so the SurfaceView's new crop and destination frame miss that frame and wait for the
+ * window's next one (Android 12 and later), while its new position goes out with the current frame. A player window
+ * with nothing else to draw (the controls hidden) has no next frame, and the compositor kept scaling the picture to
+ * the old size at the new position, a 2.40:1 film stretched to 16:9, until the controls came up. Before Android 12
+ * the SurfaceView applies its geometry at once.
+ */
+private fun MpvVideoView.redrawAfterVideoResize() {
+    (getChildAt(0) as SurfaceView).holder.addCallback(object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+            postInvalidateOnAnimation()
+
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+    })
+}
