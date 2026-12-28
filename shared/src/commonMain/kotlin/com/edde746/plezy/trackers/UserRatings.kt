@@ -48,6 +48,9 @@ class ItemRatings internal constructor(
      */
     suspend fun target(): RatingTarget? = resolver?.resolveForRating(item)
 
+    /** `false` when the anime mapping couldn't be loaded for the last [target]: a missing anime id is unknown, not absent. */
+    val animeIdsLoaded: Boolean get() = resolver?.lastLackedAnimeMappings != true
+
     /**
      * [account]'s score of [target], or `null` for none.
      *

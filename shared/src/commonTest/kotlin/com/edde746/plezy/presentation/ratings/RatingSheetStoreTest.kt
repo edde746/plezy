@@ -34,6 +34,9 @@ import kotlinx.coroutines.launch
 private class SheetResolver(var target: suspend (MediaItem) -> RatingTarget?) : TrackerIdResolver {
     var asks = 0
     var cleared = 0
+    var mappingsLoaded = true
+
+    override val lastLackedAnimeMappings: Boolean get() = !mappingsLoaded
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? {
         asks++
@@ -150,6 +153,30 @@ class RatingSheetStoreTest {
 
         assertTrue(store.state.value.trackers.all { it.status == notLoaded && !it.loading }, "no row may keep loading")
         fixture.close()
+    }
+
+    @Test
+    fun animeRowsCouldNotLoadWhileTheAnimeMappingIsMissingAndTheNextOpeningLooksAgain() = runTest {
+        resolver.target = { target.copy(anime = null) }
+        resolver.mappingsLoaded = false
+        val (fixture, store) = sheet(seed = { tracker(TrackerService.TRAKT).scores["movie imdb=tt1"] = 8 })
+        runCurrent()
+
+        assertEquals(notLoaded, store.tracker(TrackerService.MYANIMELIST).status, "nothing could be looked up")
+        assertEquals(notLoaded, store.tracker(TrackerService.ANILIST).status)
+        assertEquals(8, store.tracker(TrackerService.TRAKT).value, "a tracker without anime ids still loads")
+        assertNull(store.tracker(TrackerService.TRAKT).status)
+        store.release()
+        fixture.close()
+
+        resolver.mappingsLoaded = true
+        val (again, reopened) = sheet()
+        runCurrent()
+
+        assertEquals(2, resolver.asks, "the next opening looks the ids up again")
+        assertEquals(notAvailable, reopened.tracker(TrackerService.MYANIMELIST).status, "the mapping has no entry")
+        assertEquals(notAvailable, reopened.tracker(TrackerService.ANILIST).status)
+        again.close()
     }
 
     @Test

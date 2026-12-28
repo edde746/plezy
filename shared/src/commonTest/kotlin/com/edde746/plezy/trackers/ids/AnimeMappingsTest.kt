@@ -1,6 +1,11 @@
 package com.edde746.plezy.trackers.ids
 
+import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.ExternalIds
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
@@ -74,7 +79,7 @@ class AnimeMappingsTest {
 
     private val file get() = Path(directory, AnimeMappings.FILE_NAME)
 
-    private suspend fun AnimeMappings.bebop() = lookup(movie = false, anidb = 23, tvdb = null, tmdb = null, imdb = null).singleOrNull()?.mal
+    private suspend fun AnimeMappings.bebop() = lookup(movie = false, anidb = 23, tvdb = null, tmdb = null, imdb = null)?.singleOrNull()?.mal
 
     @Test
     fun theFirstLookupDownloadsOnceForEveryCallerAndASameDayRelaunchAsksNothing() = runTest {
@@ -129,6 +134,24 @@ class AnimeMappingsTest {
     }
 
     @Test
+    fun aRatingResolvedWhileTheMappingFailedToLoadSaysSoAndTheNextOneFindsTheEntry() = runTest {
+        SystemFileSystem.createDirectories(directory)
+        SystemFileSystem.sink(file).buffered().use { it.writeString("not a packed list") }
+        val mappings = mappings()
+        val server = FakeMediaBackend("s1").apply { externalIds = { ExternalIds(anidb = 23) } }
+        val show = MediaItem(id = "show-1", backend = BackendKind.PLEX, kind = MediaKind.SHOW)
+
+        val first = MediaTrackerIdResolver(server, { true }, mappings, mappings)
+        assertNull(first.resolveForRating(show)?.anime?.mal)
+        assertTrue(first.lastLackedAnimeMappings, "the copy didn't decode: nothing could be looked up")
+        assertEquals(emptyList(), requests, "the same resolution loads nothing more")
+
+        val next = MediaTrackerIdResolver(server, { true }, mappings, mappings)
+        assertEquals(1, next.resolveForRating(show)?.anime?.mal)
+        assertFalse(next.lastLackedAnimeMappings)
+    }
+
+    @Test
     fun theFirstDownloadDeletesTheFilesEarlierReleasesKept() = runTest {
         SystemFileSystem.createDirectories(directory)
         for (name in listOf("anime-list-mini.json", "anime-list.xml")) SystemFileSystem.sink(Path(directory, name)).buffered().use { it.writeString("[]") }
@@ -162,7 +185,7 @@ class AnimeMappingsTest {
         mappings.refreshIfDue()
         assertEquals("\"v2\"", settings.value(AppSettings.animeMappingsEtag))
         assertNull(mappings.bebop())
-        assertEquals(100, mappings.lookup(movie = true, anidb = 7, tvdb = null, tmdb = null, imdb = null).single().mal)
+        assertEquals(100, mappings.lookup(movie = true, anidb = 7, tvdb = null, tmdb = null, imdb = null)?.single()?.mal)
         assertTrue(next.contentEquals(SystemFileSystem.source(file).buffered().use { it.readByteArray() }))
 
         // A failed check changes nothing but the time of the check.
@@ -170,7 +193,7 @@ class AnimeMappingsTest {
         answer = { Triple(500, ByteArray(0), null) }
         mappings.refreshIfDue()
         assertEquals("\"v2\"", settings.value(AppSettings.animeMappingsEtag))
-        assertEquals(100, mappings.lookup(movie = true, anidb = 7, tvdb = null, tmdb = null, imdb = null).single().mal)
+        assertEquals(100, mappings.lookup(movie = true, anidb = 7, tvdb = null, tmdb = null, imdb = null)?.single()?.mal)
         assertEquals(clock.now, settings.value(AppSettings.animeMappingsLastCheck))
     }
 

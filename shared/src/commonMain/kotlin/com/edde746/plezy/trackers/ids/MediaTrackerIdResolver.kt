@@ -54,7 +54,12 @@ internal class MediaTrackerIdResolver(
         val match: AnimeEpisodeMatch? = null,
         /** Named by the server's AniDB id alone, the mapping having no row for it yet: looked up again next time. */
         val unmapped: Boolean = false,
+        /** The mapping couldn't be loaded, so its anime ids are unknown: looked up again next time. */
+        val mappingsMissing: Boolean = false,
     )
+
+    override var lastLackedAnimeMappings: Boolean = false
+        private set
 
     override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? {
         val resolution = cached(movie.id) { build(externalIds(movie.id), season = null, episode = null, isMovie = true) }
@@ -149,11 +154,16 @@ internal class MediaTrackerIdResolver(
 
     /** The cached resolution of [key], else [build]'s, cached (`null` too) unless it lacked the mappings it wanted. */
     private suspend fun cached(key: String, build: suspend () -> Resolution?): Resolution? {
-        val anime = needsAnimeIds()
-        val slot = key to anime
-        cache.value.let { if (slot in it) return it[slot] }
-        val resolution = build()
-        if ((!anime || fribb.available) && resolution?.unmapped != true) cache.update { it + (slot to resolution) }
+        val slot = key to needsAnimeIds()
+        val known = cache.value
+        val resolution = if (slot in known) {
+            known[slot]
+        } else {
+            build().also { built ->
+                if (built?.mappingsMissing != true && built?.unmapped != true) cache.update { it + (slot to built) }
+            }
+        }
+        lastLackedAnimeMappings = resolution?.mappingsMissing == true
         return resolution
     }
 
@@ -164,7 +174,7 @@ internal class MediaTrackerIdResolver(
         // An AniDB-only item has no other name a tracker takes: Simkl's own entry is in the mapping too.
         if (!needsAnimeIds() && ids.hasCatalogIds) return withoutAnimeIds(ids)
         val anidb = usableAnidb(ids, if (isMovie) null else season)
-        val rows = fribb.lookup(isMovie, anidb, ids.tvdb, ids.tmdb, ids.imdb)
+        val rows = fribb.lookup(isMovie, anidb, ids.tvdb, ids.tmdb, ids.imdb) ?: return withoutMappings(ids, anidb)
         val match = if (isMovie || season == null || episode == null) null else episodeMatch(ids, season, episode)
         // An AniDB special (season 0 on AniDB) sits beside its entry's regular episodes: written as progress, its
         // number would rewind or complete the series. Trackers that take the episode by its external ids still do.
@@ -175,11 +185,20 @@ internal class MediaTrackerIdResolver(
     }
 
     /**
-     * An AniDB-only item the mapping names no list entry for (no row, or the mapping couldn't be read): Simkl takes the
+     * An AniDB-only item the mapping names no list entry for: Simkl takes the
      * [anidb] id itself. `null` when that id doesn't describe what plays ([usableAnidb]).
      */
     private fun nativeAnidb(ids: ExternalIds, anidb: Int?): Resolution? =
         anidb?.let { Resolution(ids, AnimeIds(anidb = it), unmapped = true) }
+
+    /**
+     * The ids while the mapping couldn't be loaded: no anime list entry, Simkl's [anidb] for an AniDB-only item
+     * ([nativeAnidb]). Nothing more is looked up, which would load the mapping anew and mix its answer with this one's.
+     */
+    private fun withoutMappings(ids: ExternalIds, anidb: Int?): Resolution? = when {
+        ids.hasCatalogIds -> Resolution(ids, anime = null, mappingsMissing = true)
+        else -> anidb?.let { Resolution(ids, AnimeIds(anidb = it), unmapped = true, mappingsMissing = true) }
+    }
 
     /**
      * The ids without anime ids: for trackers that never use them, and an episode no anime entry counts. `null` for an
@@ -200,7 +219,7 @@ internal class MediaTrackerIdResolver(
                 !needsAnimeIds() && ids.hasCatalogIds -> withoutAnimeIds(ids)
                 else -> {
                     val anidb = usableAnidb(ids, season)
-                    val rows = fribb.lookup(false, anidb, ids.tvdb, ids.tmdb, ids.imdb)
+                    val rows = fribb.lookup(false, anidb, ids.tvdb, ids.tmdb, ids.imdb) ?: return@cached withoutMappings(ids, anidb)
                     val entries = if (season == null) animeIdsForShow(ids) else animeIdsForSeason(ids, season)
                     // One Anime-Lists entry names the row; several are ambiguous; none leaves it to Fribb's seasons.
                     val row = when (entries.size) {

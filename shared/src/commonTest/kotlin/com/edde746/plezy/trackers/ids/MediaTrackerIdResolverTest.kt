@@ -22,12 +22,13 @@ class MediaTrackerIdResolverTest {
         var lookups = 0
         var lastAnidb: Int? = null
         var lastMovie: Boolean? = null
-        override var available = true
+        var available = true
 
-        override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> {
+        override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow>? {
             lookups++
             lastAnidb = anidb
             lastMovie = movie
+            if (!available) return null
             if (anidb != null) rows.firstOrNull { it.anidb == anidb }?.let { return listOf(it) }
             if (tvdb == null && tmdb == null && imdb == null) return emptyList()
             return rows
