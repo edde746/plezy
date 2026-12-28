@@ -748,6 +748,7 @@
     "favorited": "즐겨찾기됨",
     "saved": "저장됨",
     "notAvailable": "일치 항목 없음",
+    "notLoaded": "평점을 불러올 수 없습니다",
     "noConnectedServices": "평가하려면 설정에서 서비스를 연결하세요."
   },
   "accessibility": {
@@ -1217,6 +1218,8 @@
     "analysisStarted": "\"${title}\" 분석 시작됨",
     "failedToAnalyze": "미디어 라이브러리 분석 실패: ${error}",
     "noLibrariesFound": "미디어 라이브러리 없음",
+    "sessionExpiredOne": "${name}에 다시 로그인하여 라이브러리를 확인하세요.",
+    "sessionExpiredMany": "${names}에 다시 로그인하여 라이브러리를 확인하세요.",
     "allLibrariesHidden": "모든 라이브러리가 숨겨졌습니다",
     "hiddenLibrariesCount": "숨겨진 라이브러리 (${count})",
     "thisLibraryIsEmpty": "이 미디어 라이브러리는 비어 있습니다",
@@ -1291,6 +1294,7 @@
       "criticRating": "평론가 평점",
       "userRating": "사용자 평점",
       "datePlayed": "재생일",
+      "dateViewed": "시청일",
       "playCount": "재생 횟수",
       "productionYear": "제작 연도",
       "runtime": "재생 시간",
@@ -1372,7 +1376,8 @@
   },
   "startup": {
     "failedTitle": "Plezy를 시작하지 못했습니다",
-    "windowFailed": "Plezy 창을 열지 못했습니다. Linux에서는 Wayland 세션이, Windows에서는 Direct3D 12를 지원하는 그래픽 카드가 필요합니다.",
+    "windowFailedLinux": "Plezy 창을 열지 못했습니다. Wayland 세션이 필요합니다.",
+    "windowFailedWindows": "Plezy 창을 열지 못했습니다. Direct3D 12를 지원하는 그래픽 카드가 필요합니다.",
     "failedBody": "시작 중 문제가 발생했습니다. 아래 세부 정보에서 실패 원인을 확인할 수 있습니다.",
     "phaseLabel": "단계",
     "copyDetails": "세부 정보 복사",

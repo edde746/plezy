@@ -6,7 +6,6 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AccountsHost
 import com.edde746.plezy.presentation.onboarding.ConfirmUi
 import com.edde746.plezy.presentation.onboarding.PinPrompter
-import com.edde746.plezy.presentation.onboarding.profileSwitchBusy
 import com.edde746.plezy.presentation.onboarding.profileSwitchFailure
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
@@ -53,15 +52,13 @@ enum class UserMenuAction {
 
 /**
  * Home's user menu: the button shows [active]'s avatar (none: the account icon); the menu lists the other [profiles],
- * then [actions]. [switching] covers the screen with "Switching profile…" and disables the menu; [confirm] is Log out's
- * question; [message] a snackbar to show once. The profile menus of the bar, the rail and the sidebar list
- * [leadingActions], the [profiles], then [trailingActions].
+ * then [actions]. [confirm] is Log out's question; [message] a snackbar to show once. The profile menus of the bar, the
+ * rail and the sidebar list [leadingActions], the [profiles], then [trailingActions].
  */
 data class UserMenuUiState(
     val active: UserMenuProfile? = null,
     val profiles: List<UserMenuProfile> = emptyList(),
     val actions: List<UserMenuAction> = UserMenuAction.entries,
-    val switching: Boolean = false,
     val confirm: ConfirmUi? = null,
     val message: String? = null,
 ) {
@@ -77,7 +74,8 @@ data class UserMenuUiState(
 /**
  * Home's user menu (the toolbar's last action). A profile switches to it, its PIN asked through [pins]; Manage profiles
  * opens the profile picker, Settings [openSettings]; Log out asks first, then logs out of every profile with its
- * integrations ([ProfileRemoval.logOutAll]) and goes back to the sign-in. Nothing acts while a switch runs.
+ * integrations ([ProfileRemoval.logOutAll]) and goes back to the sign-in. Nothing acts while a switch runs; the app's
+ * cover ([com.edde746.plezy.app.ProfileSession.covered]) shows it.
  */
 class UserMenuStore(
     private val profiles: ProfileServices,
@@ -97,7 +95,7 @@ class UserMenuStore(
 
     // Seeded from the profiles as they are now, so a screen that opens with the store draws the profile at once.
     private val mutableState = MutableStateFlow(UserMenuUiState(active = profiles.active.value?.let(::entry), profiles = others.map(::entry)))
-    private val switchingTo = MutableStateFlow(false)
+    private var switchingTo = false
 
     val state: StateFlow<UserMenuUiState> = mutableState.asStateFlow()
 
@@ -115,9 +113,6 @@ class UserMenuStore(
                 publish(profiles.profiles.value, profiles.active.value)
             }
         }
-        scope.launch {
-            profileSwitchBusy(switchingTo, profiles, pins).collect { switching -> mutableState.update { it.copy(switching = switching) } }
-        }
     }
 
     private fun othersOf(all: List<Profile>, active: Profile?) = all.filter { it.id != active?.id }
@@ -129,9 +124,9 @@ class UserMenuStore(
 
     /** Switches to profile [id], asking its PIN where one guards it. */
     fun switchTo(id: String) {
-        if (switchingTo.value) return
+        if (switchingTo) return
         val profile = others.firstOrNull { it.id == id } ?: return
-        switchingTo.value = true
+        switchingTo = true
         scope.launch {
             val result = try {
                 profiles.switchProfile(profile, pins::ask)
@@ -141,14 +136,14 @@ class UserMenuStore(
                 Log.e(TAG, e) { "Switching to ${profile.id} failed" }
                 ProfileSwitchResult.FAILED
             } finally {
-                switchingTo.value = false
+                switchingTo = false
             }
             profileSwitchFailure(result, profile)?.let { message -> mutableState.update { it.copy(message = message) } }
         }
     }
 
     fun act(action: UserMenuAction) {
-        if (mutableState.value.switching) return
+        if (profiles.switching.value) return
         when (action) {
             UserMenuAction.MANAGE_PROFILES -> host.open(Route.ProfilePicker(required = false, manage = true))
             UserMenuAction.SETTINGS -> openSettings()

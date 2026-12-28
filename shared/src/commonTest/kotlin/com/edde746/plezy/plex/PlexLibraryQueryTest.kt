@@ -30,6 +30,7 @@ class PlexLibraryQueryTest {
     fun `sort direction rides as a suffix`() {
         assertEquals("titleSort:asc", single(LibraryQuery(sort = LibrarySort("titleSort", LibrarySortDirection.ASCENDING)), "sort"))
         assertEquals("addedAt:desc", single(LibraryQuery(sort = LibrarySort("addedAt")), "sort"))
+        assertEquals("lastViewedAt:desc", single(LibraryQuery(sort = LibrarySort("lastViewedAt")), "sort"))
     }
 
     @Test

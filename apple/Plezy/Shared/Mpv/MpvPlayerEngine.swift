@@ -289,7 +289,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 request: request, streamBufferCap: MpvLoad.shared.MAX_STREAM_BUFFER_BYTES, uncachedRoots: uncachedRoots,
                 cacheForced: userConfig.get(name: "cache") == "yes"
             ),
-            headerFields: MpvLoad.shared.headerFields(headers: request.headers)
+            headerFields: request.headers.isEmpty ? nil : MpvLoad.shared.headerFields(headers: request.headers)
         )
         queue.async { [self] in
             guard !released else { return }
@@ -309,11 +309,16 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             // file opens (`complete`); one it refuses refuses the load (`refuse`), and nothing opens, but for a playback
             // default (`MpvLoad.refusalFailsLoad`), whose refusal is only logged.
             setValues(file, load: id)
-            setHeaders(file.headerFields) { [self] error in
+            let headersSet: (MpvError?) -> Void = { [self] error in
                 if let error { return answer(error, load: id) }
                 // The load's last value is in, and mpv refused none before it: the load hasn't failed, nor was it stopped.
                 guard id == lifecycle.state.loadId, lifecycle.state.error == nil, id != stoppedLoad else { return }
                 open(load: id, file: file)
+            }
+            if let headerFields = file.headerFields {
+                core.setProperty("http-header-fields", headerFields, completion: headersSet)
+            } else {
+                core.command(MpvLoad.shared.CLEAR_HEADERS, completion: headersSet)
             }
             publish()
         }
@@ -1006,7 +1011,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         guard !released, let file = openedFile, lifecycle.reload(reload: reload) else { return }
         let load = lifecycle.state.loadId
         setValues(file)
-        setHeaders(file.headerFields) { [self] error in answer(error, load: nil) }
+        if let headerFields = file.headerFields {
+            setProperty("http-header-fields", headerFields)
+        } else {
+            command(MpvLoad.shared.CLEAR_HEADERS)
+        }
         core.loadfile([file.url, "replace"]) { [self] result in
             switch result {
             case let .success(entry): entries.issued(loadId: load, entry: entry)
@@ -1021,16 +1030,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private func setProperty(_ name: String, _ value: String, load: Int64? = nil) {
         guard core.isRunning else { return }
         core.setProperty(name, value) { [self] error in answer(error, load: load) }
-    }
-
-    /// The file's request headers as mpv's `http-header-fields`; none empties the list (`MpvLoad.CLEAR_HEADERS`), since
-    /// mpv reads an empty text as one blank header line, which ends every request's headers before a link's password.
-    private func setHeaders(_ fields: String, completion: @escaping (MpvError?) -> Void) {
-        if fields.isEmpty {
-            core.command(MpvLoad.shared.CLEAR_HEADERS, completion: completion)
-        } else {
-            core.setProperty("http-header-fields", fields, completion: completion)
-        }
     }
 
     /// An app write after mpv started: skipped where a line of the user's mpv.conf sets `name`
@@ -1428,12 +1427,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
 }
 
-/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`).
+/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`);
+/// `headerFields` nil without headers: mpv's list is emptied then (`MpvLoad.CLEAR_HEADERS`), since mpv reads an empty
+/// value as one blank header line, which ends every request's headers before a URL's user:password.
 private struct LoadFile {
     let url: String
     let decodingOptions: [String: String]
     let fileProperties: [String: String]
-    let headerFields: String
+    let headerFields: String?
 }
 
 /// A stats reading under way (`MpvPlayerEngine.readStats`): the answers so far and what it still waits for.

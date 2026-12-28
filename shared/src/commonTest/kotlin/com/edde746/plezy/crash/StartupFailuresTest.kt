@@ -110,6 +110,15 @@ class StartupFailuresTest {
     }
 
     @Test
+    fun `a locked keyring is never sent`() = runTest {
+        store.record(record().copy(phase = StartupPhase.CREDENTIALS))
+        var sent = false
+        store.flush(optedIn = true, canEverReport = true) { sent = true; true }
+        assertFalse(sent)
+        assertEquals(StartupPhase.CREDENTIALS, store.peek()?.phase)
+    }
+
+    @Test
     fun `marking reported never overwrites a newer failure`() = runTest {
         val first = record("first")
         store.record(first)

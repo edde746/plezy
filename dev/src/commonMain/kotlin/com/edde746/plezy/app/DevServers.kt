@@ -6,6 +6,9 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.profiles.BootRoute
+import com.edde746.plezy.profiles.LocalProfile
+import com.edde746.plezy.profiles.ProfileConnection
+import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.profiles.MediaBrowserAddResult
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.profiles.mediaBrowser
@@ -55,6 +58,28 @@ data class DevServer(val dialect: MediaBrowserDialect, val username: String, val
  * the device is offline: they aren't fetched).
  */
 class DevServerSession(val connection: JellyfinConnection, val libraries: List<MediaLibrary>)
+
+/**
+ * Adds the local profile "Second" (id `dev-second`) on [session]'s user and a Jellyfin server at [url] that nobody
+ * signed in to (a made-up machine, user and token): a switch to it waits for that server's answer.
+ */
+suspend fun AppSession.addDevSecondProfile(session: DevServerSession, url: String) {
+    graph.data.profiles.upsert(LocalProfile(id = "dev-second", displayName = "Second", createdAt = 0))
+    val made = JellyfinConnection(
+        id = "dev-second-server/second",
+        baseUrl = url,
+        serverName = "Second server",
+        serverMachineId = "dev-second-server",
+        userId = "second",
+        userName = "Second",
+        accessToken = "dev-second",
+        deviceId = session.connection.deviceId,
+        createdAt = 0,
+    )
+    servers.connections.upsert(made.stored())
+    servers.bindings.upsert(ProfileConnection("dev-second", session.connection.id, session.connection.accessToken, session.connection.userId, isDefault = true))
+    servers.bindings.upsert(ProfileConnection("dev-second", made.id, made.accessToken, made.userId))
+}
 
 /**
  * Signs this session into [servers], in order, once its profiles have started: each user signs in by name and is added

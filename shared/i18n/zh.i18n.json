@@ -748,6 +748,7 @@
     "favorited": "已收藏",
     "saved": "已保存",
     "notAvailable": "未找到匹配项",
+    "notLoaded": "无法加载评分",
     "noConnectedServices": "在设置中连接服务，即可在此评分。"
   },
   "accessibility": {
@@ -1217,6 +1218,8 @@
     "analysisStarted": "已开始分析“${title}”",
     "failedToAnalyze": "无法分析媒体库：${error}",
     "noLibrariesFound": "未找到媒体库",
+    "sessionExpiredOne": "请重新登录 ${name}，以查看其媒体库。",
+    "sessionExpiredMany": "请重新登录 ${names}，以查看它们的媒体库。",
     "allLibrariesHidden": "所有媒体库已隐藏",
     "hiddenLibrariesCount": "已隐藏的媒体库 (${count})",
     "thisLibraryIsEmpty": "此媒体库为空",
@@ -1291,6 +1294,7 @@
       "criticRating": "影评人评分",
       "userRating": "用户评分",
       "datePlayed": "播放日期",
+      "dateViewed": "观看日期",
       "playCount": "播放次数",
       "productionYear": "制作年份",
       "runtime": "时长",
@@ -1372,7 +1376,8 @@
   },
   "startup": {
     "failedTitle": "Plezy 无法启动",
-    "windowFailed": "Plezy 无法打开其窗口。在 Linux 上需要 Wayland 会话，在 Windows 上则需要支持 Direct3D 12 的显卡。",
+    "windowFailedLinux": "Plezy 无法打开其窗口。需要 Wayland 会话。",
+    "windowFailedWindows": "Plezy 无法打开其窗口。需要支持 Direct3D 12 的显卡。",
     "failedBody": "启动过程中出现问题。以下详情指出了失败的原因。",
     "phaseLabel": "步骤",
     "copyDetails": "复制详情",

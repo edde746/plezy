@@ -763,6 +763,7 @@
     "favorited": "Dodano do ulubionych",
     "saved": "Zapisano",
     "notAvailable": "Nie znaleziono dopasowania",
+    "notLoaded": "Nie udało się wczytać oceny",
     "noConnectedServices": "Połącz usługę w Ustawieniach, aby tam oceniać."
   },
   "accessibility": {
@@ -1247,6 +1248,8 @@
     "analysisStarted": "Analiza rozpoczęta dla \"${title}\"",
     "failedToAnalyze": "Nie udało się przeanalizować biblioteki: ${error}",
     "noLibrariesFound": "Nie znaleziono bibliotek",
+    "sessionExpiredOne": "Zaloguj się ponownie do ${name}, aby zobaczyć jego biblioteki.",
+    "sessionExpiredMany": "Zaloguj się ponownie do ${names}, aby zobaczyć ich biblioteki.",
     "allLibrariesHidden": "Wszystkie biblioteki są ukryte",
     "hiddenLibrariesCount": "Ukryte biblioteki (${count})",
     "thisLibraryIsEmpty": "Ta biblioteka jest pusta",
@@ -1321,6 +1324,7 @@
       "criticRating": "Ocena krytyków",
       "userRating": "Ocena użytkownika",
       "datePlayed": "Data odtworzenia",
+      "dateViewed": "Data obejrzenia",
       "playCount": "Liczba odtworzeń",
       "productionYear": "Rok produkcji",
       "runtime": "Czas trwania",
@@ -1408,7 +1412,8 @@
   },
   "startup": {
     "failedTitle": "Nie udało się uruchomić Plezy",
-    "windowFailed": "Plezy nie udało się otworzyć okna. Wymaga sesji Wayland w systemie Linux lub karty graficznej z Direct3D 12 w systemie Windows.",
+    "windowFailedLinux": "Plezy nie udało się otworzyć okna. Wymaga sesji Wayland.",
+    "windowFailedWindows": "Plezy nie udało się otworzyć okna. Wymaga karty graficznej z Direct3D 12.",
     "failedBody": "Coś poszło nie tak podczas uruchamiania. Poniższe szczegóły wskazują, co zawiodło.",
     "phaseLabel": "Krok",
     "copyDetails": "Kopiuj szczegóły",

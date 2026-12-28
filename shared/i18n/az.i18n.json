@@ -753,6 +753,7 @@
     "favorited": "Sevimlilərə əlavə edildi",
     "saved": "Yadda saxlanıldı",
     "notAvailable": "Uyğunluq tapılmadı",
+    "notLoaded": "Qiymətləndirmə yüklənə bilmədi",
     "noConnectedServices": "Orada qiymətləndirmək üçün Tənzimləmələrdən xidmət qoşun."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "\"${title}\" üçün analiz başladı",
     "failedToAnalyze": "Kitabxana analiz edilə bilmədi: ${error}",
     "noLibrariesFound": "Kitabxana tapılmadı",
+    "sessionExpiredOne": "Kitabxanalarını görmək üçün ${name} serverinə yenidən daxil olun.",
+    "sessionExpiredMany": "Kitabxanalarını görmək üçün ${names} serverlərinə yenidən daxil olun.",
     "allLibrariesHidden": "Bütün kitabxanalar gizlədilib",
     "hiddenLibrariesCount": "Gizli kitabxanalar (${count})",
     "thisLibraryIsEmpty": "Bu kitabxana boşdur",
@@ -1303,6 +1306,7 @@
       "criticRating": "Tənqidçi reytinqi",
       "userRating": "İstifadəçi reytinqi",
       "datePlayed": "Oynadılma tarixi",
+      "dateViewed": "Baxılma tarixi",
       "playCount": "Oynadılma sayı",
       "productionYear": "İstehsal ili",
       "runtime": "Müddət",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy başlaya bilmədi",
-    "windowFailed": "Plezy pəncərəsini aça bilmədi. Linux-da Wayland sessiyası, Windows-da isə Direct3D 12 dəstəkləyən qrafik kart tələb olunur.",
+    "windowFailedLinux": "Plezy pəncərəsini aça bilmədi. Wayland sessiyası tələb olunur.",
+    "windowFailedWindows": "Plezy pəncərəsini aça bilmədi. Direct3D 12 dəstəkləyən qrafik kart tələb olunur.",
     "failedBody": "Başlatma zamanı nəsə səhv getdi. Aşağıdakı təfərrüatlar nəyin uğursuz olduğunu göstərir.",
     "phaseLabel": "Addım",
     "copyDetails": "Təfərrüatları kopyala",

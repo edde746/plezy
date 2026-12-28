@@ -757,6 +757,7 @@
     "favorited": "Добавлено в избранное",
     "saved": "Сохранено",
     "notAvailable": "Совпадений не найдено",
+    "notLoaded": "Не удалось загрузить оценку",
     "noConnectedServices": "Подключите сервис в настройках, чтобы выставлять оценки в нём."
   },
   "accessibility": {
@@ -1247,6 +1248,8 @@
     "analysisStarted": "Анализ начат для \"${title}\"",
     "failedToAnalyze": "Не удалось проанализировать библиотеку: ${error}",
     "noLibrariesFound": "Библиотеки не найдены",
+    "sessionExpiredOne": "Войдите в ${name} снова, чтобы увидеть его библиотеки.",
+    "sessionExpiredMany": "Войдите в ${names} снова, чтобы увидеть их библиотеки.",
     "allLibrariesHidden": "Все библиотеки скрыты",
     "hiddenLibrariesCount": "Скрытые библиотеки (${count})",
     "thisLibraryIsEmpty": "Эта библиотека пуста",
@@ -1321,6 +1324,7 @@
       "criticRating": "Оценка критиков",
       "userRating": "Пользовательская оценка",
       "datePlayed": "Дата просмотра",
+      "dateViewed": "Дата последнего просмотра",
       "playCount": "Количество просмотров",
       "productionYear": "Год производства",
       "runtime": "Длительность",
@@ -1408,7 +1412,8 @@
   },
   "startup": {
     "failedTitle": "Plezy не удалось запустить",
-    "windowFailed": "Plezy не удалось открыть окно. Для работы нужна сессия Wayland в Linux или видеокарта с Direct3D 12 в Windows.",
+    "windowFailedLinux": "Plezy не удалось открыть окно. Для работы нужна сессия Wayland.",
+    "windowFailedWindows": "Plezy не удалось открыть окно. Для работы нужна видеокарта с Direct3D 12.",
     "failedBody": "Во время запуска что-то пошло не так. Сведения ниже показывают, что именно не удалось.",
     "phaseLabel": "Шаг",
     "copyDetails": "Копировать сведения",

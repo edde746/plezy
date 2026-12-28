@@ -753,6 +753,7 @@
     "favorited": "Føjet til favoritter",
     "saved": "Gemt",
     "notAvailable": "Intet match fundet",
+    "notLoaded": "Kunne ikke indlæse bedømmelsen",
     "noConnectedServices": "Forbind en tjeneste under Indstillinger for at bedømme via den."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "Analyse startet for \"${title}\"",
     "failedToAnalyze": "Kunne ikke analysere bibliotek: ${error}",
     "noLibrariesFound": "Ingen biblioteker fundet",
+    "sessionExpiredOne": "Log ind på ${name} igen for at se serverens biblioteker.",
+    "sessionExpiredMany": "Log ind på ${names} igen for at se deres biblioteker.",
     "allLibrariesHidden": "Alle biblioteker er skjult",
     "hiddenLibrariesCount": "Skjulte biblioteker (${count})",
     "thisLibraryIsEmpty": "Dette bibliotek er tomt",
@@ -1303,6 +1306,7 @@
       "criticRating": "Kritikerbedømmelse",
       "userRating": "Brugerbedømmelse",
       "datePlayed": "Afspilningsdato",
+      "dateViewed": "Set dato",
       "playCount": "Antal afspilninger",
       "productionYear": "Produktionsår",
       "runtime": "Spilletid",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy kunne ikke starte",
-    "windowFailed": "Plezy kunne ikke åbne sit vindue. Det kræver en Wayland-session på Linux eller et grafikkort med Direct3D 12 på Windows.",
+    "windowFailedLinux": "Plezy kunne ikke åbne sit vindue. Det kræver en Wayland-session.",
+    "windowFailedWindows": "Plezy kunne ikke åbne sit vindue. Det kræver et grafikkort med Direct3D 12.",
     "failedBody": "Der gik noget galt under opstart. Oplysningerne nedenfor viser, hvad der gik galt.",
     "phaseLabel": "Trin",
     "copyDetails": "Kopiér detaljer",

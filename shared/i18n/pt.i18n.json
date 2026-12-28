@@ -755,6 +755,7 @@
     "favorited": "Adicionado aos favoritos",
     "saved": "Salvo",
     "notAvailable": "Nenhuma correspondência encontrada",
+    "notLoaded": "Não foi possível carregar a avaliação",
     "noConnectedServices": "Conecte um serviço nas Configurações para avaliar por lá."
   },
   "accessibility": {
@@ -1237,6 +1238,8 @@
     "analysisStarted": "Análise iniciada para \"${title}\"",
     "failedToAnalyze": "Falha ao analisar biblioteca: ${error}",
     "noLibrariesFound": "Nenhuma biblioteca encontrada",
+    "sessionExpiredOne": "Entre novamente em ${name} para ver as bibliotecas dele.",
+    "sessionExpiredMany": "Entre novamente em ${names} para ver as bibliotecas deles.",
     "allLibrariesHidden": "Todas as bibliotecas estão ocultas",
     "hiddenLibrariesCount": "Bibliotecas ocultas (${count})",
     "thisLibraryIsEmpty": "Esta biblioteca está vazia",
@@ -1311,6 +1314,7 @@
       "criticRating": "Avaliação da crítica",
       "userRating": "Avaliação do usuário",
       "datePlayed": "Data de reprodução",
+      "dateViewed": "Data de visualização",
       "playCount": "Reproduções",
       "productionYear": "Ano de produção",
       "runtime": "Duração",
@@ -1399,7 +1403,8 @@
   },
   "startup": {
     "failedTitle": "O Plezy não conseguiu iniciar",
-    "windowFailed": "O Plezy não conseguiu abrir a janela. Ele precisa de uma sessão Wayland no Linux ou de uma placa de vídeo com Direct3D 12 no Windows.",
+    "windowFailedLinux": "O Plezy não conseguiu abrir a janela. Ele precisa de uma sessão Wayland.",
+    "windowFailedWindows": "O Plezy não conseguiu abrir a janela. Ele precisa de uma placa de vídeo com Direct3D 12.",
     "failedBody": "Algo deu errado durante a inicialização. Os detalhes abaixo identificam o que falhou.",
     "phaseLabel": "Etapa",
     "copyDetails": "Copiar detalhes",

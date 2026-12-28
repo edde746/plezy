@@ -748,6 +748,7 @@
     "favorited": "お気に入りに追加済み",
     "saved": "保存済み",
     "notAvailable": "一致なし",
+    "notLoaded": "評価を読み込めませんでした",
     "noConnectedServices": "評価するには、設定でサービスを接続してください。"
   },
   "accessibility": {
@@ -1217,6 +1218,8 @@
     "analysisStarted": "「${title}」の解析を開始しました",
     "failedToAnalyze": "ライブラリの解析に失敗しました: ${error}",
     "noLibrariesFound": "ライブラリが見つかりません",
+    "sessionExpiredOne": "${name} に再度サインインすると、そのライブラリを表示できます。",
+    "sessionExpiredMany": "${names} に再度サインインすると、それらのライブラリを表示できます。",
     "allLibrariesHidden": "すべてのライブラリが非表示です",
     "hiddenLibrariesCount": "非表示のライブラリ (${count})",
     "thisLibraryIsEmpty": "このライブラリは空です",
@@ -1291,6 +1294,7 @@
       "criticRating": "批評家評価",
       "userRating": "ユーザー評価",
       "datePlayed": "再生日",
+      "dateViewed": "視聴日",
       "playCount": "再生回数",
       "productionYear": "製作年",
       "runtime": "再生時間",
@@ -1372,7 +1376,8 @@
   },
   "startup": {
     "failedTitle": "Plezyを起動できませんでした",
-    "windowFailed": "Plezyのウィンドウを開けませんでした。LinuxではWaylandセッション、WindowsではDirect3D 12対応のグラフィックスカードが必要です。",
+    "windowFailedLinux": "Plezyのウィンドウを開けませんでした。Waylandセッションが必要です。",
+    "windowFailedWindows": "Plezyのウィンドウを開けませんでした。Direct3D 12対応のグラフィックスカードが必要です。",
     "failedBody": "起動中に問題が発生しました。以下の詳細に失敗の原因が示されています。",
     "phaseLabel": "ステップ",
     "copyDetails": "詳細をコピー",

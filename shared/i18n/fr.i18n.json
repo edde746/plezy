@@ -755,6 +755,7 @@
     "favorited": "Ajouté aux favoris",
     "saved": "Enregistré",
     "notAvailable": "Aucune correspondance trouvée",
+    "notLoaded": "Impossible de charger la note",
     "noConnectedServices": "Connectez un service dans les paramètres pour pouvoir y attribuer une note."
   },
   "accessibility": {
@@ -1237,6 +1238,8 @@
     "analysisStarted": "Analyse lancée pour « ${title} »",
     "failedToAnalyze": "Échec de l’analyse de la bibliothèque : ${error}",
     "noLibrariesFound": "Aucune bibliothèque trouvée",
+    "sessionExpiredOne": "Reconnectez-vous à ${name} pour voir ses bibliothèques.",
+    "sessionExpiredMany": "Reconnectez-vous à ${names} pour voir leurs bibliothèques.",
     "allLibrariesHidden": "Toutes les bibliothèques sont masquées",
     "hiddenLibrariesCount": "Bibliothèques masquées (${count})",
     "thisLibraryIsEmpty": "Cette bibliothèque est vide",
@@ -1311,6 +1314,7 @@
       "criticRating": "Note critique",
       "userRating": "Note utilisateur",
       "datePlayed": "Date de lecture",
+      "dateViewed": "Date de visionnage",
       "playCount": "Lectures",
       "productionYear": "Année de production",
       "runtime": "Durée",
@@ -1398,7 +1402,8 @@
   },
   "startup": {
     "failedTitle": "Plezy n'a pas pu démarrer",
-    "windowFailed": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland sous Linux, ou une carte graphique compatible Direct3D 12 sous Windows.",
+    "windowFailedLinux": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland.",
+    "windowFailedWindows": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une carte graphique compatible Direct3D 12.",
     "failedBody": "Une erreur s'est produite au démarrage. Les détails ci-dessous identifient la cause.",
     "phaseLabel": "Étape",
     "copyDetails": "Copier les détails",

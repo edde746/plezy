@@ -80,6 +80,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         listRating = if (kind == MediaKind.COLLECTION) null else (ratings?.firstOrNull() ?: rating?.let { MediaRatingSource("", it) })?.let(::inlineRatingBadge),
         listSubtitle = if (seasonLink != null) gridCaption(options.showEpisodeNumber) else listSubtitle(options.showEpisodeNumber),
         seriesKey = seriesGlobalKey,
+        captionInLabel = kind == MediaKind.EPISODE,
     )
 }
 

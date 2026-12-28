@@ -753,6 +753,7 @@
     "favorited": "Tanlanganlarga qoʻshildi",
     "saved": "Saqlandi",
     "notAvailable": "Moslik topilmadi",
+    "notLoaded": "Bahoni yuklab boʻlmadi",
     "noConnectedServices": "Baho berish uchun Sozlamalardan xizmatni ulang."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "\"${title}\" uchun tahlil boshlandi",
     "failedToAnalyze": "Tahlil qilib boʻlmadi: ${error}",
     "noLibrariesFound": "Kutubxonalar topilmadi",
+    "sessionExpiredOne": "Kutubxonalarini koʻrish uchun ${name} serveriga qaytadan kiring.",
+    "sessionExpiredMany": "Kutubxonalarini koʻrish uchun ${names} serverlariga qaytadan kiring.",
     "allLibrariesHidden": "Barcha kutubxonalar yashirilgan",
     "hiddenLibrariesCount": "Yashirin kutubxonalar (${count})",
     "thisLibraryIsEmpty": "Ushbu kutubxona boʻsh",
@@ -1303,6 +1306,7 @@
       "criticRating": "Munaqqidlar reytingi",
       "userRating": "Foydalanuvchi reytingi",
       "datePlayed": "Ijro etilgan sanasi",
+      "dateViewed": "Koʻrilgan sanasi",
       "playCount": "Ijrolar soni",
       "productionYear": "Ishlab chiqarilgan yili",
       "runtime": "Davomiyligi",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy ishga tusha olmadi",
-    "windowFailed": "Plezy oynasini ocha olmadi. Linux-da Wayland seansi, Windows-da esa Direct3D 12 bor video karta kerak.",
+    "windowFailedLinux": "Plezy oynasini ocha olmadi. Wayland seansi kerak.",
+    "windowFailedWindows": "Plezy oynasini ocha olmadi. Direct3D 12 bor video karta kerak.",
     "failedBody": "Ishga tushirish paytida nimadir xato ketdi. Quyidagi tafsilotlar aynan nima muvaffaqiyatsiz boʻlganini koʻrsatadi.",
     "phaseLabel": "Qadam",
     "copyDetails": "Tafsilotlarni nusxalash",

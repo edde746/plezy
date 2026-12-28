@@ -8,6 +8,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.presentation.downloads.downloadCard
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.strings.T
 import kotlin.test.Test
@@ -34,6 +35,16 @@ class MediaCardsTest {
         assertEquals(ImageKind.THUMB, card(MediaKind.EPISODE, EpisodePosterMode.EPISODE_THUMBNAIL).artwork?.kind)
         assertEquals(ImageKind.POSTER, card(MediaKind.EPISODE, EpisodePosterMode.SERIES_POSTER).artwork?.kind)
         assertEquals(ImageKind.POSTER, card(MediaKind.MOVIE, EpisodePosterMode.EPISODE_THUMBNAIL).artwork?.kind)
+    }
+
+    @Test
+    fun anEpisodeCardIsNamedByBothItsLinesAndOtherCardsByTheirTitle() {
+        val episode = item("e", MediaKind.EPISODE).copy(title = "Pilot", grandparentTitle = "The Show", parentIndex = 1, index = 4)
+
+        assertEquals("The Show, S1 E4 · Pilot", episode.toCardUi(null).label)
+        assertEquals("The Show, S1 E4 · Pilot", downloadCard(episode, null, CardOptions()).label)
+        assertEquals("Pilot, S1 E4", episode.copy(durationMs = null).toCardUi(null, CardOptions(showTitleImplied = true)).label)
+        assertEquals("m", item("m", MediaKind.MOVIE).copy(year = 2024).toCardUi(null).label)
     }
 
     @Test

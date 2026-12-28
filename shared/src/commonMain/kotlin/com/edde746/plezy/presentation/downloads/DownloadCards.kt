@@ -34,5 +34,6 @@ fun downloadCard(item: MediaItem, artworkPath: String?, options: CardOptions, fo
         progress = item.viewOffsetMs?.let { offset -> item.durationMs?.takeIf { it > 0 }?.let { offset.toDouble() / it } }
             ?.takeIf { it > 0 && it < 1 },
         unwatchedCount = unwatched,
+        captionInLabel = item.isEpisode,
     )
 }

@@ -239,8 +239,8 @@ final class PosterCell: UICollectionViewCell {
         #endif
 
         element.isAccessibilityElement = true
-        element.accessibilityLabel = card.title
-        element.accessibilityValue = card.accessibilityState
+        element.accessibilityLabel = card.label
+        element.accessibilityValue = card.cardAccessibilityState
         element.accessibilityIdentifier = "card.\(card.id)"
         element.accessibilityTraits = .button
         element.accessibilityCustomActions = linked

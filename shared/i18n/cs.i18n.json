@@ -757,6 +757,7 @@
     "favorited": "V oblíbených",
     "saved": "Uloženo",
     "notAvailable": "Nenalezena žádná shoda",
+    "notLoaded": "Hodnocení se nepodařilo načíst",
     "noConnectedServices": "Chcete-li hodnotit tam, připojte službu v Nastavení."
   },
   "accessibility": {
@@ -1232,6 +1233,8 @@
     "analysisStarted": "Analýza knihovny „${title}“ byla zahájena",
     "failedToAnalyze": "Knihovnu se nepodařilo analyzovat: ${error}",
     "noLibrariesFound": "Nebyly nalezeny žádné knihovny",
+    "sessionExpiredOne": "Pro zobrazení knihoven se znovu přihlaste k serveru ${name}.",
+    "sessionExpiredMany": "Pro zobrazení knihoven se znovu přihlaste k serverům ${names}.",
     "allLibrariesHidden": "Všechny knihovny jsou skryté",
     "hiddenLibrariesCount": "Skryté knihovny (${count})",
     "thisLibraryIsEmpty": "Tato knihovna je prázdná",
@@ -1306,6 +1309,7 @@
       "criticRating": "Hodnocení kritiků",
       "userRating": "Hodnocení uživatelů",
       "datePlayed": "Datum přehrání",
+      "dateViewed": "Datum zhlédnutí",
       "playCount": "Počet přehrání",
       "productionYear": "Rok produkce",
       "runtime": "Délka",
@@ -1393,7 +1397,8 @@
   },
   "startup": {
     "failedTitle": "Plezy se nepodařilo spustit",
-    "windowFailed": "Plezy se nepodařilo otevřít okno. V systému Linux vyžaduje relaci Wayland, v systému Windows grafickou kartu s Direct3D 12.",
+    "windowFailedLinux": "Plezy se nepodařilo otevřít okno. Vyžaduje relaci Wayland.",
+    "windowFailedWindows": "Plezy se nepodařilo otevřít okno. Vyžaduje grafickou kartu s Direct3D 12.",
     "failedBody": "Při spouštění se něco pokazilo. Podrobnosti níže ukazují, co selhalo.",
     "phaseLabel": "Krok",
     "copyDetails": "Kopírovat podrobnosti",

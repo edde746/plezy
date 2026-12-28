@@ -161,7 +161,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     private func episodeCard() -> XCUIElement {
         require("hub.continue_watching", timeout: 60, "Continue Watching")
         let card = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Show'")).firstMatch
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label BEGINSWITH 'Maestro Show, '")).firstMatch
         if !card.exists(within: 20) { fail("no Maestro Show card") }
         let window = besideVerticalBar
         // The links are the lines' starts (`point(at:line:)`): those in the window, the card may run past its edge.

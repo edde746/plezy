@@ -753,6 +753,7 @@
     "favorited": "Таңдаулыларға қосылды",
     "saved": "Сақталды",
     "notAvailable": "Сәйкестік табылмады",
+    "notLoaded": "Бағаны жүктеу мүмкін болмады",
     "noConnectedServices": "Бағалау үшін Баптаулардан қызметті қосыңыз."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "\"${title}\" үшін талдау басталды",
     "failedToAnalyze": "Талдау жасау мүмкін болмады: ${error}",
     "noLibrariesFound": "Кітапханалар табылмады",
+    "sessionExpiredOne": "Кітапханаларын көру үшін ${name} серверіне қайтадан кіріңіз.",
+    "sessionExpiredMany": "Кітапханаларын көру үшін ${names} серверлеріне қайтадан кіріңіз.",
     "allLibrariesHidden": "Барлық кітапханалар жасырылған",
     "hiddenLibrariesCount": "Жасырын кітапханалар (${count})",
     "thisLibraryIsEmpty": "Бұл кітапхана бос",
@@ -1303,6 +1306,7 @@
       "criticRating": "Сыншылар рейтингі",
       "userRating": "Пайдаланушы рейтингі",
       "datePlayed": "Ойнатылған күні",
+      "dateViewed": "Көрілген күні",
       "playCount": "Ойнатылу саны",
       "productionYear": "Шығарылған жылы",
       "runtime": "Ұзақтығы",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy іске қосылмады",
-    "windowFailed": "Plezy терезесін аша алмады. Linux-та Wayland сеансы, ал Windows-та Direct3D 12 бар графикалық карта қажет.",
+    "windowFailedLinux": "Plezy терезесін аша алмады. Wayland сеансы қажет.",
+    "windowFailedWindows": "Plezy терезесін аша алмады. Direct3D 12 бар графикалық карта қажет.",
     "failedBody": "Іске қосу кезінде қате орын алды. Төмендегі мәліметтер ненің сәтсіз аяқталғанын көрсетеді.",
     "phaseLabel": "Қадам",
     "copyDetails": "Мәліметтерді көшіру",

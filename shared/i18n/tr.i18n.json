@@ -753,6 +753,7 @@
     "favorited": "Favorilere Eklendi",
     "saved": "Kaydedildi",
     "notAvailable": "Eşleşme bulunamadı",
+    "notLoaded": "Puan yüklenemedi",
     "noConnectedServices": "Orada oylamak için Ayarlar'dan bir servis bağlayın."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "\"${title}\" için analiz başladı",
     "failedToAnalyze": "Kitaplık analiz edilemedi: ${error}",
     "noLibrariesFound": "Kitaplık bulunamadı",
+    "sessionExpiredOne": "Kitaplıklarını görmek için ${name} sunucusunda tekrar giriş yapın.",
+    "sessionExpiredMany": "Kitaplıklarını görmek için ${names} sunucularında tekrar giriş yapın.",
     "allLibrariesHidden": "Tüm kitaplıklar gizli",
     "hiddenLibrariesCount": "Gizli kitaplıklar (${count})",
     "thisLibraryIsEmpty": "Bu kitaplık boş",
@@ -1303,6 +1306,7 @@
       "criticRating": "Eleştirmen Puanı",
       "userRating": "Kullanıcı Puanı",
       "datePlayed": "Oynatılma Tarihi",
+      "dateViewed": "İzlenme Tarihi",
       "playCount": "Oynatma Sayısı",
       "productionYear": "Yapım Yılı",
       "runtime": "Süre",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy başlatılamadı",
-    "windowFailed": "Plezy penceresini açamadı. Linux'ta bir Wayland oturumu, Windows'ta ise Direct3D 12 destekli bir ekran kartı gerekir.",
+    "windowFailedLinux": "Plezy penceresini açamadı. Bir Wayland oturumu gerekir.",
+    "windowFailedWindows": "Plezy penceresini açamadı. Direct3D 12 destekli bir ekran kartı gerekir.",
     "failedBody": "Başlatma sırasında bir şeyler ters gitti. Aşağıdaki ayrıntılar neyin başarısız olduğunu gösteriyor.",
     "phaseLabel": "Adım",
     "copyDetails": "Ayrıntıları kopyala",

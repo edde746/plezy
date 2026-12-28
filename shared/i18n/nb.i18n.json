@@ -753,6 +753,7 @@
     "favorited": "Lagt til i favoritter",
     "saved": "Lagret",
     "notAvailable": "Ingen treff",
+    "notLoaded": "Kunne ikke laste vurderingen",
     "noConnectedServices": "Koble til en tjeneste i Innstillinger for å vurdere her."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "Analyse startet for \"${title}\"",
     "failedToAnalyze": "Kunne ikke analysere bibliotek: ${error}",
     "noLibrariesFound": "Ingen biblioteker funnet",
+    "sessionExpiredOne": "Logg inn på ${name} igjen for å se bibliotekene.",
+    "sessionExpiredMany": "Logg inn på ${names} igjen for å se bibliotekene deres.",
     "allLibrariesHidden": "Alle biblioteker er skjult",
     "hiddenLibrariesCount": "Skjulte biblioteker (${count})",
     "thisLibraryIsEmpty": "Dette biblioteket er tomt",
@@ -1303,6 +1306,7 @@
       "criticRating": "Kritikervurdering",
       "userRating": "Brukervurdering",
       "datePlayed": "Avspillingsdato",
+      "dateViewed": "Dato sett",
       "playCount": "Avspillinger",
       "productionYear": "Produksjonsår",
       "runtime": "Varighet",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "Plezy kunne ikke starte",
-    "windowFailed": "Plezy kunne ikke åpne vinduet sitt. Det krever en Wayland-økt på Linux, eller et skjermkort med Direct3D 12 på Windows.",
+    "windowFailedLinux": "Plezy kunne ikke åpne vinduet sitt. Det krever en Wayland-økt.",
+    "windowFailedWindows": "Plezy kunne ikke åpne vinduet sitt. Det krever et skjermkort med Direct3D 12.",
     "failedBody": "Noe gikk galt under oppstart. Detaljene nedenfor viser hva som feilet.",
     "phaseLabel": "Trinn",
     "copyDetails": "Kopier detaljer",

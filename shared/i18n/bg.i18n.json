@@ -753,6 +753,7 @@
     "favorited": "Добавено в любими",
     "saved": "Запазено",
     "notAvailable": "Няма намерено съвпадение",
+    "notLoaded": "Оценката не можа да се зареди",
     "noConnectedServices": "Свържете услуга от настройките, за да оценявате и в нея."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "Анализът е стартиран за \"${title}\"",
     "failedToAnalyze": "Неуспешен анализ на библиотеката: ${error}",
     "noLibrariesFound": "Не са намерени библиотеки",
+    "sessionExpiredOne": "Влезте отново в ${name}, за да видите библиотеките му.",
+    "sessionExpiredMany": "Влезте отново в ${names}, за да видите библиотеките им.",
     "allLibrariesHidden": "Всички библиотеки са скрити",
     "hiddenLibrariesCount": "Скрити библиотеки (${count})",
     "thisLibraryIsEmpty": "Тази библиотека е празна",
@@ -1303,6 +1306,7 @@
       "criticRating": "Оценка от критиците",
       "userRating": "Потребителска оценка",
       "datePlayed": "Дата на възпроизвеждане",
+      "dateViewed": "Дата на гледане",
       "playCount": "Брой възпроизвеждания",
       "productionYear": "Година на производство",
       "runtime": "Продължителност",
@@ -1389,7 +1393,8 @@
   },
   "startup": {
     "failedTitle": "Plezy не можа да стартира",
-    "windowFailed": "Plezy не успя да отвори прозореца си. На Linux е необходима Wayland сесия, а на Windows – видеокарта с Direct3D 12.",
+    "windowFailedLinux": "Plezy не успя да отвори прозореца си. Необходима е Wayland сесия.",
+    "windowFailedWindows": "Plezy не успя да отвори прозореца си. Необходима е видеокарта с Direct3D 12.",
     "failedBody": "Нещо се обърка по време на стартирането. Детайлите по-долу показват какво е причинило грешката.",
     "phaseLabel": "Стъпка",
     "copyDetails": "Копирай детайлите",

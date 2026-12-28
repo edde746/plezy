@@ -600,7 +600,7 @@ class AppServersTest {
             isOffline = { false },
             plexCatalog = { plex },
             beforeSwitch = {},
-            screensFor = {},
+            screensFor = { true },
             entered = { true },
             picking = { false },
             picked = {},

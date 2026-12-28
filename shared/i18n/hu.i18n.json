@@ -753,6 +753,7 @@
     "favorited": "Kedvencekhez hozzáadva",
     "saved": "Mentve",
     "notAvailable": "Nincs találat",
+    "notLoaded": "Az értékelést nem sikerült betölteni",
     "noConnectedServices": "Az értékeléshez csatlakoztass egy szolgáltatást a Beállításokban."
   },
   "accessibility": {
@@ -1229,6 +1230,8 @@
     "analysisStarted": "Elemzés elindítva a következőhöz: \"${title}\"",
     "failedToAnalyze": "Nem sikerült a könyvtár elemzése: ${error}",
     "noLibrariesFound": "Nem találhatók könyvtárak",
+    "sessionExpiredOne": "Jelentkezz be újra ide: ${name}, hogy lásd a könyvtárait.",
+    "sessionExpiredMany": "Jelentkezz be újra ide: ${names}, hogy lásd a könyvtárukat.",
     "allLibrariesHidden": "Minden könyvtár el van rejtve",
     "hiddenLibrariesCount": "Rejtett könyvtárak (${count})",
     "thisLibraryIsEmpty": "Ez a könyvtár üres",
@@ -1303,6 +1306,7 @@
       "criticRating": "Kritikusi értékelés",
       "userRating": "Saját értékelés",
       "datePlayed": "Lejátszás dátuma",
+      "dateViewed": "Megtekintés dátuma",
       "playCount": "Lejátszások száma",
       "productionYear": "Gyártási év",
       "runtime": "Játékidő",
@@ -1386,7 +1390,8 @@
   },
   "startup": {
     "failedTitle": "A Plezy nem tudott elindulni",
-    "windowFailed": "A Plezy nem tudta megnyitni az ablakát. Linuxon Wayland-munkamenetre, Windowson pedig Direct3D 12-t támogató videokártyára van szüksége.",
+    "windowFailedLinux": "A Plezy nem tudta megnyitni az ablakát. Wayland-munkamenetre van szüksége.",
+    "windowFailedWindows": "A Plezy nem tudta megnyitni az ablakát. Direct3D 12-t támogató videokártyára van szüksége.",
     "failedBody": "Valami hiba történt az indítás során. Az alábbi részletek mutatják, mi hibázott.",
     "phaseLabel": "Lépés",
     "copyDetails": "Részletek másolása",

@@ -44,6 +44,12 @@ class AppVideoReportsTest {
     /** The movie's playback info answers once this completes. */
     private var playbackInfo = CompletableDeferred(Unit)
 
+    /** The server answers a stopped report once this completes. */
+    private var stopAnswered = CompletableDeferred(Unit)
+
+    /** Stopped reports the server answered: their client waited for the answer. */
+    private var stopsAnswered = 0
+
     private val server = JellyfinTestServer(
         handler = { request ->
             when {
@@ -55,6 +61,11 @@ class AppVideoReportsTest {
                 request.path == "/Items/movie-1/PlaybackInfo" -> {
                     playbackInfo.await()
                     FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+                }
+                request.path == "/Sessions/Playing/Stopped" -> {
+                    stopAnswered.await()
+                    stopsAnswered++
+                    FakeResponse(204, "")
                 }
                 request.path.startsWith("/Sessions/Playing") -> FakeResponse(204, "")
                 request.path == "/UserPlayedItems/movie-1" -> FakeResponse(200, """{"Played":true,"PlaybackPositionTicks":0}""")
@@ -81,6 +92,33 @@ class AppVideoReportsTest {
         assertEquals(1, stopped.size, "${server.requests.map { it.path }}")
         assertTrue("\"PositionTicks\":1200000000" in stopped.single().body, stopped.single().body)
         assertTrue(engine.released)
+    }
+
+    @Test
+    fun `a switch to a profile without the videos server still reports where the video stopped`() = runTest {
+        stopAnswered = CompletableDeferred()
+        val app = appWithJellyfin()
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
+        val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1", durationMs = 600_000)
+        app.play(PlayRequest.Item(ServerId("machine-1"), "movie-1", item = movie))
+        runCurrent()
+        val engine = platform.playbacks.single().scripted
+        engine.open(600.0)
+        engine.play(120.0)
+        runCurrent()
+
+        app.profiles.switchProfile(other) { _, _ -> null }
+        advanceTimeBy(5.seconds)
+        assertFalse(ServerId("machine-1") in app.servers.manager.registeredServerIds, "the server went with its profile")
+        stopAnswered.complete(Unit)
+        advanceTimeBy(5.seconds)
+
+        val stopped = server.requests.filter { it.path == "/Sessions/Playing/Stopped" }
+        assertEquals(1, stopped.size, "${server.requests.map { it.path }}")
+        assertTrue("\"PositionTicks\":1200000000" in stopped.single().body, stopped.single().body)
+        assertEquals(1, stopsAnswered, "the report was cut off")
+        app.close()
     }
 
     @Test

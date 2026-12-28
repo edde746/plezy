@@ -105,7 +105,7 @@ class UserMenuStoreTest {
     }
 
     @Test
-    fun `switching shows only once the PIN is accepted and the menu waits until the switch ends`() = profileTest { h ->
+    fun `a switch starts only once the PIN is accepted and the menu waits until the switch ends`() = profileTest { h ->
         val menu = menu(h)
         val kids = menu.store.state.value.profiles.first { it.name == "Kids" }
         h.mediaBrowser.healthDelay[jellyfin(userId = "user-b").id] = 2.seconds
@@ -113,18 +113,18 @@ class UserMenuStoreTest {
         menu.store.switchTo(kids.id)
         runCurrent()
         assertEquals("Kids", menu.pins.request.value?.title)
-        assertFalse(menu.store.state.value.switching, "nothing covers the PIN pad")
+        assertFalse(h.services.switching.value, "no switch while the PIN pad shows")
 
         menu.pins.submit("1234")
         advanceTimeBy(1_000)
-        assertTrue(menu.store.state.value.switching)
+        assertTrue(h.services.switching.value)
         menu.store.act(UserMenuAction.SETTINGS)
         assertTrue(menu.settings.isEmpty(), "the menu is off while switching")
 
         advanceTimeBy(5_000)
         assertEquals(kids.id, h.services.active.first()?.id)
         val state = menu.store.state.value
-        assertFalse(state.switching)
+        assertFalse(h.services.switching.value)
         assertEquals("Kids", state.active?.name)
         assertEquals(listOf("User user-a", "Guest"), state.profiles.map { it.name })
     }
@@ -138,11 +138,11 @@ class UserMenuStoreTest {
 
         menu.store.switchTo(menu.store.state.value.profiles.first { it.name == "Guest" }.id)
         advanceTimeBy(1_000)
-        assertTrue(menu.store.state.value.switching)
+        assertTrue(h.services.switching.value)
 
         advanceTimeBy(5_000)
         assertEquals(active, h.services.active.value?.id)
-        assertFalse(menu.store.state.value.switching)
+        assertFalse(h.services.switching.value)
         assertEquals(T.errors.failedToSwitchProfile("Guest"), menu.store.state.value.message)
     }
 
@@ -153,12 +153,12 @@ class UserMenuStoreTest {
 
         menu.store.switchTo(menu.store.state.value.profiles.first { it.name == "Kids" }.id)
         runCurrent()
-        assertFalse(menu.store.state.value.switching)
+        assertFalse(h.services.switching.value)
         menu.pins.cancel()
         advanceTimeBy(5_000)
 
         assertEquals(active, h.services.active.value?.id)
-        assertFalse(menu.store.state.value.switching)
+        assertFalse(h.services.switching.value)
         assertNull(menu.store.state.value.message)
     }
 
