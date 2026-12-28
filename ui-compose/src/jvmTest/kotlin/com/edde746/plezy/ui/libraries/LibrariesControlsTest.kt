@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.presentation.layout.CardShape
@@ -53,12 +56,14 @@ import com.edde746.plezy.presentation.libraries.LibraryTab
 import com.edde746.plezy.presentation.libraries.alphaLetterDown
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.BooleanFilterRow
+import com.edde746.plezy.ui.components.FilterFieldRow
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.movieCard
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.TvSafeVertical
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -88,6 +93,52 @@ class LibrariesControlsTest {
         key(Key.DirectionLeft)
         assertEquals(BooleanFilterState.NO, value)
         onNodeWithTag("row").assertIsFocused()
+    }
+
+    /**
+     * A set filter reads bold, its name and its value, one at Any plain; at any width its row keeps its height as it
+     * turns bold: a yes/no field's, and a field with a page as a long pick comes and goes.
+     */
+    @Test
+    fun aSetFilterIsBoldAndKeepsItsRowsHeight() = runComposeUiTest {
+        val label = "Unwatched episodes still in progress"
+        val field = "Content rating of the episodes"
+        var value by mutableStateOf(BooleanFilterState.ANY)
+        var picked by mutableStateOf<String?>(null)
+        var width by mutableStateOf(400.dp)
+        setContent {
+            TvFrame {
+                Column(Modifier.width(width)) {
+                    BooleanFilterRow(label, value, supportsExclusion = true, onChange = {}, modifier = Modifier.testTag("row"))
+                    FilterFieldRow(field, picked, onClick = {}, modifier = Modifier.testTag("field"))
+                }
+            }
+        }
+        fun weight(text: String): FontWeight? {
+            val layouts = mutableListOf<TextLayoutResult>()
+            onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style.fontWeight
+        }
+        assertNotEquals(FontWeight.SemiBold, weight(label))
+        assertNotEquals(FontWeight.SemiBold, weight("Any"))
+        value = BooleanFilterState.YES
+        assertEquals(FontWeight.SemiBold, weight(label))
+        assertEquals(FontWeight.SemiBold, weight("Yes"))
+        assertNotEquals(FontWeight.SemiBold, weight(field))
+        picked = "Action, Adventure, Comedy, Drama"
+        assertEquals(FontWeight.SemiBold, weight(field))
+        fun height(tag: String) = onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        for (dp in 160..400 step 4) {
+            width = dp.dp
+            value = BooleanFilterState.ANY
+            picked = null
+            val plain = height("row")
+            val unset = height("field")
+            value = BooleanFilterState.YES
+            picked = "Action, Adventure, Comedy, Drama"
+            assertEquals(plain, height("row"), "at $dp dp")
+            assertEquals(unset, height("field"), "at $dp dp")
+        }
     }
 
     /** A field that can't be negated steps between Any and Yes alone. */

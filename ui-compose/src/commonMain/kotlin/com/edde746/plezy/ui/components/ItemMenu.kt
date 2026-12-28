@@ -895,7 +895,9 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * when [selected]; [destructive] in the error colour while not focused. A screen reader hears a [choice] as a radio
  * button, selected or not; an action (an item's menu on TV) as a button, "selected" on the one in effect.
  * Not [enabled], it draws at 38 %. The [current] one of a list (the chapter playing, which its [leading] marks) is
- * bold and selected, without the check. [onLongClick] is the row's second action ([PlezySurface]'s, named
+ * bold and selected, without the check. [bold]: whether [label] is bold (a filter that is set); a row that can turn
+ * bold (not null) keeps the room of its bold label either way, so it never changes its height as it turns.
+ * [onLongClick] is the row's second action ([PlezySurface]'s, named
  * [onLongClickLabel]). [contentLabel], [contentDetail]: whether [label], [detail] is content text (an addon's or a
  * person's), which takes its direction from its first letter ([contentDirection]). On the desktop the row is a
  * pointer's ([DesktopMenuRow] high), as in its dropdowns.
@@ -914,6 +916,7 @@ fun SheetOption(
     contentDetail: Boolean = false,
     enabled: Boolean = true,
     current: Boolean = false,
+    bold: Boolean? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     badge: (@Composable () -> Unit)? = null,
@@ -945,8 +948,17 @@ fun SheetOption(
         ) {
             if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
-                val labelStyle = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
-                Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val plainStyle = MaterialTheme.typography.bodyLarge.let { if (contentLabel) it.contentDirection() else it }
+                val boldStyle = plainStyle.copy(fontWeight = FontWeight.SemiBold)
+                val labelStyle = if (current || bold == true) boldStyle else plainStyle
+                if (bold == null) {
+                    Text(label, style = labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        Text(label, style = labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(label, Modifier.alpha(0f).clearAndSetSemantics {}, style = boldStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (detail != null) {
                     val detailStyle = MaterialTheme.typography.bodySmall
                     Text(

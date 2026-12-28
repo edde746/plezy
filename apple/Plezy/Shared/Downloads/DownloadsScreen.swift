@@ -457,20 +457,24 @@ private struct DownloadsFiltersSheet: View {
         }
     }
 
-    /// Library, which opens its page, its summary beside its title.
+    /// Library, which opens its page, its summary beside its title, both bold while it is set.
     @ViewBuilder
     private func libraryRow(_ filter: MediaFilter) -> some View {
         let state = options.state.value
         let edited = state.doCopy(grouping: state.grouping, sort: state.sort, sortDescending: state.sortDescending, filters: edits.staged)
-        let summary = Text(edited.filterSummary(filter: filter, libraryValues: downloads.state.libraryFilterValues) ?? "")
+        let text = edited.filterSummary(filter: filter, libraryValues: downloads.state.libraryFilterValues)
+        let title = FilterRowText(text: filter.title, set: text != nil)
+        let summary = FilterRowText(text: text ?? "", set: text != nil, alignment: .trailing)
         #if os(macOS)
         // A Mac form draws a button as a push button across the row: plain, with a link's chevron.
         Button { page = filter } label: {
-            LabeledContent(filter.title) {
+            LabeledContent {
                 HStack(spacing: 6) {
                     summary
                     Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
+            } label: {
+                title
             }
             .foregroundStyle(Palette.onBackground)
             .contentShape(Rectangle())
@@ -482,7 +486,7 @@ private struct DownloadsFiltersSheet: View {
             DownloadsLibraryFilterPage(filter: filter, values: downloads.state.libraryFilterValues, staged: $edits.staged)
                 .pageTitle(filter.title)
         } label: {
-            LabeledContent(filter.title) { summary }
+            LabeledContent { summary } label: { title }
         }
         .accessibilityIdentifier("downloads.filters.\(filter.filter)")
         #endif
