@@ -193,9 +193,12 @@ interface MediaBackend {
 
     /**
      * The item and its on-deck episode. [onItemReady] may paint early: called only strictly before the whole lookup
-     * settles, never for a null item.
+     * settles, never for a null item. [backgroundRefresh] is the detail page's own load, which shows at once: a server
+     * that refreshes an item from its folder before answering (Plex, after a new sidecar subtitle or artwork) does that
+     * after answering instead, so what it finds shows on the next load. The item still comes whole (durations, versions,
+     * streams). Every other read waits as the server does.
      */
-    suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)? = null): ItemWithOnDeck
+    suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean = false, onItemReady: ((MediaItem) -> Unit)? = null): ItemWithOnDeck
 
     /** Playable extras (trailers, featurettes); no remote trailer URLs. */
     suspend fun fetchExtras(id: String): List<MediaItem>

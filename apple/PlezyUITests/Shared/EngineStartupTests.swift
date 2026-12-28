@@ -105,6 +105,12 @@ final class EngineStartupTests: PlezyUITestCase {
         ])
     }
 
+    /// A line of the user's mpv.conf that mpv refuses leaves the app's value: here the volume's top, which the volume
+    /// stays within.
+    func testARefusedLineOfTheUsersMpvConfigLeavesTheAppsValue() {
+        play(settings: ["max_volume=150", "mpv_config_text=volume-max=-1"], shows: ["volume-max=150."])
+    }
+
     /// A link's own user:password reaches a server that asks for it: a load without headers of its own (a link's) sends
     /// no empty header line, which would end the request before the password.
     func testALinksPasswordReachesItsServer() throws {

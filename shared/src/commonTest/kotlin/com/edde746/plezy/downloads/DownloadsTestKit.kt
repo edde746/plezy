@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.testTimeSource
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemPathSeparator
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.readByteArray
 import kotlinx.io.write
@@ -132,7 +133,8 @@ internal class FakeDownloadPlatform(val root: Path, override val transport: Down
     override fun baseDirectoryPath(base: BaseDirectory): String = when (base) {
         BaseDirectory.APPLICATION_DOCUMENTS -> Path(root, "documents").toString()
         BaseDirectory.APPLICATION_SUPPORT -> Path(root, "support").toString()
-        BaseDirectory.ROOT -> "/"
+        // As the desktop's: empty on Windows, whose absolute paths begin with their drive.
+        BaseDirectory.ROOT -> if (SystemPathSeparator == '\\') "" else "/"
     }
 
     override val tempDirectory: String = Path(root, "temp").toString()

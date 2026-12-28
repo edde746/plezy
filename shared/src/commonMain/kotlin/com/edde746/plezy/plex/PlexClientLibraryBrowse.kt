@@ -452,7 +452,7 @@ internal suspend fun PlexClient.cachedExternalIdsImpl(itemId: String, context: P
 internal suspend fun PlexClient.fetchExternalIdsImpl(itemIds: List<String>, context: PlexClient.RequestContext): Map<String, ExternalIds> {
     val rows = try {
         val path = "/library/metadata/" + itemIds.joinToString(",") { plexPathSegment(it) }
-        getWithFailover(path, mapOf("includeGuids" to 1), context.headers).data.mediaContainer()?.get("Metadata").objectList()
+        getWithFailover(path, mapOf("includeGuids" to 1) + BACKGROUND_REFRESH_QUERY, context.headers).data.mediaContainer()?.get("Metadata").objectList()
     } catch (e: MediaServerHttpException) {
         if (e.statusCode == 404) return emptyMap()
         throw e
@@ -625,7 +625,9 @@ private suspend fun PlexClient.fetchDiscographyKinds(artistId: String, albumIds:
                     cache = cache.store,
                     cacheServerId = context.cacheServerId,
                     cacheKey = "/library/metadata/$artistId/discography-tags/$index",
-                    networkCall = { http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size), context.headers) },
+                    networkCall = {
+                        http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size) + BACKGROUND_REFRESH_QUERY, context.headers)
+                    },
                     parseCache = { PlexCacheParser.extractMetadataList(it).objectList() },
                     parseResponse = { it.data.mediaContainer()?.get("Metadata").objectList() },
                 )

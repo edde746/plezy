@@ -80,7 +80,7 @@ class MediaDetailStoreTest {
         var detail: suspend (String, ((MediaItem) -> Unit)?) -> ItemWithOnDeck = { _, _ -> ItemWithOnDeck(null, null) }
         var extrasOf: suspend (String) -> List<MediaItem> = { emptyList() }
         var relatedOf: suspend (String) -> List<MediaHub> = { emptyList() }
-        override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?) = detail(id, onItemReady)
+        override suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean, onItemReady: ((MediaItem) -> Unit)?) = detail(id, onItemReady)
         override suspend fun fetchExtras(id: String) = extrasOf(id)
         override suspend fun fetchRelatedHubs(id: String, count: Int) = relatedOf(id)
 
@@ -544,7 +544,7 @@ class MediaDetailStoreTest {
     }
 
     @Test
-    fun `a seeded plex page and its watchlist button read the item once with its guids and its files unchecked`() = runTest {
+    fun `a seeded plex page and its watchlist button read the item once with its guids its files unchecked and its refresh after the answer`() = runTest {
         val held = CompletableDeferred<Unit>()
         val reads = mutableListOf<HttpRequestData>()
         val plex = testPlexClient({ request ->
@@ -565,6 +565,7 @@ class MediaDetailStoreTest {
         assertEquals(1, reads.size)
         assertEquals("1", reads.single().url.parameters["includeGuids"])
         assertNull(reads.single().url.parameters["checkFiles"])
+        assertEquals("1", reads.single().url.parameters["asyncRefreshLocalMediaAgent"])
         assertEquals(false, button.state.value?.onWatchlist)
     }
 
