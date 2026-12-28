@@ -2105,6 +2105,8 @@ class AppSession(
         awaitPlaybackReports = playbacks::awaitEnded,
         placeIn = navigator::placeIn,
         requests = graph.requestDispatcher,
+        serverUsable = { servers.manager.isServerOnline(it) && servers.manager.isServerVisible(it) },
+        serverChanges = servers.manager.changes,
     )
 
     private val seasonPostersOnTabs = graph.data.deviceSettings.observe(AppSettings.showSeasonPostersOnTabs)

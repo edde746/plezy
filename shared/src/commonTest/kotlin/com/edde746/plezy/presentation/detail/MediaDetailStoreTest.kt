@@ -122,6 +122,10 @@ class MediaDetailStoreTest {
     /** The client every server resolves to in place of [backend]. */
     private var otherClient: com.edde746.plezy.backend.MediaBackend? = null
 
+    /** The server answers and the profile sees it ([DetailDeps.serverUsable]); a change says so on [serverChanges]. */
+    private var serverUsable = true
+    private val serverChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
     private fun item(id: String, kind: MediaKind, block: MediaItem.() -> MediaItem = { this }) =
         MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = kind, title = id, serverId = "jf").block()
 
@@ -163,6 +167,8 @@ class MediaDetailStoreTest {
             pruneDistantSeasons = pruneDistantSeasons,
             playingKey = playing,
             awaitPlaybackReports = { awaitPlaybackReports() },
+            serverUsable = { serverUsable },
+            serverChanges = serverChanges,
         )
         val route = Route.MediaDetail(serverId, id, initialSeasonId = seasonId, initialEpisodeId = episodeId, offline = offline)
         return MediaDetailStore(seed?.let(route::seeded) ?: route, extra(deps), backgroundScope)
@@ -1419,6 +1425,39 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `the cast and the director lead nowhere while their server is registered but unusable and lead again once it is back`() = runTest {
+        val movie = item("movie", MediaKind.MOVIE) { copy(roles = listOf(MediaRole("a", "Ann")), directors = listOf(MediaRole("7", "Bo"))) }
+        backend.detail = { _, _ -> ItemWithOnDeck(movie, null) }
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = movie
+            override fun seasons(show: MediaItem) = emptyList<MediaItem>()
+            override fun episodes(show: MediaItem) = emptyList<MediaItem>()
+            override suspend fun onDeck(show: MediaItem) = null
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        serverUsable = false
+        // A download, and a title of a server that is offline or hidden from the profile.
+        for (store in listOf(store("movie", offline = true), store("movie"))) {
+            runCurrent()
+            assertEquals(listOf("Ann"), store.state.value.cast.map { it.name })
+            assertNull(store.state.value.cast.single().credit, "a plain card")
+            assertEquals(listOf("Bo"), store.state.value.info.map { it.value })
+            assertEquals(emptyList(), store.state.value.info.single().links, "a plain name")
+            assertNull(store.personRoute(MediaRole("a", "Ann")))
+        }
+
+        val down = store("movie", offline = true)
+        runCurrent()
+        serverUsable = true
+        serverChanges.emit(Unit)
+        runCurrent()
+
+        assertEquals("a", down.state.value.cast.single().credit?.let(down::personRoute)?.personId, "the open page links again")
+        assertEquals("7", down.state.value.info.single().links.singleOrNull()?.credit?.let(down::personRoute)?.personId)
+    }
+
+    @Test
     fun `offline the director leads nowhere while the server is down`() = runTest {
         val movie = item("movie", MediaKind.MOVIE) { copy(directors = listOf(MediaRole("7", "Ann"))) }
         offlineSource = object : OfflineDetailSource {
@@ -1434,7 +1473,7 @@ class MediaDetailStoreTest {
         })
         val up = store("movie", offline = true)
         runCurrent()
-        assertNull(down.personRoute(down.state.value.info.single().links.single().credit))
+        assertEquals(emptyList(), down.state.value.info.single().links)
         assertEquals("7", up.personRoute(up.state.value.info.single().links.single().credit)?.personId)
     }
 

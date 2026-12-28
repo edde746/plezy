@@ -529,12 +529,20 @@ internal fun Information(
     val names = rows.any { row -> row.links.any { link -> personRoute(link.credit) != null } }
     val whole = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
+    // The names gaining or losing their pages (the server coming or going) while the block has focus: the focus stays
+    // in it, on the first name or on the block.
+    val block = remember { FocusRequester() }
+    val within = remember { booleanArrayOf(false) }
+    val wasWithin = within[0]
+    LaunchedEffect(names) { if (wasWithin) block.requestFocus() }
+    val tracked = Modifier.onFocusChanged { within[0] = it.hasFocus }.focusRequester(block)
     val stop = if (names) {
-        Modifier
+        tracked
             .bringIntoViewRequester(whole)
             .onFocusChanged { if (it.hasFocus) scope.launch { whole.bringIntoView() } }
+            .focusGroup()
     } else {
-        Modifier
+        tracked
             .focusRing(shape)
             .focusProperties {
                 down = FocusRequester.Cancel

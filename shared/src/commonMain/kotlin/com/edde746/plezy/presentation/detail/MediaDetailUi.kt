@@ -261,13 +261,16 @@ data class CastUi(
     /** The character played. */
     val role: String?,
     val image: Artwork?,
-    /** The credit a press opens ([MediaDetailStore.personRoute]); null where no person page exists (a catalog title's). */
+    /**
+     * The credit a press opens ([MediaDetailStore.personRoute]); null where no person page exists (a catalog title's)
+     * or none can open now (its server can't be used).
+     */
     val credit: MediaRole? = null,
 )
 
 /**
  * A label and its value ("Studio" → "A24"). A value of names some of which have a person's page is [links] too, in
- * [value]'s order, joined by the list separator; else [links] is empty.
+ * [value]'s order, joined by the list separator; else (or while their server can't be used) [links] is empty.
  */
 data class InfoRowUi(val label: String, val value: String, val links: List<InfoLinkUi> = emptyList())
 

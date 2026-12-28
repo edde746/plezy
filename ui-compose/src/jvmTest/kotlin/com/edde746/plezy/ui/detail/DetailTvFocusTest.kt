@@ -256,6 +256,51 @@ class DetailTvFocusTest {
         assertEquals("detail.info.2", probe.focused)
     }
 
+    /**
+     * While the server can't be used, the cast and the director open nothing, and Down and Up still pass the cast and the
+     * information; once the server is back they open their pages again. The server going or coming while the information
+     * has focus leaves the focus there.
+     */
+    @Test
+    fun withoutItsServerTheCastAndTheDirectorOpenNothingAndFocusStillPassesThem() = runComposeUiTest {
+        val fixture = DetailFixture.movie(tv = true, directors = listOf(MediaRole("d1", "Denis Villeneuve")))
+        fixture.serverUsable.value = false
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides { fixture.navigator.navigate(it) }) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    DetailContent(state, fixture.intents)
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(listOf("detail.extra.0", "detail.cast.0", "detail.info"), walk(Key.DirectionDown, 3))
+        assertEquals(listOf("detail.cast.0", "detail.extra.0"), walk(Key.DirectionUp, 2))
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(fixture.route, fixture.navigator.current, "the cast card opened nothing")
+
+        runOnIdle { fixture.serverUsable.value = true }
+        waitForIdle()
+        assertEquals(listOf("detail.info.0"), walk(Key.DirectionDown, 1))
+        press(Key.DirectionCenter)
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d1", "Denis Villeneuve"), fixture.navigator.current)
+        runOnIdle { fixture.navigator.back() }
+        waitForIdle()
+        assertEquals("detail.info.0", probe.focused)
+
+        runOnIdle { fixture.serverUsable.value = false }
+        waitForIdle()
+        assertEquals("detail.info", probe.focused, "focus stays on the information")
+        runOnIdle { fixture.serverUsable.value = true }
+        waitForIdle()
+        assertEquals("detail.info.0", probe.focused, "focus goes back to the name")
+
+        assertEquals(listOf("detail.cast.0"), walk(Key.DirectionUp, 1))
+        press(Key.DirectionCenter)
+        assertTrue(fixture.navigator.current is Route.Person, "the cast card opened ${fixture.navigator.current}")
+    }
+
     /** Down from any card of the rail above the information, however far along it, lands on the first director. */
     @Test
     fun downFromAnyCardOfTheLastRailLandsOnTheFirstDirector() {

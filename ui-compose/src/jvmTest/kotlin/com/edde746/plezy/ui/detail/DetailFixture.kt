@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import java.lang.reflect.Proxy
 import kotlin.time.Duration
 
@@ -80,6 +81,9 @@ internal class DetailFixture(
     private val watchActions = watchActions()
     private val watchState = WatchStateStore(notifier, scope)
 
+    /** The server answers and the profile sees it: its people's pages can open. */
+    val serverUsable = MutableStateFlow(true)
+
     val store = MediaDetailStore(
         route,
         DetailDeps(
@@ -95,6 +99,8 @@ internal class DetailFixture(
             downloads = if (downloads) Downloads() else null,
             shuffle = if (shuffle) ({ _: MediaItem -> error("shuffling is not part of these tests") }) else null,
             offline = Downloaded(),
+            serverUsable = { serverUsable.value },
+            serverChanges = serverUsable.map { },
         ),
         scope,
     )
