@@ -51,9 +51,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -968,6 +968,9 @@ private fun presentMovableButtons(state: PlayerUiState): Set<MovableBarButton> {
  * and tablets) puts the times under the bar, the position at its start and the time left at its end. A live window's
  * has where the window starts on the left and nothing on the right: the bar ends at the live edge. Up and Down on the
  * focused bar go where [onVertical] takes them, unless the remote is scrubbing it.
+ *
+ * [timeline] changes several times a second while the video plays, so each part goes by what it shows of it
+ * ([TimelineParts]): the times are composed again as their text changes, once a second, and the bar moves in drawing alone.
  */
 @Composable
 private fun TimelineRow(
@@ -983,10 +986,11 @@ private fun TimelineRow(
 ) {
     val metrics = rememberPlayerMetrics()
     val style = timeStyle()
-    val now by timeline.collectAsState()
+    val parts = remember(timeline) { TimelineParts(timeline.value) }
+    LaunchedEffect(parts) { timeline.collect(parts::show) }
     @Composable
     fun Scrub(modifier: Modifier) = ScrubBar(
-        timeline = now,
+        timeline = parts,
         height = metrics.timeline,
         seekable = seekable,
         live = liveWindow,
@@ -997,45 +1001,25 @@ private fun TimelineRow(
             .onKeyEvent {
                 val up = it.key == Key.DirectionUp
                 val vertical = up || it.key == Key.DirectionDown
-                it.type == KeyEventType.KeyDown && vertical && now.scrub == null && onVertical(up)
+                it.type == KeyEventType.KeyDown && vertical && parts.scrub == null && onVertical(up)
             },
     )
 
-    // The end time goes once nothing remains: the times keep the width they had with it, so the bar keeps its own.
-    var clockWidth by remember { mutableIntStateOf(0) }
-
-    @Composable
-    fun Remaining() {
-        if (now.remaining.isEmpty()) return
-        val clock = endsAt && now.finishClock.isNotEmpty()
-        Text(
-            if (clock) "${now.remaining} · ${now.finishClock}" else now.remaining,
-            style = style,
-            color = PlezyColors.OnVideo,
-            maxLines = 1,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .then(if (endsAt && !clock) Modifier.widthIn(min = with(LocalDensity.current) { clockWidth.toDp() }) else Modifier)
-                .onSizeChanged { if (clock) clockWidth = it.width }
-                .layoutProbe("player.remaining", reportsFocus = false)
-                .then(if (clock) Modifier.semantics { contentDescription = "${now.remaining}, ${now.endsAt}" } else Modifier),
-        )
-    }
     // Time runs left to right on a timeline in every language: the bar is drawn, hit-tested and keyed that way.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         if (stacked) {
             Column(modifier.fillMaxWidth()) {
                 Scrub(Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TimeLabel(now.position, style, PlezyColors.OnVideo, "player.position")
-                    Remaining()
+                    TimeLabel({ parts.position }, style, "player.position")
+                    RemainingLabel(parts, endsAt, style)
                 }
             }
         } else {
             Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TimeLabel(now.position, style, PlezyColors.OnVideo, "player.position")
+                TimeLabel({ parts.position }, style, "player.position")
                 Scrub(Modifier.weight(1f))
-                Remaining()
+                RemainingLabel(parts, endsAt, style)
             }
         }
     }
@@ -1047,8 +1031,31 @@ private fun timeStyle(): TextStyle =
     (if (rememberPlayerMetrics().tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge).copy(fontFeatureSettings = "tnum")
 
 @Composable
-private fun TimeLabel(text: String, style: TextStyle, color: Color, probe: String) {
-    Text(text, style = style, color = color, maxLines = 1, modifier = Modifier.layoutProbe(probe, reportsFocus = false))
+private fun TimeLabel(text: () -> String, style: TextStyle, probe: String) {
+    Text(text(), style = style, color = PlezyColors.OnVideo, maxLines = 1, modifier = Modifier.layoutProbe(probe, reportsFocus = false))
+}
+
+/** The time left of [timeline] and, with [endsAt], the clock time the video ends; nothing where no time is left to show. */
+@Composable
+private fun RemainingLabel(timeline: TimelineParts, endsAt: Boolean, style: TextStyle) {
+    val remaining = timeline.remaining
+    val finishClock = timeline.finishClock
+    // The end time goes once nothing remains: the times keep the width they had with it, so the bar keeps its own.
+    var clockWidth by remember { mutableIntStateOf(0) }
+    if (remaining.isEmpty()) return
+    val clock = endsAt && finishClock.isNotEmpty()
+    Text(
+        if (clock) "$remaining · $finishClock" else remaining,
+        style = style,
+        color = PlezyColors.OnVideo,
+        maxLines = 1,
+        textAlign = TextAlign.End,
+        modifier = Modifier
+            .then(if (endsAt && !clock) Modifier.widthIn(min = with(LocalDensity.current) { clockWidth.toDp() }) else Modifier)
+            .onSizeChanged { if (clock) clockWidth = it.width }
+            .layoutProbe("player.remaining", reportsFocus = false)
+            .then(if (clock) Modifier.semantics { contentDescription = "$remaining, ${timeline.endsAt}" } else Modifier),
+    )
 }
 
 /**
@@ -1277,6 +1284,84 @@ private val VolumeThumb = 12.dp
 private val VolumeThumbMax = 16.dp
 private val VolumeMarkWidth = 2.dp
 
+/**
+ * The timeline as its row shows it, each part a state of its own: while a video plays the store has a new timeline several
+ * times a second ([show]), and only a part that shows something else composes or draws anything again. The played part
+ * and what was read ahead are whole pixels of the bar ([width]): over a film they grow by one every few seconds.
+ */
+@Stable
+private class TimelineParts(private var now: TimelineState) {
+    var position by mutableStateOf(now.position)
+        private set
+    var remaining by mutableStateOf(now.remaining)
+        private set
+    var finishClock by mutableStateOf(now.finishClock)
+        private set
+    var endsAt by mutableStateOf(now.endsAt)
+        private set
+    var scrub by mutableStateOf(now.scrub)
+        private set
+    var hover by mutableStateOf(now.hover)
+        private set
+    var chapters by mutableStateOf(now.chapters)
+        private set
+
+    /** What a screen reader is told: while the video plays the progress moves on with the time it says. */
+    var positionLabel by mutableStateOf(now.positionLabel)
+        private set
+    var progress by mutableFloatStateOf(now.scrub?.progress ?: now.progress)
+        private set
+
+    /** The parts of the bar to draw as played and as read ahead, 0 to 1. */
+    var played by mutableFloatStateOf(0f)
+        private set
+    var buffered by mutableFloatStateOf(0f)
+        private set
+
+    /** How long the played part takes to grow by a pixel; 0 while it stands. */
+    var pixelSeconds by mutableDoubleStateOf(0.0)
+        private set
+
+    /** The bar's width in pixels, 0 before it is laid out. */
+    var width = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            show(now)
+        }
+
+    init {
+        show(now)
+    }
+
+    fun show(next: TimelineState) {
+        now = next
+        position = next.position
+        remaining = next.remaining
+        finishClock = next.finishClock
+        endsAt = next.endsAt
+        scrub = next.scrub
+        hover = next.hover
+        chapters = next.chapters
+        val motion = next.motion
+        if (motion == null || next.positionLabel != positionLabel) progress = next.scrub?.progress ?: next.progress
+        positionLabel = next.positionLabel
+        buffered = whole(next.buffered)
+        pixelSeconds = if (motion != null && motion.speed > 0.0 && width > 0) next.durationSeconds.coerceAtLeast(0.0) / width / motion.speed else 0.0
+        move()
+    }
+
+    /** The played part as of now: it moves on between the store's reports ([TimelineState.progressNow]). */
+    fun move() {
+        played = whole(now.scrub?.progress ?: now.progressNow())
+    }
+
+    private fun whole(fraction: Float): Float {
+        val within = fraction.coerceIn(0f, 1f)
+        return if (width > 0) (within * width).roundToInt() / width.toFloat() else within
+    }
+}
+
 /** How far a screen reader's increase or decrease on the timeline seeks. */
 private const val ACCESSIBLE_SEEK_SECONDS = 10.0
 
@@ -1289,11 +1374,11 @@ private const val ACCESSIBLE_SEEK_SECONDS = 10.0
  * area reaches half the largest thumb past each end. Focusable while [seekable], so the keys can scrub while it has
  * focus; focus (while focus shows) thickens the bar and haloes the thumb. While the video plays the played part and the
  * thumb move on between the store's reports ([TimelineState.progressNow]), a pixel at a time; only drawing and placing
- * them read it, so nothing is composed again for it.
+ * them read it, so neither a report nor the time in between composes anything again.
  */
 @Composable
 private fun ScrubBar(
-    timeline: TimelineState,
+    timeline: TimelineParts,
     height: Dp,
     seekable: Boolean,
     live: Boolean,
@@ -1307,21 +1392,13 @@ private fun ScrubBar(
     val focusedRaw by interaction.collectIsFocusedAsState()
     val focused = focusedRaw && isFocusVisible()
     val scrub = timeline.scrub
-    val progress = scrub?.progress ?: timeline.progress
-    val motion = timeline.motion
-    val frame = remember { mutableLongStateOf(0L) }
-
-    /** The played fraction for the frame being drawn. */
-    fun played(): Float {
-        frame.longValue
-        return (scrub?.progress ?: timeline.progressNow()).coerceIn(0f, 1f)
-    }
     val active = scrub != null || hovered || focused
     val reach = ScrubThumbFocused / 2
     BoxWithConstraints(
         modifier
             .height(height)
             .semantics {
+                val progress = timeline.progress
                 contentDescription = T.player.timeline
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 stateDescription = timeline.positionLabel
@@ -1396,15 +1473,13 @@ private fun ScrubBar(
             .padding(horizontal = reach),
         contentAlignment = Alignment.CenterStart,
     ) {
-        // A frame only once the played part has grown by a pixel since the report (which drew the bar itself): over a
-        // film that is seconds apart, and a frame at each refresh in between would draw the same bar again.
-        val width = constraints.maxWidth
-        LaunchedEffect(motion, width, timeline.durationSeconds) {
-            if (motion == null || width <= 0 || timeline.durationSeconds <= 0.0 || motion.speed <= 0.0) return@LaunchedEffect
-            val pixel = (timeline.durationSeconds / width / motion.speed).seconds
+        val pixelSeconds = timeline.pixelSeconds
+        LaunchedEffect(timeline, pixelSeconds) {
+            if (pixelSeconds <= 0.0) return@LaunchedEffect
             while (true) {
-                delay(pixel)
-                withFrameNanos { frame.longValue = it }
+                delay(pixelSeconds.seconds)
+                // On a short video a pixel's time is less than a frame's.
+                withFrameNanos { timeline.move() }
             }
         }
         val barHeight = when {
@@ -1413,11 +1488,11 @@ private fun ScrubBar(
             else -> 4.dp
         }
         val chapters = timeline.chapters
-        Canvas(Modifier.fillMaxWidth().height(barHeight)) {
+        Canvas(Modifier.fillMaxWidth().height(barHeight).onSizeChanged { timeline.width = it.width }) {
             val radius = CornerRadius(size.height / 2)
             drawRoundRect(PlezyColors.ProgressTrack, cornerRadius = radius)
-            drawRoundRect(PlezyColors.ProgressTrack, size = Size(size.width * timeline.buffered.coerceIn(0f, 1f), size.height), cornerRadius = radius)
-            drawRoundRect(PlezyColors.OnVideo, size = Size(size.width * played(), size.height), cornerRadius = radius)
+            drawRoundRect(PlezyColors.ProgressTrack, size = Size(size.width * timeline.buffered, size.height), cornerRadius = radius)
+            drawRoundRect(PlezyColors.OnVideo, size = Size(size.width * timeline.played, size.height), cornerRadius = radius)
             // Chapter starts as gaps in the bar.
             val gap = 2.dp.toPx()
             for (mark in chapters) {
@@ -1433,15 +1508,14 @@ private fun ScrubBar(
         // Focus (scrubbing with the keys) haloes the thumb, hugging it.
         if (focused) {
             val halo = thumb + 12.dp
-            Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (halo / 2).toPx() }.size(halo).background(PlezyColors.OnVideo.copy(alpha = 0.24f), CircleShape))
+            Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * timeline.played - (halo / 2).toPx() }.size(halo).background(PlezyColors.OnVideo.copy(alpha = 0.24f), CircleShape))
         }
-        Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (thumb / 2).toPx() }.size(thumb).background(PlezyColors.OnVideo, CircleShape))
+        Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * timeline.played - (thumb / 2).toPx() }.size(thumb).background(PlezyColors.OnVideo, CircleShape))
         (scrub ?: timeline.hover)?.let { tip -> ScrubBubble(tip, anchorX = maxWidth * tip.progress.coerceIn(0f, 1f), maxWidth = maxWidth) }
     }
     // A bar that goes (the controls hiding) takes its hover with it.
-    val hovering by rememberUpdatedState(timeline.hover != null)
-    DisposableEffect(Unit) {
-        onDispose { if (hovering) onCommand(PlayerCommand.HoverTimeline(null)) }
+    DisposableEffect(timeline) {
+        onDispose { if (timeline.hover != null) onCommand(PlayerCommand.HoverTimeline(null)) }
     }
 }
 

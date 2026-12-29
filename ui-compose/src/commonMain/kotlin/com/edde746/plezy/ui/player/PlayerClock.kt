@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -42,8 +42,8 @@ internal val LocalWallClock = staticCompositionLocalOf<Clock> { Clock.System }
 internal fun PlayerClock(timeline: StateFlow<TimelineState>, video: Boolean, modifier: Modifier = Modifier) {
     val typography = MaterialTheme.typography
     // The timeline changes with every report of the position, its end time hardly ever.
-    val now = timeline.collectAsState()
-    val endsAt by remember(now) { derivedStateOf { now.value.endsAt } }
+    var endsAt by remember(timeline) { mutableStateOf(timeline.value.endsAt) }
+    LaunchedEffect(timeline) { timeline.collect { endsAt = it.endsAt } }
     Column(modifier, horizontalAlignment = Alignment.End) {
         ClockLine(timeOfDay(), typography.titleMedium, "player.clock")
         if (video) ClockLine(endsAt, typography.bodyMedium, "player.endsAt")
