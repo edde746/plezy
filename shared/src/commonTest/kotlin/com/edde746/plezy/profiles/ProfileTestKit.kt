@@ -135,7 +135,10 @@ internal class ProfilePlexConnector : PlexConnector {
         events: PlexClientEvents,
     ): PlexServerClient {
         created++
-        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken, events, ::made).also(::made)
+        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken, events, ::made).also {
+            it.serverName = server.name
+            made(it)
+        }
     }
 
     private fun made(client: FakePlexClient) {

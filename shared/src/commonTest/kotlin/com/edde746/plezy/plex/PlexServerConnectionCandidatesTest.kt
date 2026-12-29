@@ -253,6 +253,28 @@ class PlexServerConnectionCandidatesTest {
     }
 
     @Test
+    fun `a server without a name goes by its device then its product`() {
+        fun named(vararg fields: Pair<String, String?>) = PlexServer.fromJson(
+            buildJsonObject {
+                for ((key, value) in fields) put(key, value)
+                put("clientIdentifier", "id"); put("accessToken", "t")
+                put("connections", JsonArray(listOf(conn("https", "192.168.1.50", 32400, localPlexDirect, local = true))))
+            },
+        )
+        val device = "device" to "DESKTOP-1"
+        val product = "product" to "Plex Media Server 2"
+        assertEquals("Home", named("name" to "Home", device, product).name)
+        // How plex.tv lists "Home 🏠"; "🏠 Home" comes as an empty name.
+        assertEquals("Home", named("name" to "Home ", device, product).name)
+        for (name in listOf("", "  ", null)) assertEquals("DESKTOP-1", named("name" to name, device, product).name)
+        assertEquals("DESKTOP-1", named(device, product).name)
+        assertEquals("Plex Media Server 2", named("name" to "", "device" to "", product).name)
+        assertEquals("Plex Media Server", named("name" to "").name)
+        val stored = named("name" to "", device, product)
+        assertEquals(stored, PlexServer.fromJson(stored.toJson()))
+    }
+
+    @Test
     fun `server parse tolerates scalar drift and requires a usable connection`() {
         val s = PlexServer.fromJson(
             buildJsonObject {

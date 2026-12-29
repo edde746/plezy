@@ -192,6 +192,13 @@ class DownloadsOptionsTest {
     }
 
     @Test
+    fun aDownloadsServerGoesByItsNameOfNowAndByTheDownloadsOnceItIsGone() {
+        val items = listOf("a", "b").map { movie("m-$it", "Film", "lib", "Movies").copy(serverId = it, serverName = "Old $it") }
+        val sections = bucketDownloadsByLibrary(items) { id -> "New a".takeIf { id == "a" } }
+        assertEquals(listOf("New a", "Old b"), sections.map { it.subtitle })
+    }
+
+    @Test
     fun aPersistedLibraryGroupingRestoresLibrarySections() = runTest {
         val prefs = prefs()
         prefs.setGrouping("downloads:movies", "library")

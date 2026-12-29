@@ -34,7 +34,7 @@ import kotlinx.io.IOException
 fun DevLaunch.httpClient(appVersion: String): HttpClient {
     val client = when (val plex = plex) {
         null -> PlezyHttpClient.create(appVersion)
-        is DevPlex.Owner -> ownerPlexTv(plex.serverUrl, appVersion)
+        is DevPlex.Owner -> ownerPlexTv(plex, appVersion)
         else -> recordedPlexTv(plex)
     }
     client.plugin(HttpSend).intercept { request ->
@@ -52,15 +52,15 @@ internal fun HttpClient.holdDevOffline(held: Boolean) {
 private val HELD_OFFLINE = AttributeKey<Boolean>("DevHeldOffline")
 
 /**
- * `--dev-plex <fixture|expired|no-address|server url>`: where plex.tv's answers come from, whether its PINs expire or
- * its account's server has no address, or the Plex Media Server its account owns ([Owner]: a server that takes requests
- * without a token, as an unclaimed one on the local network does).
+ * `--dev-plex <fixture|expired|no-address|[unnamed=]server url>`: where plex.tv's answers come from, whether its PINs
+ * expire or its account's server has no address, or the Plex Media Server its account owns ([Owner]: a server that takes
+ * requests without a token, as an unclaimed one on the local network does), with `unnamed=` listed with an empty name.
  */
 sealed interface DevPlex {
     data object Fixture : DevPlex
     data object Expired : DevPlex
     data object NoAddress : DevPlex
-    data class Owner(val serverUrl: String) : DevPlex
+    data class Owner(val serverUrl: String, val named: Boolean = true) : DevPlex
 
     companion object {
         fun parse(value: String): DevPlex = when {
@@ -68,6 +68,7 @@ sealed interface DevPlex {
             value == "expired" -> Expired
             value == "no-address" -> NoAddress
             value.startsWith("http://") || value.startsWith("https://") -> Owner(value.trimEnd('/'))
+            value.startsWith("unnamed=http") -> Owner(value.removePrefix("unnamed=").trimEnd('/'), named = false)
             else -> throw IllegalArgumentException("needs fixture, expired, no-address or a server's http(s) URL, got '$value'")
         }
     }
@@ -95,11 +96,12 @@ private fun recordedPlexTv(plex: DevPlex): HttpClient = HttpClient(MockEngine) {
 }
 
 /**
- * plex.tv as the account that owns the server at [serverUrl] answers it: a PIN claimed at its first check, the account,
- * its Plex Home of one admin and its one server (named and identified as the server says, at that URL). Other plex.tv
+ * plex.tv as the account that owns [owner]'s server answers it: a PIN claimed at its first check, the account, its Plex
+ * Home of one admin and its one server ("Owned Plex", identified as the server says, at that URL). Other plex.tv
  * hosts (Discover, the watchlist) answer nothing; every other request goes out through the product's client.
  */
-private fun ownerPlexTv(serverUrl: String, appVersion: String): HttpClient {
+private fun ownerPlexTv(owner: DevPlex.Owner, appVersion: String): HttpClient {
+    val serverUrl = owner.serverUrl
     val product = PlezyHttpClient.create(appVersion)
     return HttpClient(MockEngine) {
         engine {
@@ -139,7 +141,8 @@ private fun ownerPlexTv(serverUrl: String, appVersion: String): HttpClient {
                         val machine = Regex("\"machineIdentifier\"\\s*:\\s*\"([^\"]+)\"").find(identity)?.groupValues?.get(1)
                             ?: error("$serverUrl/identity names no machineIdentifier: $identity")
                         val url = Url(serverUrl)
-                        val resource = """{"name":"Owned Plex","product":"Plex Media Server","provides":"server","clientIdentifier":"$machine",""" +
+                        val name = if (owner.named) "Owned Plex" else ""
+                        val resource = """{"name":"$name","device":"DESKTOP-PLEX","product":"Plex Media Server","provides":"server","clientIdentifier":"$machine",""" +
                             """"accessToken":"$OWNER_TOKEN","owned":true,"connections":[{"protocol":"${url.protocol.name}","address":"${url.host}",""" +
                             """"port":${url.port},"uri":"$serverUrl","local":true,"relay":false,"IPv6":false}]}"""
                         respond("[$resource]", HttpStatusCode.OK, json)

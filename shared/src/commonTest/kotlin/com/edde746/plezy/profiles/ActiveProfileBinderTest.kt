@@ -73,6 +73,27 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aNameGivenLaterReplacesTheOneThatStoodInOnTheConnectedServerAndTheStoredOne() = profileTest { h ->
+        fun listed(id: String, name: String) =
+            serverJson(id, "home-user-token").replace(""""name":"$id"""", """"name":"$name","device":"DESKTOP-1"""")
+        var name = ""
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(listed("srv-1", name), listed("srv-2", ""))) }
+        h.activePlexHome(servers = emptyList())
+        assertTrue(h.startAndSettle())
+        assertEquals(setOf(srv1, srv2), h.manager.visibleServerIds)
+        suspend fun stored() = h.connections.get("plex.account")!!.plexAccount()!!.servers.map { it.name }
+        eventually { stored() == listOf("DESKTOP-1", "DESKTOP-1") }
+
+        name = "Living Room"
+        h.services.refreshPlexServers("plex.account")
+
+        eventually { h.manager.serverDisplayName(srv1) == "Living Room" }
+        assertEquals("DESKTOP-1", h.manager.serverDisplayName(srv2))
+        assertEquals(listOf("Living Room", "DESKTOP-1"), stored())
+        assertEquals(2, h.plex.created, "the connected clients are kept")
+    }
+
+    @Test
     fun aSlowServerIsWaitedForOnceAndConnectsOnce() = profileTest { h ->
         h.twoServersOneSlow(12.seconds)
         val started = testScheduler.currentTime

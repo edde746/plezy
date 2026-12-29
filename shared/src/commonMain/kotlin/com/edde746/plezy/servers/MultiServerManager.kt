@@ -611,7 +611,10 @@ class MultiServerManager(
         val entry = plexServers[serverId]?.takeIf { it == server } ?: server
         plexServers[serverId] = entry
         plexScopeByServer[serverId] = scope
-        (clients[serverId] as? PlexServerClient)?.bindPlexTvUser(user)
+        (clients[serverId] as? PlexServerClient)?.let {
+            it.bindPlexTvUser(user)
+            it.serverName = entry.name
+        }
         return entry
     }
 

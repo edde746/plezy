@@ -15,6 +15,7 @@ import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.get
+import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPrefs
@@ -170,6 +171,33 @@ class LegacyInstallImportTest {
         assertNull(identity.activeProfileId())
         assertTrue(data.deviceSettings.value(AppSettings.profileMigrationDone))
         assertEquals(listOf("plex.client-owner"), connections.list().map { it.id })
+    }
+
+    @Test
+    fun aLegacyServerWithAnEmptyNameIsKept() = runTest {
+        importPrefs(
+            prefs(
+                "plex_token" to "legacy-token-1", "client_identifier" to "client-1",
+                "servers_list" to legacyServer.replace(""""name":"Plex"""", """"name":"""""),
+            ),
+        )
+
+        assertEquals(listOf("Plex Media Server"), connections.list().single().plexAccount()!!.servers.map { it.name })
+    }
+
+    @Test
+    fun aLegacyServerWithoutConnectionsLeavesTheAccountReadable() = readsWithoutServers("[]")
+
+    @Test
+    fun aLegacyServerWithOnlyInvalidConnectionsLeavesTheAccountReadable() = readsWithoutServers("""[{"protocol":"https"}]""")
+
+    private fun readsWithoutServers(serverConnections: String) = runTest {
+        val server = """[{"name":"","clientIdentifier":"server-1","accessToken":"server-token","connections":$serverConnections}]"""
+        importPrefs(prefs("plex_token" to "legacy-token-1", "client_identifier" to "client-1", "servers_list" to server))
+
+        val account = connections.list().single().plexAccount()!!
+        assertEquals("legacy-token-1", account.accountToken)
+        assertEquals(emptyList(), account.servers)
     }
 
     @Test

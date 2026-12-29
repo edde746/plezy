@@ -163,7 +163,7 @@ class PlexClient internal constructor(
     config: PlexConfig,
     override val serverId: ServerId,
     val profileScopeId: PlexProfileScopeId,
-    override val serverName: String?,
+    @Volatile override var serverName: String?,
     internal val httpClient: HttpClient,
     override val cache: PlexApiCache,
     internal val environment: PlexClientEnvironment = PlexClientEnvironment(),
