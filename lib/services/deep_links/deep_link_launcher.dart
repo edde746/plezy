@@ -16,6 +16,7 @@ import '../../providers/multi_server_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/global_key_utils.dart';
 import '../../utils/live_tv_player_navigation.dart';
+import '../../utils/media_navigation_helper.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../utils/video_player_navigation.dart';
 import '../catalog/plex_catalog_source.dart';
@@ -27,10 +28,13 @@ import 'deep_link.dart';
 /// the app reconnects after the device woke up.
 const deepLinkServerWait = Duration(seconds: 20);
 
-/// Acts on [link] inside the active profile session, replacing whatever is
-/// playing. The link's profile has already been applied.
+/// Acts on [link] inside the active profile session. A play or live link
+/// replaces whatever is playing; an open link's details page opens on top of
+/// the current screen. The link's profile has already been applied.
 Future<void> launchDeepLink(BuildContext context, DeepLink link, {required bool isOffline}) async {
   switch (link) {
+    case OpenLink(:final target?):
+      await _launchDetailsLink(context, target, isOffline: isOffline);
     case OpenLink() || ExternalPlayerReturnLink():
       return;
     case PlayLink():
@@ -41,6 +45,45 @@ Future<void> launchDeepLink(BuildContext context, DeepLink link, {required bool 
 }
 
 Future<void> _launchPlayLink(BuildContext context, PlayLink link, {required bool isOffline}) async {
+  final resolution = await _resolverFor(context, isOffline: isOffline).resolve(link);
+  if (!context.mounted) return;
+  switch (resolution) {
+    case PlayLinkFailure(:final reason):
+      _reportFailure(reason);
+    case PlayLinkItem(:final item, :final offline):
+      // Completes when the player closes. An open player is replaced.
+      unawaited(navigateToVideoPlayer(context, metadata: item, isOffline: offline));
+    case PlayLinkShuffle(:final item):
+      // Reports its own failures.
+      unawaited(MediaListPlaybackLauncher.forItem(context, item).launchShuffledShow(metadata: item));
+  }
+}
+
+/// Opens the details page of an [OpenLink]'s title: the page a tap on its
+/// card opens, and for an episode its show's page at that episode.
+Future<void> _launchDetailsLink(BuildContext context, PlayTarget target, {required bool isOffline}) async {
+  final resolution = await _resolverFor(context, isOffline: isOffline).resolveDetails(target);
+  if (!context.mounted) return;
+  switch (resolution) {
+    case PlayLinkFailure(:final reason):
+      _reportFailure(reason);
+    case PlayLinkItem(:final item, :final offline):
+      // Completes when the page closes.
+      unawaited(navigateToMediaItemDetails(context, item, isOffline: offline));
+    case PlayLinkShuffle():
+      // resolveDetails never shuffles.
+      break;
+  }
+}
+
+void _reportFailure(PlayLinkFailureReason reason) => showMainSnackBar(switch (reason) {
+  PlayLinkFailureReason.serverUnavailable => t.deepLinks.serverUnavailable,
+  PlayLinkFailureReason.notFound => t.deepLinks.notFound,
+  PlayLinkFailureReason.unsupportedItem => t.deepLinks.unsupportedItem,
+});
+
+/// A resolver reading the session in [context].
+PlayLinkResolver _resolverFor(BuildContext context, {required bool isOffline}) {
   final multiServer = context.read<MultiServerProvider>();
   final downloads = context.read<DownloadProvider>();
   final plexCatalog = context
@@ -48,7 +91,7 @@ Future<void> _launchPlayLink(BuildContext context, PlayLink link, {required bool
       .connectedSources
       .whereType<PlexCatalogSource>()
       .firstOrNull;
-  final resolver = PlayLinkResolver(
+  return PlayLinkResolver(
     PlayLinkSources(
       clientFor: multiServer.getClientForServer,
       isServerOnline: multiServer.isServerOnline,
@@ -71,31 +114,15 @@ Future<void> _launchPlayLink(BuildContext context, PlayLink link, {required bool
     // An offline session has no server to wait for.
     serverWait: isOffline ? Duration.zero : deepLinkServerWait,
   );
-
-  final resolution = await resolver.resolve(link);
-  if (!context.mounted) return;
-  switch (resolution) {
-    case PlayLinkFailure(:final reason):
-      showMainSnackBar(switch (reason) {
-        PlayLinkFailureReason.serverUnavailable => t.deepLinks.serverUnavailable,
-        PlayLinkFailureReason.notFound => t.deepLinks.notFound,
-        PlayLinkFailureReason.unsupportedItem => t.deepLinks.unsupportedItem,
-      });
-    case PlayLinkItem(:final item, :final offline):
-      // Completes when the player closes. An open player is replaced.
-      unawaited(navigateToVideoPlayer(context, metadata: item, isOffline: offline));
-    case PlayLinkShuffle(:final item):
-      // Reports its own failures.
-      unawaited(MediaListPlaybackLauncher.forItem(context, item).launchShuffledShow(metadata: item));
-  }
 }
 
-/// What a [PlayLink] resolved to.
+/// What a [PlayLink], or the title of an [OpenLink], resolved to.
 sealed class PlayLinkResolution {
   const PlayLinkResolution();
 }
 
-/// Play [item]; [offline] plays its download because its server is away.
+/// Play [item], or for an [OpenLink] show its details page; [offline] uses
+/// its download because its server is away.
 final class PlayLinkItem extends PlayLinkResolution {
   const PlayLinkItem(this.item, {this.offline = false});
 
@@ -118,8 +145,8 @@ enum PlayLinkFailureReason {
   /// No reachable server has the title.
   notFound,
 
-  /// The link names something Plezy cannot play from a link (music, photos,
-  /// collections).
+  /// The link names something Plezy cannot play or show from a link (music,
+  /// photos, collections).
   unsupportedItem,
 }
 
@@ -163,7 +190,8 @@ class PlayLinkSources {
 
 typedef _Copy = ({MediaServerClient client, MediaItem item});
 
-/// Turns a [PlayLink] into what to play, on whichever backend has it.
+/// Turns a [PlayLink] into what to play, or an [OpenLink]'s title into the
+/// item whose details page to show, on whichever backend has it.
 class PlayLinkResolver {
   PlayLinkResolver(this.sources, {this.serverWait = deepLinkServerWait});
 
@@ -175,7 +203,16 @@ class PlayLinkResolver {
     final CatalogPlayTarget target => _resolveCatalog(target, link.mode),
   };
 
-  Future<PlayLinkResolution> _resolveItem(ItemPlayTarget target, PlayMode mode) async {
+  /// The item whose details page shows [target], as a [PlayLinkItem]: a
+  /// movie, show, season or episode on a server as it is, and of the copies
+  /// of a catalogue title the one watched last. Never a [PlayLinkShuffle].
+  Future<PlayLinkResolution> resolveDetails(PlayTarget target) => switch (target) {
+    final ItemPlayTarget target => _resolveItem(target, null),
+    final CatalogPlayTarget target => _resolveCatalog(target, null),
+  };
+
+  /// A null [mode] resolves the details page instead of what to play.
+  Future<PlayLinkResolution> _resolveItem(ItemPlayTarget target, PlayMode? mode) async {
     final downloaded = sources.downloadedItem(target.serverId, target.itemId);
     final download = downloaded != null && downloaded.kind.isVideo ? downloaded : null;
     bool usable() => sources.isServerOnline(target.serverId) && sources.clientFor(target.serverId) != null;
@@ -202,7 +239,8 @@ class PlayLinkResolver {
     return _forItem(client, _onServer(item, target.serverId), mode);
   }
 
-  Future<PlayLinkResolution> _resolveCatalog(CatalogPlayTarget target, PlayMode mode) async {
+  /// A null [mode] resolves the details page instead of what to play.
+  Future<PlayLinkResolution> _resolveCatalog(CatalogPlayTarget target, PlayMode? mode) async {
     // Discover answers while the servers connect.
     final withPlexHash = _withPlexHash(target);
     if (!await waitForServers(sources.serversChanged, sources.hasOnlineServers, timeout: serverWait)) {
@@ -232,9 +270,10 @@ class PlayLinkResolver {
       return PlayLinkFailure(unanswered ? PlayLinkFailureReason.serverUnavailable : PlayLinkFailureReason.notFound);
     }
 
-    if (target.kind == MediaKind.movie) {
+    if (target.kind == MediaKind.movie || mode == null) {
       // Progress is per copy (a 4K and an HD library, two servers): resume
-      // the copy watched last. The full item carries current watch state.
+      // or show the copy watched last. The full item carries current watch
+      // state.
       final fresh = await Future.wait([for (final copy in copies) _refreshed(copy)]);
       return PlayLinkItem(_watchedLast(fresh, (item) => item));
     }
@@ -288,7 +327,14 @@ class PlayLinkResolver {
     }
   }
 
-  Future<PlayLinkResolution> _forItem(MediaServerClient client, MediaItem item, PlayMode mode) async {
+  Future<PlayLinkResolution> _forItem(MediaServerClient client, MediaItem item, PlayMode? mode) async {
+    if (mode == null) {
+      // Details pages exist for video titles; a clip has none of its own.
+      return switch (item.kind) {
+        MediaKind.movie || MediaKind.show || MediaKind.season || MediaKind.episode => PlayLinkItem(item),
+        _ => const PlayLinkFailure(PlayLinkFailureReason.unsupportedItem),
+      };
+    }
     switch (item.kind) {
       case MediaKind.movie || MediaKind.episode || MediaKind.clip:
         return PlayLinkItem(item);

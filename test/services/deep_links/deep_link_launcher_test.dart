@@ -307,4 +307,82 @@ void main() {
       expect(servers.catalogQueries.single.plexGuid, isNull);
     });
   });
+
+  group('an open link to a title', () {
+    ItemPlayTarget item(String server, String id) => ItemPlayTarget(serverId: ServerId(server), itemId: id);
+
+    test('shows a movie, show, season or episode as it is, never what it would play', () async {
+      final client = _Client('s1')
+        ..items['m1'] = _item('m1', MediaKind.movie, 's1')
+        ..items['show'] = _item('show', MediaKind.show, 's1')
+        ..items['season'] = _item('season', MediaKind.season, 's1')
+        ..items['e1'] = _item('e1', MediaKind.episode, 's1')
+        ..onDeck['show'] = _item('s2e1', MediaKind.episode, 's1');
+      servers.add(client);
+      for (final id in ['m1', 'show', 'season', 'e1']) {
+        expect(await servers.resolver().resolveDetails(item('s1', id)), _plays(id), reason: id);
+      }
+    });
+
+    test('refuses what has no details page', () async {
+      servers.add(
+        _Client('s1')
+          ..items['t1'] = _item('t1', MediaKind.track, 's1')
+          ..items['c1'] = _item('c1', MediaKind.clip, 's1'),
+      );
+      final resolver = servers.resolver();
+      expect(await resolver.resolveDetails(item('s1', 't1')), _fails(PlayLinkFailureReason.unsupportedItem));
+      expect(await resolver.resolveDetails(item('s1', 'c1')), _fails(PlayLinkFailureReason.unsupportedItem));
+      expect(await resolver.resolveDetails(item('s1', 'gone')), _fails(PlayLinkFailureReason.notFound));
+    });
+
+    test('shows the download while its server is away', () async {
+      servers.add(_Client('s1'), online: false);
+      servers.downloads['s1:m1'] = _item('m1', MediaKind.movie, 's1');
+      expect(await servers.resolver().resolveDetails(item('s1', 'm1')), _plays('m1', offline: true));
+    });
+
+    test('waits for its server, then gives up', () async {
+      servers.add(_Client('s1')..items['m1'] = _item('m1', MediaKind.movie, 's1'), online: false);
+      expect(
+        await servers.resolver(serverWait: Duration.zero).resolveDetails(item('s1', 'm1')),
+        _fails(PlayLinkFailureReason.serverUnavailable),
+      );
+      final resolution = servers.resolver().resolveDetails(item('s1', 'm1'));
+      await pumpEventQueue();
+      servers.bringOnline('s1');
+      expect(await resolution, _plays('m1'));
+    });
+
+    test('shows the copy of a catalogue movie watched last', () async {
+      servers
+        ..add(_Client('plex')..items['p'] = _item('p', MediaKind.movie, 'plex', lastViewedAt: 100))
+        ..add(_Client('jelly')..items['j'] = _item('j', MediaKind.movie, 'jelly', lastViewedAt: 200))
+        ..catalog = _lookup([_item('p', MediaKind.movie, 'plex'), _item('j', MediaKind.movie, 'jelly')]);
+      expect(await servers.resolver().resolveDetails(_movieLink.target), _plays('j'));
+    });
+
+    test('shows the show itself, the copy watched last, not an episode', () async {
+      final a = _Client('a')
+        ..items['show-a'] = _item('show-a', MediaKind.show, 'a', lastViewedAt: 300)
+        ..onDeck['show-a'] = _item('a-s1e3', MediaKind.episode, 'a');
+      final b = _Client('b')..items['show-b'] = _item('show-b', MediaKind.show, 'b', lastViewedAt: 100);
+      servers
+        ..add(a)
+        ..add(b)
+        ..catalog = _lookup([_item('show-b', MediaKind.show, 'b'), _item('show-a', MediaKind.show, 'a')]);
+      expect(await servers.resolver().resolveDetails(_showLink.target), _plays('show-a'));
+
+      // Nobody watched it: the best copy.
+      servers.catalog = _lookup([_item('x', MediaKind.show, 'a'), _item('y', MediaKind.show, 'b')]);
+      expect(await servers.resolver().resolveDetails(_showLink.target), _plays('x'));
+    });
+
+    test('reports a catalogue title nobody has', () async {
+      servers
+        ..add(_Client('a'))
+        ..catalog = _lookup([_item('show-a', MediaKind.show, 'a')]);
+      expect(await servers.resolver().resolveDetails(_movieLink.target), _fails(PlayLinkFailureReason.notFound));
+    });
+  });
 }

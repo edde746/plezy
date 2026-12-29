@@ -12,6 +12,9 @@ import '../system_shelf_service.dart';
 ///
 /// ```text
 /// plezy://open
+/// plezy://open?server=<serverId>&id=<itemId>              (a title's details page)
+/// plezy://open?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>
+/// plezy://open?content_id=plezy_<serverId>_<itemId>
 /// plezy://play?server=<serverId>&id=<itemId>[&mode=next|shuffle]
 /// plezy://play?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>[&mode=next|shuffle]
 /// plezy://play?content_id=plezy_<serverId>_<itemId>      (launcher shelf rows)
@@ -46,7 +49,7 @@ sealed class DeepLink {
     }
     final profile = _param(params, 'profile');
     return switch (uri.host.toLowerCase()) {
-      OpenLink.host => OpenLink(profile: profile),
+      OpenLink.host => OpenLink._parse(params, profile),
       PlayLink.host => PlayLink._parse(params, profile),
       LiveLink.host => LiveLink._parse(params, profile),
       ExternalPlayerReturnLink.host => ExternalPlayerReturnLink(uri),
@@ -63,14 +66,28 @@ sealed class DeepLink {
       Uri(scheme: scheme, host: host, queryParameters: params.isEmpty ? null : params);
 }
 
-/// `plezy://open`: bring the app forward, as [profile] when the link names one.
+/// `plezy://open`: bring the app forward, as [profile] when the link names one,
+/// and show the details page of [target] when the link names a title.
 final class OpenLink extends DeepLink {
-  const OpenLink({super.profile});
+  const OpenLink({this.target, super.profile});
 
   static const host = 'open';
 
+  /// The title whose details page to show, named the way a [PlayLink] names
+  /// it. Null for a bare `plezy://open`.
+  final PlayTarget? target;
+
+  static OpenLink _parse(Map<String, String> params, String? profile) {
+    if (!PlayTarget._names.any((name) => _param(params, name) != null)) return OpenLink(profile: profile);
+    final target = PlayTarget._parse(params);
+    // A malformed title still opens the app, as on versions that ignore the
+    // title parameters.
+    if (target == null) appLogger.w('Open link: ignoring a malformed title');
+    return OpenLink(target: target, profile: profile);
+  }
+
   @override
-  Uri toUri() => DeepLink._uri(host, _profileParam);
+  Uri toUri() => DeepLink._uri(host, {...?target?._params, ..._profileParam});
 }
 
 /// How a link to a show or season picks what to play.
@@ -111,9 +128,12 @@ final class PlayLink extends DeepLink {
       DeepLink._uri(host, {...target._params, if (mode != PlayMode.next) 'mode': mode.name, ..._profileParam});
 }
 
-/// What a [PlayLink] names.
+/// The title a [PlayLink] plays or an [OpenLink] shows.
 sealed class PlayTarget {
   const PlayTarget();
+
+  /// The parameters that name a target.
+  static const _names = ['content_id', 'server', 'id', 'type', 'tmdb', 'tvdb', 'imdb', 'plex'];
 
   static PlayTarget? _parse(Map<String, String> params) {
     final contentId = _param(params, 'content_id');

@@ -57,8 +57,51 @@ void main() {
 
     test('reads open with and without a profile', () {
       expect((DeepLink.tryParse('plezy://open')! as OpenLink).profile, isNull);
+      expect((DeepLink.tryParse('plezy://open')! as OpenLink).target, isNull);
       expect((DeepLink.tryParse('plezy://open?profile=%20Kids%20')! as OpenLink).profile, 'Kids');
+      expect((DeepLink.tryParse('plezy://open?profile=Kids')! as OpenLink).target, isNull);
       expect(DeepLink.tryParse('PLEZY://OPEN'), isA<OpenLink>());
+    });
+
+    test('reads open with a title, named the way play names it', () {
+      final item = DeepLink.tryParse('plezy://open?server=abc123&id=42&profile=Kids') as OpenLink;
+      expect(item.target, ItemPlayTarget(serverId: ServerId('abc123'), itemId: '42'));
+      expect(item.profile, 'Kids');
+      expect(
+        (DeepLink.tryParse('plezy://open?content_id=plezy_abc123_42')! as OpenLink).target,
+        ItemPlayTarget(serverId: ServerId('abc123'), itemId: '42'),
+      );
+      expect(
+        (DeepLink.tryParse('plezy://open?type=Movie&tmdb=603&imdb=TT0133093')! as OpenLink).target,
+        const CatalogPlayTarget(
+          kind: MediaKind.movie,
+          ids: ExternalIds(tmdb: 603, imdb: 'tt0133093'),
+        ),
+      );
+      expect(
+        (DeepLink.tryParse('plezy://open?type=show&plex=5d9c086c46115600200aa2fe')! as OpenLink).target,
+        const CatalogPlayTarget(kind: MediaKind.show, plexHash: '5d9c086c46115600200aa2fe'),
+      );
+    });
+
+    test('opens the app without a title when the title is malformed', () {
+      for (final url in [
+        'plezy://open?id=42',
+        'plezy://open?server=abc123',
+        'plezy://open?content_id=garbage',
+        'plezy://open?type=movie',
+        'plezy://open?tmdb=603',
+        'plezy://open?type=episode&tmdb=1',
+        'plezy://open?type=movie&tmdb=12a',
+        'plezy://open?type=movie&plex=not-a-hash&profile=Kids',
+      ]) {
+        final link = DeepLink.tryParse(url);
+        expect(link, isA<OpenLink>(), reason: url);
+        expect((link! as OpenLink).target, isNull, reason: url);
+      }
+      expect((DeepLink.tryParse('plezy://open?type=movie&plex=not-a-hash&profile=Kids')! as OpenLink).profile, 'Kids');
+      // Parameters that name no title are ignored, as before.
+      expect((DeepLink.tryParse('plezy://open?mode=shuffle&foo=1')! as OpenLink).target, isNull);
     });
 
     test('keeps an external player return link whole', () {
@@ -95,6 +138,19 @@ void main() {
       final links = <DeepLink>[
         const OpenLink(),
         const OpenLink(profile: 'Kids'),
+        OpenLink(
+          target: ItemPlayTarget(serverId: ServerId('srv 1'), itemId: 'a/b&c'),
+          profile: 'Kids',
+        ),
+        const OpenLink(
+          target: CatalogPlayTarget(
+            kind: MediaKind.movie,
+            ids: ExternalIds(tmdb: 603, imdb: 'tt0133093'),
+          ),
+        ),
+        const OpenLink(
+          target: CatalogPlayTarget(kind: MediaKind.show, ids: ExternalIds(tvdb: 81189), plexHash: '5d9c'),
+        ),
         PlayLink(
           target: ItemPlayTarget(serverId: ServerId('srv 1'), itemId: 'a/b&c'),
         ),
@@ -120,6 +176,7 @@ void main() {
           expect(play.target, link.target);
           expect(play.mode, link.mode);
         }
+        if (link is OpenLink) expect((reparsed! as OpenLink).target, link.target);
       }
     });
   });
