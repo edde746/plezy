@@ -124,6 +124,20 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `an artist and an album open their music screens`() = runTest {
+        members = listOf(
+            MediaItem(id = "ar", backend = BackendKind.JELLYFIN, kind = MediaKind.ARTIST, title = "Artist"),
+            MediaItem(id = "al", backend = BackendKind.JELLYFIN, kind = MediaKind.ALBUM, title = "Album"),
+        )
+        val store = store()
+        runCurrent()
+        assertEquals(
+            listOf(Route.MusicArtist("srv", "ar"), Route.MusicAlbum("srv", "al")),
+            store.state.value.grid.items.map { store.routeFor(it.id) },
+        )
+    }
+
+    @Test
     fun `a collections change loads the grid again`() = runTest {
         val store = store()
         runCurrent()
