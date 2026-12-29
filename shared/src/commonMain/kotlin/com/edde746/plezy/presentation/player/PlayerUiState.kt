@@ -500,7 +500,7 @@ data class TimelineState(
  * store's clock). It moves on at most [REACH_SECONDS] past the report: a report that late means the playback stalled,
  * and the bar waits for the engine rather than run ahead of it.
  */
-class PlayheadMotion internal constructor(val speed: Double, private val since: TimeMark) {
+class PlayheadMotion(val speed: Double, private val since: TimeMark) {
     /** Seconds of video played since the report, as the clock and [speed] say, up to [REACH_SECONDS]. */
     internal fun secondsMoved(): Double = (since.elapsedNow().toDouble(DurationUnit.SECONDS) * speed).coerceIn(0.0, REACH_SECONDS)
 
