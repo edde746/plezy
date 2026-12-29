@@ -3412,12 +3412,13 @@ class PlayerStore internal constructor(
     /**
      * [TimelineState.motion] at [position]: while the engine plays a video (not live) with no seek or scrub under way,
      * the position moves on from where the engine reported it, timed from when that report came; null while it stands,
-     * so the bar shows the position as it is. The engine's own pause and speed count, not ones it hasn't reported yet:
-     * the played part stops where the engine did.
+     * so the bar shows the position as it is, and while the duration is unknown, when there is no bar to move along. The
+     * engine's own pause and speed count, not ones it hasn't reported yet: the played part stops where the engine did.
      */
     private fun playheadMotion(position: Double): PlayheadMotion? {
         val moving = !info.live && info.failure == null && scrubber.preview == null && burst.target == null && pendingSeek == null &&
-            engineState.loaded && !engineState.paused && !engineState.buffering && !engineState.eof && engineState.speed > 0
+            engineState.loaded && !engineState.paused && !engineState.buffering && !engineState.eof && engineState.speed > 0 &&
+            engineState.durationSeconds > 0
         if (!moving) return null
         val current = motion
         if (current != null && current.speed == engineState.speed && motionFrom == position) return current
