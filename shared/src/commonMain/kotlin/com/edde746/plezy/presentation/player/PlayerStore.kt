@@ -37,7 +37,6 @@ import com.edde746.plezy.playback.session.playNextRetryPresentation
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
-import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
@@ -3372,8 +3371,8 @@ class PlayerStore internal constructor(
         val window = rewindWindow()
         if (window != null) {
             val now = clock.now().toEpochMilliseconds()
-            val scrub = preview?.let { PlayerStates.rewindScrub(it, scrubber.origin, window.windowSeconds, now) { at -> clockTime(minuteKey(at)) } }
-            return PlayerStates.rewindTimeline(position, window, scrub, now) { at -> airedText(minuteKey(at)) }
+            val scrub = preview?.let { PlayerStates.rewindScrub(it, scrubber.origin, window.windowSeconds, now) { at -> clockTime(minuteKey(at, now)) } }
+            return PlayerStates.rewindTimeline(position, window, scrub, now) { at -> airedText(minuteKey(at, now)) }
         }
         if (info.live) return PlayerStates.liveTimeline(position)
         val duration = engineState.durationSeconds
@@ -3399,19 +3398,19 @@ class PlayerStore internal constructor(
     /**
      * The clock time the video ends at ("21:43", "9:43 PM" on a 12-hour clock): now plus the time left at the speed,
      * to the minute; null while nothing remains. Every report of the position asks for it, and the platform builds a
-     * formatter for each time it writes, so the text is written once a minute.
+     * formatter for each time it writes and copies the time zone's table to read it, so the text is written once a minute.
      */
     private fun finishClock(position: Double, duration: Double): FinishClock? {
         val currentSpeed = roomSpeed ?: speed.resolve(engineState.speed)
         if (!engineState.loaded || duration <= 0 || currentSpeed <= 0) return null
         val leftMillis = ((duration - position) / currentSpeed * 1000).roundToLong()
         if (leftMillis <= 0) return null
-        val finish = clock.now().toEpochMilliseconds() + leftMillis
-        return finishText(minuteKey(finish))
+        val now = clock.now().toEpochMilliseconds()
+        return finishText(minuteKey(now + leftMillis, now))
     }
 
-    private fun minuteKey(epochMillis: Long) =
-        MinuteKey(epochMillis.floorDiv(MINUTE_MILLIS), localUtcOffsetSeconds(epochMillis), use24HourClock, T.locale)
+    private fun minuteKey(epochMillis: Long, now: Long) =
+        MinuteKey(epochMillis.floorDiv(MINUTE_MILLIS), now.floorDiv(MINUTE_MILLIS), use24HourClock, T.locale)
 
     private fun clockTime(minute: MinuteKey): String = clockTime(minute.epochMinute * 60, minute.use24HourClock)
 
@@ -3465,8 +3464,11 @@ class PlayerStore internal constructor(
         val chapterImages: List<String?> = info.chapters?.map { it.imageUrl }.orEmpty()
     }
 
-    /** A minute of the clock and what else its text ([clockTime]) depends on. */
-    private data class MinuteKey(val epochMinute: Long, val utcOffsetSeconds: Int, val use24HourClock: Boolean, val locale: String)
+    /**
+     * A minute of the clock and what else its text ([clockTime]) goes by: it is written again each minute ([writtenMinute]),
+     * for a device that moved to another time zone.
+     */
+    private data class MinuteKey(val epochMinute: Long, val writtenMinute: Long, val use24HourClock: Boolean, val locale: String)
 
     /** The clock time a video ends at and the line that says so ([TimelineState.endsAt]). */
     private class FinishClock(val time: String, val endsAt: String)
