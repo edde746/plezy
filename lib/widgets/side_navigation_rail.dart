@@ -1214,8 +1214,13 @@ class SideNavigationRailState extends State<SideNavigationRail> with MountedSetS
 
     return NavigationRailItem(
       icon: widget.isReconnecting ? Symbols.sync_rounded : Symbols.wifi_rounded,
+      // Align keeps the spinner square: the label slot is Expanded, which
+      // would otherwise stretch it to the row width and draw an ellipse.
       label: widget.isReconnecting
-          ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: t.text))
+          ? Align(
+              alignment: .centerLeft,
+              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: t.text)),
+            )
           : Text(
               Translations.of(context).common.reconnect,
               style: const TextStyle(fontSize: 14, fontWeight: .w400),
