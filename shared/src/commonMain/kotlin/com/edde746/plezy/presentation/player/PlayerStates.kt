@@ -1,7 +1,6 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.backend.TranscodeQualityPreset
-import com.edde746.plezy.format.clockTime
 import com.edde746.plezy.format.formatBitrate
 import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.format.formatDurationTextual
@@ -73,13 +72,13 @@ internal object PlayerStates {
      * window (0 at its start); [scrub]'s preview while the viewer scrubs. At the edge the bar is full and the label is
      * LIVE; behind it the label says how far (`LIVE · −0:40`). Its [TimelineState.position] is the clock time the shown
      * position went out live, at [nowMillis] on the wall clock: the edge's is now, a position behind it is that much
-     * earlier ([clockTime], on a 24-hour clock when [use24HourClock]).
+     * earlier, as [clock] writes the time of an epoch millisecond.
      */
-    fun rewindTimeline(position: Double, window: LiveWindow, scrub: ScrubState?, nowMillis: Long, use24HourClock: Boolean): TimelineState {
+    fun rewindTimeline(position: Double, window: LiveWindow, scrub: ScrubState?, nowMillis: Long, clock: (Long) -> String): TimelineState {
         val behind = (window.windowSeconds - position).coerceAtLeast(0.0)
         val atEdge = window.atEdge(behind)
         return TimelineState(
-            position = airedAt(behind, nowMillis, use24HourClock),
+            position = clock(airedAt(behind, nowMillis)),
             duration = formatTimecode(window.windowSeconds),
             remaining = "",
             positionLabel = if (atEdge) T.player.live.atEdge else T.player.live.behind(formatTimecode(behind)),
@@ -95,19 +94,18 @@ internal object PlayerStates {
         )
     }
 
-    /** A scrub's [preview] in a live window [windowSeconds] long: the clock time it went out live, at [nowMillis]. */
-    fun rewindScrub(preview: Double, origin: Double, windowSeconds: Double, nowMillis: Long, use24HourClock: Boolean): ScrubState = ScrubState(
+    /** A scrub's [preview] in a live window [windowSeconds] long: the clock time it went out live, at [nowMillis], as [clock] writes it. */
+    fun rewindScrub(preview: Double, origin: Double, windowSeconds: Double, nowMillis: Long, clock: (Long) -> String): ScrubState = ScrubState(
         seconds = preview,
         progress = fraction(preview, windowSeconds),
-        position = airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis, use24HourClock),
+        position = clock(airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis)),
         offset = PlayerText.offset(preview - origin),
         chapter = null,
         offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
-    /** The local clock time ("21:43", "9:43 PM") [behindSeconds] before [nowMillis]: when that point went out live. */
-    private fun airedAt(behindSeconds: Double, nowMillis: Long, use24HourClock: Boolean): String =
-        clockTime((nowMillis - (behindSeconds * 1000).roundToLong()).floorDiv(1000L), use24HourClock)
+    /** The epoch millisecond [behindSeconds] before [nowMillis]: when that point went out live. */
+    private fun airedAt(behindSeconds: Double, nowMillis: Long): Long = nowMillis - (behindSeconds * 1000).roundToLong()
 
     /** Chapter starts as fractions of [duration], for the seek bar's marks. */
     fun chapterMarks(chapters: List<Chapter>, duration: Double): List<Float> =

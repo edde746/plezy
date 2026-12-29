@@ -37,6 +37,7 @@ import com.edde746.plezy.playback.session.playNextRetryPresentation
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
@@ -502,8 +503,15 @@ class PlayerStore internal constructor(
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
     private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
+    private val subtitleDelayState = Memo<Pair<Double, String>, DelayState> { PlayerStates.delay(TrackKind.SUBTITLE, it.first, config) }
+    private val audioDelayState = Memo<Pair<Double, String>, DelayState> { PlayerStates.delay(TrackKind.AUDIO, it.first, config) }
+    private val volumeState = Memo<VolumeKey, VolumeState> { PlayerStates.volume(it.volume, it.muted, it.maxPercent) }
+    private val videoFit = Memo<Pair<VideoFit, String>, PlayerOption> { PlayerOptions.videoFit(it.first) }
+    private val infoLists = Memo<Pair<SessionInfo, String>, InfoLists> { InfoLists(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
     private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
+    private val finishText = Memo<MinuteKey, FinishClock> { clockTime(it).let { time -> FinishClock(time, T.videoControls.endsAt(time)) } }
+    private val airedText = Memo<MinuteKey, String>(::clockTime)
     private val options = Memo<PlayerOptions.Values, List<PlayerOption>> { PlayerOptions.build(it) }
     private val audioOptions = Memo<PlayerOptions.AudioValues, List<PlayerOption>> { PlayerOptions.audio(it) }
 
@@ -2296,8 +2304,9 @@ class PlayerStore internal constructor(
         secondSubtitleTrack.resolve(TrackChoice(engineState.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && it.secondary }?.id)).id
 
     /** The chapters: the server's ([SessionInfo.chapters]) when it lists them, else the engine's. */
-    private fun chapters(): List<Chapter> =
-        info.chapters?.map { Chapter(it.title, it.startSeconds) } ?: engineState.chapters
+    private fun chapters(): List<Chapter> = lists().chapters ?: engineState.chapters
+
+    private fun lists(): InfoLists = infoLists(info to T.locale)
 
     /** The chapter playing at [position]: the last that starts at or before it, -1 before the first. */
     private fun chapterAt(chapters: List<Chapter>, position: Double): Int =
@@ -3232,11 +3241,12 @@ class PlayerStore internal constructor(
         val currentSpeed = roomSpeed ?: speed.resolve(engineState.speed)
         val next = info.nextEpisode
         val window = rewindWindow()
-        val versions = PlayerStates.versions(info)
+        val lists = lists()
+        val versions = lists.versions
         val chapterList = chapters()
         val at = displayPosition()
         val chapterItems = chapterItems(
-            ChapterKey(chapterList, info.chapters?.map { it.imageUrl }.orEmpty(), chapterAt(chapterList, at), canSeek = watchUi?.canControl != false, locale),
+            ChapterKey(chapterList, lists.chapterImages, chapterAt(chapterList, at), canSeek = watchUi?.canControl != false, locale),
         )
         return PlayerUiState(
             versions = versions,
@@ -3272,9 +3282,9 @@ class PlayerStore internal constructor(
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
             subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),
             customSpeed = customSpeed(currentSpeed to locale),
-            subtitleDelay = PlayerStates.delay(TrackKind.SUBTITLE, subtitleDelay.resolve(engineState.subtitleDelaySeconds), config),
-            audioDelay = PlayerStates.delay(TrackKind.AUDIO, audioDelay.resolve(engineState.audioDelaySeconds), config),
-            volume = PlayerStates.volume(volume.resolve(engineState.volume), muted.resolve(engineState.muted), maxVolume),
+            subtitleDelay = subtitleDelayState(subtitleDelay.resolve(engineState.subtitleDelaySeconds) to locale),
+            audioDelay = audioDelayState(audioDelay.resolve(engineState.audioDelaySeconds) to locale),
+            volume = volumeState(VolumeKey(volume.resolve(engineState.volume), muted.resolve(engineState.muted), maxVolume, locale)),
             episodes = PlayerStates.episodeButtons(info, canChange = watchUi?.canChangeEpisode != false, positionSeconds = displayPosition()),
             options = options(
                 PlayerOptions.Values(
@@ -3316,7 +3326,7 @@ class PlayerStore internal constructor(
                     audioRendering = engineState.audioRendering,
                 ),
             ),
-            videoFit = PlayerOptions.videoFit(fit),
+            videoFit = videoFit(fit to locale),
             prompt = prompt(),
             stillWatching = sleep.asking?.let(PlayerStates::stillWatching),
             error = info.failure?.let(PlayerStates::error),
@@ -3344,16 +3354,9 @@ class PlayerStore internal constructor(
             nextChapterTitle = nextChapterIndex(chapterList, at)?.let { chapterItems.getOrNull(it)?.title },
             // Hidden by the subtitle shortcut, and not shown again since (the shortcut, a pick in the menu).
             subtitlesHidden = hiddenSubtitle != null && selectedTrack(TrackKind.SUBTITLE) == null,
-            queue = info.queue.map { QueueItem(it.key, it.title, it.subtitle, it.imageUrl, it.current, it.spoiler) },
-            sourceAudioTracks = info.sourceAudio.takeIf { it.size > 1 }
-                ?.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
-                .orEmpty(),
-            sourceSubtitleTracks = info.sourceSubtitles.takeIf { it.isNotEmpty() }
-                ?.let { rows ->
-                    listOf(TrackItem(id = null, label = T.player.track.off, detail = null, selected = rows.none { it.selected })) +
-                        rows.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
-                }
-                .orEmpty(),
+            queue = lists.queue,
+            sourceAudioTracks = lists.sourceAudioTracks,
+            sourceSubtitleTracks = lists.sourceSubtitleTracks,
             subtitleSearch = subtitleSearchState(locale),
             fileInfo = fileInfo.takeIf { info.fileInfo && !info.live },
             settingsHighlighted = abs(zoom - 1.0) > ZOOM_HIGHLIGHT_EPSILON || (shaderFiles != null && shader != ShaderPreset.Off),
@@ -3369,8 +3372,8 @@ class PlayerStore internal constructor(
         val window = rewindWindow()
         if (window != null) {
             val now = clock.now().toEpochMilliseconds()
-            val scrub = preview?.let { PlayerStates.rewindScrub(it, scrubber.origin, window.windowSeconds, now, use24HourClock) }
-            return PlayerStates.rewindTimeline(position, window, scrub, now, use24HourClock)
+            val scrub = preview?.let { PlayerStates.rewindScrub(it, scrubber.origin, window.windowSeconds, now) { at -> clockTime(minuteKey(at)) } }
+            return PlayerStates.rewindTimeline(position, window, scrub, now) { at -> airedText(minuteKey(at)) }
         }
         if (info.live) return PlayerStates.liveTimeline(position)
         val duration = engineState.durationSeconds
@@ -3395,19 +3398,25 @@ class PlayerStore internal constructor(
 
     /**
      * The clock time the video ends at ("21:43", "9:43 PM" on a 12-hour clock): now plus the time left at the speed,
-     * to the minute; null while nothing remains.
+     * to the minute; null while nothing remains. Every report of the position asks for it, and the platform builds a
+     * formatter for each time it writes, so the text is written once a minute.
      */
-    private fun finishClock(position: Double, duration: Double): String? {
+    private fun finishClock(position: Double, duration: Double): FinishClock? {
         val currentSpeed = roomSpeed ?: speed.resolve(engineState.speed)
         if (!engineState.loaded || duration <= 0 || currentSpeed <= 0) return null
         val leftMillis = ((duration - position) / currentSpeed * 1000).roundToLong()
         if (leftMillis <= 0) return null
         val finish = clock.now().toEpochMilliseconds() + leftMillis
-        return clockTime(finish.floorDiv(1000L), use24HourClock)
+        return finishText(minuteKey(finish))
     }
 
-    private fun TimelineState.withEndsAt(clockTime: String?): TimelineState =
-        if (clockTime == null) this else copy(endsAt = T.videoControls.endsAt(clockTime), finishClock = clockTime)
+    private fun minuteKey(epochMillis: Long) =
+        MinuteKey(epochMillis.floorDiv(MINUTE_MILLIS), localUtcOffsetSeconds(epochMillis), use24HourClock, T.locale)
+
+    private fun clockTime(minute: MinuteKey): String = clockTime(minute.epochMinute * 60, minute.use24HourClock)
+
+    private fun TimelineState.withEndsAt(finish: FinishClock?): TimelineState =
+        if (finish == null) this else copy(endsAt = finish.endsAt, finishClock = finish.time)
 
     /**
      * [TimelineState.motion] at [position]: while the engine plays a video (not live) with no seek or scrub under way,
@@ -3434,6 +3443,33 @@ class PlayerStore internal constructor(
         if (seconds < 60) "$seconds${T.settings.secondsShort}" else formatTimecode(seconds.toDouble())
 
     private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
+
+    private data class VolumeKey(val volume: Double, val muted: Boolean, val maxPercent: Int, val locale: String)
+
+    /** The state's lists made of the session's [info] alone, in the current language: the reports of a position leave them as they are. */
+    private class InfoLists(info: SessionInfo) {
+        val versions: VersionsMenu? = PlayerStates.versions(info)
+        val queue: List<QueueItem> = info.queue.map { QueueItem(it.key, it.title, it.subtitle, it.imageUrl, it.current, it.spoiler) }
+        val sourceAudioTracks: List<TrackItem> = info.sourceAudio.takeIf { it.size > 1 }
+            ?.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
+            .orEmpty()
+        val sourceSubtitleTracks: List<TrackItem> = info.sourceSubtitles.takeIf { it.isNotEmpty() }
+            ?.let { rows ->
+                listOf(TrackItem(id = null, label = T.player.track.off, detail = null, selected = rows.none { it.selected })) +
+                    rows.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
+            }
+            .orEmpty()
+
+        /** The server's chapters ([SessionInfo.chapters]), null when it lists none, and their images. */
+        val chapters: List<Chapter>? = info.chapters?.map { Chapter(it.title, it.startSeconds) }
+        val chapterImages: List<String?> = info.chapters?.map { it.imageUrl }.orEmpty()
+    }
+
+    /** A minute of the clock and what else its text ([clockTime]) depends on. */
+    private data class MinuteKey(val epochMinute: Long, val utcOffsetSeconds: Int, val use24HourClock: Boolean, val locale: String)
+
+    /** The clock time a video ends at and the line that says so ([TimelineState.endsAt]). */
+    private class FinishClock(val time: String, val endsAt: String)
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
 
