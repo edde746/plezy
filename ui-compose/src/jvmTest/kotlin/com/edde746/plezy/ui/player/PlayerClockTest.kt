@@ -36,6 +36,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -84,32 +85,38 @@ class PlayerClockTest {
         shows("14:58", clock24 = true)
     }
 
-    /** The clock turns as the minute does and is read once a minute, not polled; with the controls down not at all. */
+    /**
+     * The clock turns as the minute does and is read once a minute, not polled; with the controls down not at all. Each
+     * minute is cut short by moving the wall clock on, as the test's own time passes frame by frame.
+     */
     @Test
     fun theClockTurnsWithTheMinuteAndRestsWithTheControlsDown() = runComposeUiTest {
-        val wall = WallClock(this)
+        val wall = WallClock(this, start = Instant.parse("2026-12-29T19:58:56Z"))
         var state by mutableStateOf(testPlayerState())
         mainClock.autoAdvance = false
         player(FormFactor.TV, provides = listOf(LocalWallClock provides wall, LocalDesktopClock24 provides true)) { state }
-        mainClock.advanceTimeBy(28_000)
+        mainClock.advanceTimeBy(1_000)
         onNodeWithText("20:58").assertExists()
-        mainClock.advanceTimeBy(3_000)
-        onNodeWithText("20:59").assertExists()
 
+        // Three seconds before each turn the wall clock moves on 56, so the next turn is four seconds after it.
         wall.reads = 0
-        mainClock.advanceTimeBy(5 * 60_000)
-        onNodeWithText("21:04").assertExists()
-        assertTrue(wall.reads in 5..10, "read ${wall.reads} times in five minutes")
+        for (time in listOf("20:59", "21:00")) {
+            wall.slept += 56.seconds
+            mainClock.advanceTimeBy(4_000)
+            onNodeWithText(time).assertExists()
+        }
+        assertEquals(2, wall.reads, "reads over two turns")
 
+        // The controls are down as the next minute turns.
         state = state.copy(controlsVisible = false)
         mainClock.advanceTimeBy(1_000)
         wall.reads = 0
-        mainClock.advanceTimeBy(5 * 60_000)
+        mainClock.advanceTimeBy(4_000)
         assertEquals(0, wall.reads, "reads with the controls down")
 
         state = state.copy(controlsVisible = true)
         mainClock.advanceTimeBy(1_000)
-        onNodeWithText("21:09").assertExists()
+        onNodeWithText("21:01").assertExists()
     }
 
     /**
