@@ -20,16 +20,16 @@ import java.util.Locale
 val LocalDesktopClock24 = staticCompositionLocalOf<Boolean?> { null }
 
 /**
- * The desktop's clock, read on each pass: on Windows the user's short time format (Settings → Time & language →
- * Region, their own choice included), elsewhere the desktop's setting ([LocalDesktopClock24]), else the session's time
+ * The desktop's clock, read on each pass: the desktop's setting ([LocalDesktopClock24]), else on Windows the user's
+ * short time format (Settings → Time & language → Region, their own choice included), elsewhere the session's time
  * locale ([posixTimeLocale]), else the JVM's format locale.
  */
 @Composable
 internal actual fun use24HourClock(): Boolean =
-    if (WINDOWS) {
+    LocalDesktopClock24.current ?: if (WINDOWS) {
         windowsTimeIs24Hour(WindowsShortTime.read())
     } else {
-        LocalDesktopClock24.current ?: localeIs24Hour(posixTimeLocale(System.getenv()) ?: Locale.getDefault(Locale.Category.FORMAT))
+        localeIs24Hour(posixTimeLocale(System.getenv()) ?: Locale.getDefault(Locale.Category.FORMAT))
     }
 
 /** A Windows time format (`HH:mm`, `h:mm tt`): `H` is the 24-hour clock's hour. */

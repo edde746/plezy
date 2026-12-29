@@ -3,6 +3,7 @@ package com.edde746.plezy.ui.player
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -244,7 +245,7 @@ internal fun ComposeUiTest.tvPlayer(
  * sees its named elements' bounds, [platform] is the app's platform the player reaches (its file dialogs),
  * [playbackInfo] the playback info's sections, whose shown card's frames go to [onPlaybackInfoFrame], and how much of the
  * video the bottom controls cover to [onControlsHeightChanged]. With [keyboardWaitsForSelect] its text fields wait for
- * Select, as an Android TV's do.
+ * Select, as an Android TV's do; [provides] are more locals.
  */
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.player(
@@ -260,6 +261,7 @@ internal fun ComposeUiTest.player(
     onPlaybackInfoFrame: (Long) -> Unit = {},
     onControlsHeightChanged: (Double) -> Unit = {},
     keyboardWaitsForSelect: Boolean = false,
+    provides: List<ProvidedValue<*>> = emptyList(),
     state: () -> PlayerUiState,
 ) = setContent {
     val owner = remember { backOwner(dispatcher ?: NavigationEventDispatcher()) }
@@ -268,7 +270,7 @@ internal fun ComposeUiTest.player(
         LocalLayoutProbe provides probe,
         LocalPlezyPlatform provides platform,
         if (keyboardWaitsForSelect) LocalKeyboardWaitsForSelect provides true else null,
-    )
+    ) + provides
     CompositionLocalProvider(*locals.toTypedArray()) {
         PlezyTheme {
             Box(Modifier.size(size)) {

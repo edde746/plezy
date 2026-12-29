@@ -31,7 +31,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The header (title, episode line, no time of day), the fullscreen button, the controls before the first frame, their
+ * The header (title, episode line, no time of day but on TV), the fullscreen button, the controls before the first frame, their
  * fade and hidden start, and the seek bar's hover tooltip.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -53,14 +53,13 @@ class PlayerChromeTest {
     }
 
     /**
-     * No form factor's header shows the time of day: no text on screen but the seek bar's position and length reads as
-     * a clock time ("18:00", "6:00 PM").
+     * Off TV the header shows no time of day: no text on screen but the seek bar's position and length reads as a clock
+     * time ("18:00", "6:00 PM").
      */
     @Test
-    fun theHeaderShowsNoTimeOfDay() {
+    fun offTvTheHeaderShowsNoTimeOfDay() {
         val windows = listOf(
             FormFactor.DESKTOP to DpSize(960.dp, 540.dp),
-            FormFactor.TV to DpSize(960.dp, 540.dp),
             FormFactor.HANDHELD to DpSize(800.dp, 380.dp),
             FormFactor.HANDHELD to DpSize(380.dp, 800.dp),
         )

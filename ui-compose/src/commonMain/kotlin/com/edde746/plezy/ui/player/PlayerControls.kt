@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -235,7 +236,7 @@ internal class MenuButtons {
 /**
  * The top bar's row as it last laid out with the controls up, in pixels: how far Back and the title's text (its lines'
  * own width, not the room they have) reach in from the row's leading side, how far its trailing group (the live badge,
- * the room pill, the cast button, the menus) reaches in from its trailing side (0 without one), Back's middle, down
+ * the room pill, the cast button, the menus, the clock) reaches in from its trailing side (0 without one), Back's middle, down
  * from the row's top, and how far down its parts reach ([bottom]: the bar as drawn, without the margin under it). The
  * messages at the top go between the two, level with Back; the playback info goes under [bottom] (PlayerOverlays).
  */
@@ -278,6 +279,7 @@ private class BarParts {
 private const val CLOSE = "close"
 private const val TITLE = "title"
 private const val TRAILING = "trailing"
+private const val CLOCK = "clock"
 private const val TOP_ROW = "topRow"
 private const val HINT = "hint"
 
@@ -290,14 +292,17 @@ private const val HINT = "hint"
  * the cast button ([PlayerCastButton]), then with [menus] (phones and tablets) the menus and the window's buttons
  * ([MenuRow]: Chapters and Queue left to the chapters and queue page a swipe up on the bottom bar opens), of which a
  * bar too narrow for them all moves the rotation lock, the fit, picture in picture and the screen lock, in that order,
- * into the options sheet ([TopBarButtons.moved], told to the sheet by [LocalMovedBarButtons]). While the
- * controls are up [onReach] gets how far its parts reach into the row as they lay out ([TopBarReach]). Harness names:
+ * into the options sheet ([TopBarButtons.moved], told to the sheet by [LocalMovedBarButtons]). On TV, last, the time of
+ * day and under it when the video ends ([PlayerClock], from [timeline]; not over the error), whole whatever the title's
+ * length: the title gives way. While the controls are up [onReach] gets how far its parts reach into the row as they
+ * lay out ([TopBarReach]). Harness names:
  * `player.back`, `player.title` (the title's lines, as wide as their text), `player.castingFrom`, `player.liveBadge`,
  * `player.watch`, `player.cast`.
  */
 @Composable
 internal fun PlayerTopBar(
     state: PlayerUiState,
+    timeline: StateFlow<TimelineState>,
     buttons: MenuButtons,
     onCommand: (PlayerCommand) -> Unit,
     onReach: (TopBarReach) -> Unit,
@@ -310,6 +315,10 @@ internal fun PlayerTopBar(
     val typography = MaterialTheme.typography
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val parts = remember { BarParts() }
+    val video = state.mode == PlaybackMode.VIDEO
+    // The clock's two lines stand on the title's and the episode line's; a single line on either side is centred on Back.
+    val clockShown = metrics.tv && state.showsPlaybackControls
+    val line: RowScope.() -> Modifier = { if (clockShown && video && state.subtitle != null) Modifier.alignByBaseline() else Modifier }
     // A phone's or tablet's bar: the title keeps its room and the movable buttons that don't fit move into the options
     // sheet, by the bar's width alone (the part that always stays is the bar less the title and the movable buttons).
     val movedHolder = LocalMovedBarButtons.current
@@ -337,9 +346,9 @@ internal fun PlayerTopBar(
         val width = parts.size.width
         // The title's lines follow Back: as far as they reach, so does Back.
         val leading = if (ltr) title.right else width - title.left
-        val trailingPart = parts.bounds(TRAILING)?.takeIf { it.width > 0f }
-        val trailing = trailingPart?.let { if (ltr) width - it.left else it.right } ?: 0f
-        val bottom = maxOf(close.bottom, title.bottom, trailingPart?.bottom ?: 0f)
+        val trailingParts = listOfNotNull(parts.bounds(TRAILING), parts.bounds(CLOCK)).filter { it.width > 0f }
+        val trailing = trailingParts.maxOfOrNull { if (ltr) width - it.left else it.right } ?: 0f
+        val bottom = maxOf(close.bottom, title.bottom, trailingParts.maxOfOrNull { it.bottom } ?: 0f)
         onReach(TopBarReach(leading.roundToInt(), trailing.roundToInt(), close.center.y.roundToInt(), bottom.roundToInt()))
     }
     // A part that goes (the room pill, as the room ends) lays nothing out: it's left out from the next frame.
@@ -360,7 +369,7 @@ internal fun PlayerTopBar(
             modifier = parts.part(CLOSE, ::report),
             probe = "player.back",
         )
-        Box(Modifier.weight(1f).onSizeChanged { titleWidth = it.width }) {
+        Box(Modifier.weight(1f).then(line()).onSizeChanged { titleWidth = it.width }) {
             Column(parts.part(TITLE, ::report).layoutProbe("player.title", reportsFocus = false)) {
                 Text(
                     state.title,
@@ -401,6 +410,7 @@ internal fun PlayerTopBar(
                 }
             }
         }
+        if (clockShown) PlayerClock(timeline, video, line().padding(start = 16.dp).then(parts.part(CLOCK, ::report)))
     }
 }
 
@@ -444,8 +454,9 @@ internal val LocalPictureInPictureFailed = staticCompositionLocalOf<(String) -> 
 internal val LocalPictureInPictureHost = staticCompositionLocalOf<PictureInPictureHost?> { null }
 
 /**
- * The timeline with the position and the time left with the clock time it ends ("−0:15 · 21:43"), then one row of
- * buttons: the transport on the left, the menus on the right, on desktop and TV. On phones and tablets the bar is the
+ * The timeline with the position and the time left with the clock time it ends ("−0:15 · 21:43"; on TV the time left
+ * alone, the top bar's [PlayerClock] says when it ends), then one row of buttons: the transport on the left, the menus
+ * on the right, on desktop and TV. On phones and tablets the bar is the
  * timeline alone, its times under it (and with a live window, the go-to-live label): the transport is centred over the video
  * ([CentreTransport]) and the menus sit in the top bar ([PlayerTopBar]). Like the timeline above it, the transport runs left to
  * right in every language. A window too narrow for both groups on one line (a phone upright) puts the menus on a line
@@ -517,7 +528,7 @@ internal fun PlayerBottomBar(
                 timeline,
                 liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
                 seekable = state.canSeek,
-                endsAt = state.mode == PlaybackMode.VIDEO,
+                endsAt = state.mode == PlaybackMode.VIDEO && !metrics.tv,
                 stacked = handheld,
                 onCommand = onCommand,
                 onTimelineFocusChanged = onTimelineFocusChanged,
@@ -952,8 +963,8 @@ private fun presentMovableButtons(state: PlayerUiState): Set<MovableBarButton> {
 }
 
 /**
- * `0:15 ━━━━○──── −0:15 · 21:43`: the position, the timeline, the time left and, with [endsAt] (a video), the clock
- * time it ends (read as "Ends at 21:43"), as [timeline] has them now; [seekable] false: no seeking. [stacked] (phones
+ * `0:15 ━━━━○──── −0:15 · 21:43`: the position, the timeline, the time left and, with [endsAt] (a video, not on TV), the
+ * clock time it ends (read as "Ends at 21:43"), as [timeline] has them now; [seekable] false: no seeking. [stacked] (phones
  * and tablets) puts the times under the bar, the position at its start and the time left at its end. A live window's
  * has where the window starts on the left and nothing on the right: the bar ends at the live edge. Up and Down on the
  * focused bar go where [onVertical] takes them, unless the remote is scrubbing it.
