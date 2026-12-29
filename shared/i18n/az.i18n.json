@@ -1126,8 +1126,6 @@
       "onlyForced": "Yalnız məcburi altyazılar",
       "onlyNonForced": "Yalnız məcburi olmayan altyazılar"
     },
-    "displayMissingEpisodes": "Çatışmayan seriyaları göstər",
-    "displayMissingEpisodesDescription": "Serverin bildiyi, lakin faylı olmayan seriyaları siyahıya al.",
     "hidePlayedInLatest": "Baxılmış elementləri Son əlavə olunanlarda gizlət",
     "hidePlayedInLatestDescription": "Artıq baxdığınız elementləri serverin Son əlavə olunanlar sətirlərində göstərmə.",
     "displayCollectionsView": "Kolleksiyalar görünüşünü göstər",

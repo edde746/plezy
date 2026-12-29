@@ -1115,8 +1115,6 @@
       "onlyForced": "強制字幕のみ",
       "onlyNonForced": "非強制字幕のみ"
     },
-    "displayMissingEpisodes": "欠落エピソードを表示",
-    "displayMissingEpisodesDescription": "サーバーが把握しているがファイルがないエピソードを一覧表示します。",
     "hidePlayedInLatest": "「最新」の視聴済みアイテムを非表示",
     "hidePlayedInLatestDescription": "すでに視聴したアイテムは、サーバーの「最新」に表示されません。",
     "displayCollectionsView": "コレクションビューを表示",

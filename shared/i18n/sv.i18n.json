@@ -1126,8 +1126,6 @@
       "onlyForced": "Endast forcerade undertexter",
       "onlyNonForced": "Endast icke-forcerade undertexter"
     },
-    "displayMissingEpisodes": "Visa saknade avsnitt",
-    "displayMissingEpisodesDescription": "Lista avsnitt som servern känner till men som saknar fil.",
     "hidePlayedInLatest": "Dölj sedda objekt i Senaste",
     "hidePlayedInLatestDescription": "Lämna objekt du redan har sett utanför serverns Senaste-rader.",
     "displayCollectionsView": "Visa vyn Samlingar",

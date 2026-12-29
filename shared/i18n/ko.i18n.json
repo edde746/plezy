@@ -1115,8 +1115,6 @@
       "onlyForced": "강제 자막만",
       "onlyNonForced": "강제가 아닌 자막만"
     },
-    "displayMissingEpisodes": "누락된 에피소드 표시",
-    "displayMissingEpisodesDescription": "서버가 알고 있지만 파일이 없는 에피소드를 나열합니다.",
     "hidePlayedInLatest": "최신 항목에서 시청한 항목 숨기기",
     "hidePlayedInLatestDescription": "이미 시청한 항목은 서버의 최신 행에서 제외합니다.",
     "displayCollectionsView": "컬렉션 보기 표시",

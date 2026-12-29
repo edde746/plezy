@@ -1126,8 +1126,6 @@
       "onlyForced": "Тек мәжбүрлі субтитрлер",
       "onlyNonForced": "Тек мәжбүрлі емес субтитрлер"
     },
-    "displayMissingEpisodes": "Жоқ бөлімдерді көрсету",
-    "displayMissingEpisodesDescription": "Сервер білетін, бірақ файлы жоқ бөлімдерді тізімдеу.",
     "hidePlayedInLatest": "«Соңғылар» айдарында көрілген элементтерді жасыру",
     "hidePlayedInLatestDescription": "Сервердің «Соңғылар» қатарларында сіз көрген элементтерді көрсетпеу.",
     "displayCollectionsView": "Топтамалар көрінісін көрсету",

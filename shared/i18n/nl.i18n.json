@@ -1126,8 +1126,6 @@
       "onlyForced": "Alleen geforceerde ondertitels",
       "onlyNonForced": "Alleen niet-geforceerde ondertitels"
     },
-    "displayMissingEpisodes": "Ontbrekende afleveringen tonen",
-    "displayMissingEpisodesDescription": "Toon afleveringen die de server kent maar waarvoor geen bestand aanwezig is.",
     "hidePlayedInLatest": "Bekeken items verbergen in 'Nieuwste'",
     "hidePlayedInLatestDescription": "Laat items die je al hebt bekeken buiten de 'Nieuwste'-rijen van de server.",
     "displayCollectionsView": "Collecties-weergave tonen",

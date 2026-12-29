@@ -1115,8 +1115,6 @@
       "onlyForced": "仅强制字幕",
       "onlyNonForced": "仅非强制字幕"
     },
-    "displayMissingEpisodes": "显示缺失单集",
-    "displayMissingEpisodesDescription": "列出服务器知道但没有对应文件的单集。",
     "hidePlayedInLatest": "在“最新”中隐藏已观看项目",
     "hidePlayedInLatestDescription": "将你已经看过的项目从服务器的“最新”列表中移除。",
     "displayCollectionsView": "显示合集视图",

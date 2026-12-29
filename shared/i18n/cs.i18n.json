@@ -1127,8 +1127,6 @@
       "onlyForced": "Pouze vynucené titulky",
       "onlyNonForced": "Pouze nevynucené titulky"
     },
-    "displayMissingEpisodes": "Zobrazit chybějící epizody",
-    "displayMissingEpisodesDescription": "Zobrazí epizody, o kterých server ví, ale nemá pro ně soubor.",
     "hidePlayedInLatest": "Skrýt zhlédnuté položky v Nejnovější",
     "hidePlayedInLatestDescription": "Vynechá již zhlédnuté položky z řad Nejnovější na serveru.",
     "displayCollectionsView": "Zobrazit pohled Kolekce",

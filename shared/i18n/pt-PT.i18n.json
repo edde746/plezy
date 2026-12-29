@@ -1133,8 +1133,6 @@
       "onlyForced": "Apenas legendas forçadas",
       "onlyNonForced": "Apenas legendas não forçadas"
     },
-    "displayMissingEpisodes": "Mostrar episódios em falta",
-    "displayMissingEpisodesDescription": "Listar episódios que o servidor conhece, mas para os quais não há ficheiro.",
     "hidePlayedInLatest": "Ocultar itens vistos em Recentes",
     "hidePlayedInLatestDescription": "Manter fora das linhas Recentes do servidor os itens que já viu.",
     "displayCollectionsView": "Mostrar a vista de Coleções",

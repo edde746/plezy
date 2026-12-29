@@ -1126,8 +1126,6 @@
       "onlyForced": "Only forced subtitles",
       "onlyNonForced": "Only non-forced subtitles"
     },
-    "displayMissingEpisodes": "Show missing episodes",
-    "displayMissingEpisodesDescription": "List episodes the server knows about but has no file for.",
     "hidePlayedInLatest": "Hide watched items in Latest",
     "hidePlayedInLatestDescription": "Leave items you have already watched out of the server's Latest rows.",
     "displayCollectionsView": "Show the Collections view",

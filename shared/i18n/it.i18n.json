@@ -1133,8 +1133,6 @@
       "onlyForced": "Solo sottotitoli forzati",
       "onlyNonForced": "Solo sottotitoli non forzati"
     },
-    "displayMissingEpisodes": "Mostra gli episodi mancanti",
-    "displayMissingEpisodesDescription": "Elenca gli episodi noti al server ma senza un file associato.",
     "hidePlayedInLatest": "Nascondi gli elementi visti da Aggiunti di recente",
     "hidePlayedInLatestDescription": "Esclude dagli Aggiunti di recente del server gli elementi che hai già visto.",
     "displayCollectionsView": "Mostra la vista Raccolte",

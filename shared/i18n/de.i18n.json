@@ -1126,8 +1126,6 @@
       "onlyForced": "Nur erzwungene Untertitel",
       "onlyNonForced": "Nur nicht erzwungene Untertitel"
     },
-    "displayMissingEpisodes": "Fehlende Folgen anzeigen",
-    "displayMissingEpisodesDescription": "Folgen auflisten, die dem Server bekannt sind, für die aber keine Datei vorliegt.",
     "hidePlayedInLatest": "Gesehene Elemente in „Neueste“ ausblenden",
     "hidePlayedInLatestDescription": "Elemente, die du bereits gesehen hast, erscheinen nicht mehr in den „Neueste“-Zeilen des Servers.",
     "displayCollectionsView": "Sammlungsansicht anzeigen",

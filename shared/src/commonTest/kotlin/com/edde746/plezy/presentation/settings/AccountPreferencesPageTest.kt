@@ -167,7 +167,7 @@ class AccountPreferencesPageTest {
             if (refuse) error("refused")
             values = values.copy(
                 hidePlayedInLatest = patch.boolAt(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST) ?: values.hidePlayedInLatest,
-                displayMissingEpisodes = patch.boolAt(AccountPreferenceKey.DISPLAY_MISSING_EPISODES) ?: values.displayMissingEpisodes,
+                displayCollectionsView = patch.boolAt(AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW) ?: values.displayCollectionsView,
             )
             return values
         }
@@ -216,7 +216,7 @@ class AccountPreferencesPageTest {
         assertEquals(T.accountPreferences.sectionTitle, page.state.title)
         assertTrue(page.has(hidePlayed))
         // A Jellyfin account has the library rows and none of Plex's.
-        assertTrue(page.has(AccountPreferenceKey.DISPLAY_MISSING_EPISODES.name))
+        assertTrue(page.has(AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW.name))
         assertFalse(page.has(AccountPreferenceKey.WATCHED_INDICATOR.name))
     }
 
@@ -224,7 +224,7 @@ class AccountPreferencesPageTest {
     fun aPlexAccountHasThePlexRowsAndNoLibraryOnes() = runTest {
         val page = page(account("plex", "Plex", FakeSource(AccountPreferencesCapabilities.PLEX), BackendKind.PLEX))
         assertTrue(page.has(AccountPreferenceKey.WATCHED_INDICATOR.name))
-        assertFalse(page.has(AccountPreferenceKey.DISPLAY_MISSING_EPISODES.name))
+        assertFalse(page.has(AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW.name))
     }
 
     @Test
@@ -274,16 +274,16 @@ class AccountPreferencesPageTest {
 
     @Test
     fun changesMadeWhileAWriteRunsAreShownAtOnceAndWrittenInOrder() = runTest {
-        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = false, displayMissingEpisodes = false)).apply { gate = CompletableDeferred() }
+        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = false, displayCollectionsView = false)).apply { gate = CompletableDeferred() }
         val page = page(account("jf/u", "Jellyfin", source))
-        val missing = AccountPreferenceKey.DISPLAY_MISSING_EPISODES.name
+        val collections = AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW.name
         page.store.toggle(hidePlayed, true)
         runCurrent()
-        page.store.toggle(missing, true)
+        page.store.toggle(collections, true)
         page.store.toggle(hidePlayed, false)
         runCurrent()
         assertFalse(page.rowOf<SettingToggleRow>(hidePlayed).checked, "the latest choice shows at once")
-        assertTrue(page.rowOf<SettingToggleRow>(missing).checked, "shown at once")
+        assertTrue(page.rowOf<SettingToggleRow>(collections).checked, "shown at once")
         assertEquals(1, source.writes.size)
 
         source.gate!!.complete(Unit)
@@ -293,9 +293,9 @@ class AccountPreferencesPageTest {
             source.writes.map { it.boolAt(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST) },
         )
         assertEquals(false, source.values.hidePlayedInLatest)
-        assertEquals(true, source.values.displayMissingEpisodes)
+        assertEquals(true, source.values.displayCollectionsView)
         assertFalse(page.rowOf<SettingToggleRow>(hidePlayed).checked)
-        assertTrue(page.rowOf<SettingToggleRow>(missing).checked)
+        assertTrue(page.rowOf<SettingToggleRow>(collections).checked)
         assertEquals(emptyList(), page.messages)
     }
 

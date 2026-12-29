@@ -1133,8 +1133,6 @@
       "onlyForced": "Sous-titres forcés uniquement",
       "onlyNonForced": "Sous-titres non forcés uniquement"
     },
-    "displayMissingEpisodes": "Afficher les épisodes manquants",
-    "displayMissingEpisodesDescription": "Répertorier les épisodes connus du serveur mais sans fichier.",
     "hidePlayedInLatest": "Masquer les éléments vus dans « Récemment ajouté »",
     "hidePlayedInLatestDescription": "Exclure les éléments déjà vus des lignes « Récemment ajouté » du serveur.",
     "displayCollectionsView": "Afficher la vue Collections",

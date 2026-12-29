@@ -1126,8 +1126,6 @@
       "onlyForced": "Csak kényszerített feliratok",
       "onlyNonForced": "Csak nem kényszerített feliratok"
     },
-    "displayMissingEpisodes": "Hiányzó epizódok megjelenítése",
-    "displayMissingEpisodesDescription": "Azoknak az epizódoknak a listázása, amelyeket a szerver ismer, de nincs hozzájuk fájl.",
     "hidePlayedInLatest": "Megnézett elemek elrejtése a Legújabbak között",
     "hidePlayedInLatestDescription": "A már megnézett elemek kimaradnak a szerver Legújabbak soraiból.",
     "displayCollectionsView": "Gyűjtemények nézet megjelenítése",

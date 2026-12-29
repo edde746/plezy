@@ -1126,8 +1126,6 @@
       "onlyForced": "Faqat majburiy subtitrlar",
       "onlyNonForced": "Faqat majburiy boʻlmagan subtitrlar"
     },
-    "displayMissingEpisodes": "Yoʻqolgan qismlarni koʻrsatish",
-    "displayMissingEpisodesDescription": "Server biladigan, lekin fayli boʻlmagan qismlarni roʻyxatlaydi.",
     "hidePlayedInLatest": "\"Soʻnggi\" boʻlimida koʻrilganlarni yashirish",
     "hidePlayedInLatestDescription": "Serverning \"Soʻnggi\" qatorlariga allaqachon koʻrgan narsalaringizni kiritmaslik.",
     "displayCollectionsView": "Toʻplamlar koʻrinishini koʻrsatish",

@@ -1126,8 +1126,6 @@
       "onlyForced": "Kun tvungne undertekster",
       "onlyNonForced": "Kun ikke-tvungne undertekster"
     },
-    "displayMissingEpisodes": "Vis manglende episoder",
-    "displayMissingEpisodesDescription": "Vis episoder serveren kjenner til, men som ikke har noen fil.",
     "hidePlayedInLatest": "Skjul sette elementer i Siste",
     "hidePlayedInLatestDescription": "Hold elementer du allerede har sett utenfor serverens Siste-rader.",
     "displayCollectionsView": "Vis samlingsvisningen",

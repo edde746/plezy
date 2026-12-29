@@ -1126,8 +1126,6 @@
       "onlyForced": "Само принудителни субтитри",
       "onlyNonForced": "Само субтитри без принудителни"
     },
-    "displayMissingEpisodes": "Показвай липсващи епизоди",
-    "displayMissingEpisodesDescription": "Изброявай епизоди, за които сървърът знае, но няма файл.",
     "hidePlayedInLatest": "Скривай изгледаните елементи в „Последни“",
     "hidePlayedInLatestDescription": "Не включвай вече изгледаните елементи в редовете „Последни“ на сървъра.",
     "displayCollectionsView": "Показвай изгледа „Колекции“",

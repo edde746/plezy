@@ -1126,8 +1126,6 @@
       "onlyForced": "Yalnızca zorunlu altyazılar",
       "onlyNonForced": "Yalnızca zorunlu olmayan altyazılar"
     },
-    "displayMissingEpisodes": "Eksik bölümleri göster",
-    "displayMissingEpisodesDescription": "Sunucunun bildiği ancak dosyası olmayan bölümleri listele.",
     "hidePlayedInLatest": "Son Eklenenler'de izlenen ögeleri gizle",
     "hidePlayedInLatestDescription": "Sunucunun Son Eklenenler satırlarında daha önce izlediğiniz ögeleri gösterme.",
     "displayCollectionsView": "Koleksiyonlar görünümünü göster",

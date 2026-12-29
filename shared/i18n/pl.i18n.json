@@ -1142,8 +1142,6 @@
       "onlyForced": "Tylko wymuszone napisy",
       "onlyNonForced": "Tylko niewymuszone napisy"
     },
-    "displayMissingEpisodes": "Pokaż brakujące odcinki",
-    "displayMissingEpisodesDescription": "Wyświetlaj odcinki, które serwer zna, ale dla których nie ma pliku.",
     "hidePlayedInLatest": "Ukrywaj obejrzane pozycje w sekcji Ostatnio dodane",
     "hidePlayedInLatestDescription": "Pomijaj pozycje, które już obejrzałeś, w wierszach „Ostatnio dodane” serwera.",
     "displayCollectionsView": "Pokaż widok „Kolekcje”",

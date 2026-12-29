@@ -124,7 +124,6 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
             rememberAudioSelections = flexibleBool(configuration["RememberAudioSelections"]),
             rememberSubtitleSelections = flexibleBool(configuration["RememberSubtitleSelections"]),
             autoPlayNextEpisode = flexibleBool(configuration["EnableNextEpisodeAutoPlay"]),
-            displayMissingEpisodes = flexibleBool(configuration["DisplayMissingEpisodes"]),
             hidePlayedInLatest = flexibleBool(configuration["HidePlayedInLatest"]),
             displayCollectionsView = flexibleBool(configuration["DisplayCollectionsView"]),
             rewatchingInNextUp = rewatchingInNextUp,
@@ -142,7 +141,6 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
                     AccountPreferenceKey.REMEMBER_AUDIO_SELECTIONS -> "RememberAudioSelections" to JsonPrimitive(value as Boolean)
                     AccountPreferenceKey.REMEMBER_SUBTITLE_SELECTIONS -> "RememberSubtitleSelections" to JsonPrimitive(value as Boolean)
                     AccountPreferenceKey.AUTO_PLAY_NEXT_EPISODE -> "EnableNextEpisodeAutoPlay" to JsonPrimitive(value as Boolean)
-                    AccountPreferenceKey.DISPLAY_MISSING_EPISODES -> "DisplayMissingEpisodes" to JsonPrimitive(value as Boolean)
                     AccountPreferenceKey.HIDE_PLAYED_IN_LATEST -> "HidePlayedInLatest" to JsonPrimitive(value as Boolean)
                     AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW -> "DisplayCollectionsView" to JsonPrimitive(value as Boolean)
                     AccountPreferenceKey.REWATCHING_IN_NEXT_UP ->
