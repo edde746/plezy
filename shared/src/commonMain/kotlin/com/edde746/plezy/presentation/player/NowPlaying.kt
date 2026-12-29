@@ -5,7 +5,6 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.playback.session.PlayerSession
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.servers.childScope
-import dev.edde746.mpv.engine.EngineState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -81,19 +80,19 @@ data class NowPlaying(
     companion object {
         /**
          * The media controls' view of the player: [ui] (the store's state: title, status, live, what this device may
-         * do), [timeline] (the position and duration), the session's [info] (the artwork, the episodes, channels and
-         * queue around the video) and [engine] (the speed).
+         * do), its [playhead] (the position, duration and speed) and the session's [info] (the artwork, the episodes,
+         * channels and queue around the video).
          */
-        fun of(ui: PlayerUiState, timeline: TimelineState, info: SessionInfo, engine: EngineState): NowPlaying {
+        fun of(ui: PlayerUiState, playhead: Playhead, info: SessionInfo): NowPlaying {
             val live = ui.mode != PlaybackMode.VIDEO
             val navigates = ui.watch?.canChangeEpisode != false
             return NowPlaying(
                 title = ui.title,
                 subtitle = ui.subtitle,
                 artworkUrl = info.artworkUrl?.webImage(),
-                durationSeconds = timeline.durationSeconds.coerceAtLeast(0.0),
-                positionSeconds = timeline.positionSeconds.coerceAtLeast(0.0),
-                rate = engine.speed,
+                durationSeconds = playhead.durationSeconds.coerceAtLeast(0.0),
+                positionSeconds = playhead.positionSeconds.coerceAtLeast(0.0),
+                rate = playhead.speed,
                 status = when (ui.status) {
                     PlaybackStatus.RESOLVING, PlaybackStatus.OPENING -> if (info.opensPaused) NowPlayingStatus.PAUSED else NowPlayingStatus.BUFFERING
                     PlaybackStatus.BUFFERING -> NowPlayingStatus.BUFFERING
@@ -229,14 +228,12 @@ class MediaControls internal constructor(
     private var released = false
     private var suspended = false
 
-    /** The latest value, published or not (held while [suspend]ed). */
-    private var latest: NowPlaying? = null
-
     init {
-        scope.launch {
-            combine(store.state, store.timeline, session.info, session.engineState) { ui, timeline, info, engine -> NowPlaying.of(ui, timeline, info, engine) }
-                .collect(::onNowPlaying)
-        }
+        scope.launch { combine(store.state, session.info) { _, _ -> current() }.collect(::onNowPlaying) }
+        // Apart from the rest: it moves several times a second, nearly always as the OS works out itself.
+        scope.launch { store.playhead.collect(::onPlayhead) }
+        // A playback standing still moves no playhead, and the OS counts on.
+        scope.launch { session.engineState.collect { onPlayhead(store.playhead.value) } }
         scope.launch { store.userPauses.collect { host.userPaused() } }
     }
 
@@ -287,15 +284,24 @@ class MediaControls internal constructor(
     fun resume() {
         if (released || !suspended) return
         suspended = false
-        latest?.let(::onNowPlaying)
+        onNowPlaying(current())
     }
 
+    private fun current(): NowPlaying = NowPlaying.of(store.state.value, store.playhead.value, session.info.value)
+
+    private fun onPlayhead(playhead: Playhead) {
+        val last = nowPlaying ?: return
+        val same = playhead.durationSeconds == last.durationSeconds && playhead.speed == last.rate
+        if (!same || strayed(last, publishedSeconds(), playhead.positionSeconds)) onNowPlaying(current())
+    }
+
+    /** How long ago [nowPlaying] was published. */
+    private fun publishedSeconds(): Double = publishedAt?.elapsedNow()?.inWholeMilliseconds?.div(1000.0) ?: 0.0
+
     private fun onNowPlaying(next: NowPlaying) {
-        latest = next
         if (suspended) return
         val last = nowPlaying
-        val elapsed = publishedAt?.elapsedNow()?.inWholeMilliseconds?.div(1000.0) ?: 0.0
-        if (last != null && !changed(last, elapsed, next)) return
+        if (last != null && !changed(last, publishedSeconds(), next)) return
         nowPlaying = next
         publishedAt = timeSource.markNow()
         host.show(next, this)
@@ -306,10 +312,13 @@ class MediaControls internal constructor(
         const val DRIFT_SECONDS = 1.0
 
         /** Whether [next] differs from [last], published [elapsedSeconds] ago, in anything the OS can't work out itself. */
-        fun changed(last: NowPlaying, elapsedSeconds: Double, next: NowPlaying): Boolean {
-            if (last.copy(positionSeconds = next.positionSeconds) != next) return true
+        fun changed(last: NowPlaying, elapsedSeconds: Double, next: NowPlaying): Boolean =
+            last.copy(positionSeconds = next.positionSeconds) != next || strayed(last, elapsedSeconds, next.positionSeconds)
+
+        /** Whether [positionSeconds] isn't where the OS works it out to be from [last], published [elapsedSeconds] ago. */
+        fun strayed(last: NowPlaying, elapsedSeconds: Double, positionSeconds: Double): Boolean {
             val advanced = if (last.status == NowPlayingStatus.PLAYING) elapsedSeconds * last.rate else 0.0
-            return abs(next.positionSeconds - (last.positionSeconds + advanced)) > DRIFT_SECONDS
+            return abs(positionSeconds - (last.positionSeconds + advanced)) > DRIFT_SECONDS
         }
     }
 }

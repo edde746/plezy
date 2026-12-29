@@ -319,7 +319,7 @@ class DiscordPresence internal constructor(
         timeSource: TimeSource = TimeSource.Monotonic,
         poster: suspend (MediaItem) -> String? = { null },
     ) : this(
-        combine(store.state, store.timeline, session.info, session.engineState) { ui, timeline, info, engine -> NowPlaying.of(ui, timeline, info, engine) },
+        combine(store.state, store.playhead, session.info, session.engineState) { ui, playhead, info, _ -> NowPlaying.of(ui, playhead, info) },
         enabled, host, parentScope, clock, timeSource, poster,
     )
 

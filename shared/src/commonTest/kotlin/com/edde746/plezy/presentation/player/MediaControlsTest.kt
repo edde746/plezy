@@ -281,6 +281,15 @@ class MediaControlsTest {
         player.position(115.5)
         assertEquals(115.5, last.positionSeconds)
 
+        // Another, the engine reading on all the while and no position with it.
+        val stalled = host.shown.size
+        player.engineState { it.copy(cacheEndSeconds = 300.0) }
+        assertEquals(stalled, host.shown.size)
+        player.advance(2.seconds)
+        player.engineState { it.copy(cacheEndSeconds = 302.0) }
+        assertEquals(stalled + 1, host.shown.size)
+        assertEquals(115.5, last.positionSeconds)
+
         player.dispatch(PlayerCommand.SetSpeed(1.5))
         assertEquals(1.5, last.rate)
     }

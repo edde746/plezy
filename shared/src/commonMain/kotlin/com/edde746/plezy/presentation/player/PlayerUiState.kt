@@ -495,6 +495,12 @@ data class TimelineState(
 }
 
 /**
+ * Where the playback is ([PlayerStore.playhead]): [positionSeconds] of [durationSeconds] as [TimelineState] has them
+ * (0 while the duration is unknown, and live without a window), moving on at [speed] while it plays.
+ */
+data class Playhead(val positionSeconds: Double, val durationSeconds: Double, val speed: Double)
+
+/**
  * The position moving on between the engine's reports ([TimelineState.motion]), which come every
  * [MpvLifecycle.POSITION_STEP] seconds of video: [speed] seconds of video a second since the report ([since], on the
  * store's clock). It moves on at most [REACH_SECONDS] past the report: a report that late means the playback stalled,

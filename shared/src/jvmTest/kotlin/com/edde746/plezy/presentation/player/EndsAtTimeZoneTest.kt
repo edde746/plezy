@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.input.PlayerCommand
 import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,6 +20,7 @@ class EndsAtTimeZoneTest {
             clock.now += 60_000
             advance(60.seconds)
             position(160.0)
+            dispatch(PlayerCommand.ShowControls)
             assertEquals("05:08", timeline.finishClock)
         } finally {
             TimeZone.setDefault(before)

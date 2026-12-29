@@ -9,7 +9,6 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.displayText
-import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.QueueEntry
@@ -369,17 +368,17 @@ internal object PlayerStates {
      * shown never disagree; without one (a download played offline, a live channel) the session's own lookup decides
      * ([SessionInfo.hasPreviousEpisode], [SessionInfo.nextEpisode]). Both off where this device may not change what
      * plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the session takes no other item then, so
-     * neither looks live while it would do nothing. Previous, on, restarts what plays once [positionSeconds] is past the
-     * first seconds ([shouldRestartBeforePreviousItem]), never live. Null for a video alone.
+     * neither looks live while it would do nothing. Previous, on, restarts what plays once it is past its first
+     * seconds ([pastStart]), never live. Null for a video alone.
      */
-    fun episodeButtons(info: SessionInfo, canChange: Boolean, positionSeconds: Double): EpisodeButtons? {
+    fun episodeButtons(info: SessionInfo, canChange: Boolean, pastStart: Boolean): EpisodeButtons? {
         val current = info.queue.indexOfFirst { it.current }
         if (!info.episode && !info.live && current < 0) return null
         if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         val before = if (current < 0) info.hasPreviousEpisode else current > 0
         val next = if (current < 0) info.nextEpisode != null else current < info.queue.lastIndex
         // Past the first seconds Previous restarts what plays, with or without an entry before it.
-        val restarts = !info.live && shouldRestartBeforePreviousItem(positionSeconds)
+        val restarts = !info.live && pastStart
         return EpisodeButtons(previous = before || restarts, next = next, previousRestarts = restarts, episode = info.episode)
     }
 

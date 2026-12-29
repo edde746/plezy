@@ -73,6 +73,7 @@ class LiveRewindTest {
 
         clock.now += 120_000
         advance(120.seconds)
+        dispatch(PlayerCommand.ShowControls)
         position(120.0)
         assertEquals(aired(clock.now - 1_206_000), timeline.position, "it moves on with the clock as it plays")
         assertEquals(aired(1_767_297_600_000L - 1_086_000), timeline.position)
@@ -86,6 +87,7 @@ class LiveRewindTest {
         joined()
         advance(20.seconds)
         position(20.0)
+        dispatch(PlayerCommand.ShowControls)
         assertTrue(timeline.atLiveEdge, "playing keeps up with the edge")
 
         dispatch(PlayerCommand.SeekBy(-40.0))
@@ -94,6 +96,7 @@ class LiveRewindTest {
         position(0.0)
         advance(10.seconds)
         position(10.0)
+        dispatch(PlayerCommand.ShowControls)
         assertEquals("−0:46", timeline.behind, "behind by as much while it plays")
 
         dispatch(PlayerCommand.GoToLive)

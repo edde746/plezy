@@ -63,7 +63,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlaybackMode
 import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.PlayerUiState
-import com.edde746.plezy.presentation.player.TimelineState
+import com.edde746.plezy.presentation.player.Playhead
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.settings.AppSettings
@@ -378,10 +378,10 @@ internal class AppCast(
                 throw e
             }
             video = active
-            mutableState.value = videoState(active, active.store.state.value, active.store.timeline.value, senderName, load)
+            mutableState.value = videoState(active, active.store.state.value, active.store.playhead.value, senderName, load)
             follow = scope.launch {
-                combine(playbacks.active, active.store.state, active.store.timeline) { now, ui, timeline ->
-                    if (now !== active || ui.status == PlaybackStatus.ENDED) null else videoState(active, ui, timeline, senderName, load)
+                combine(playbacks.active, active.store.state, active.store.playhead) { now, ui, playhead ->
+                    if (now !== active || ui.status == PlaybackStatus.ENDED) null else videoState(active, ui, playhead, senderName, load)
                 }.collect { now ->
                     mutableState.value = now
                     if (now == null) {
@@ -392,7 +392,7 @@ internal class AppCast(
             }
         }
 
-        private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String, load: String?): CastState {
+        private fun videoState(active: ActivePlayback, ui: PlayerUiState, playhead: Playhead, senderName: String, load: String?): CastState {
             val item = when (val session = active.session) {
                 is PlaybackSession -> session.opened.value?.item
                 is LivePlayerSession -> session.playing.item
@@ -409,8 +409,8 @@ internal class AppCast(
                 itemId = item?.id,
                 paused = ui.paused,
                 buffering = ui.status.isLoading,
-                positionMs = (timeline.positionSeconds * 1000).toLong(),
-                durationMs = (timeline.durationSeconds * 1000).toLong(),
+                positionMs = (playhead.positionSeconds * 1000).toLong(),
+                durationMs = (playhead.durationSeconds * 1000).toLong(),
                 canSeek = ui.canSeek,
                 audio = ui.shownAudioTracks.map { track ->
                     CastOption("${if (sourceAudio) SOURCE else TRACK}${track.id}", track.label, track.detail, track.selected)
@@ -563,7 +563,7 @@ internal class AppCast(
         override fun current(): Pair<String, CastItem>? {
             val active = playbacks.active.value
             if (active != null) {
-                val positionMs = (active.store.timeline.value.positionSeconds * 1000).toLong()
+                val positionMs = (active.store.playhead.value.positionSeconds * 1000).toLong()
                 return when (val request = active.request) {
                     is PlayRequest.Item -> {
                         // The item and version open now (the next episode, another version), else the play's.

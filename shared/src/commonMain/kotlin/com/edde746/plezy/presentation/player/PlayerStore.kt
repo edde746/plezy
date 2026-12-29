@@ -443,7 +443,7 @@ class PlayerStore internal constructor(
     private var advancedInPictureInPicture: Long? = null
     private val skip = SkipPrompt(scope, timeSource, onTimer = { update {} }, onTick = ::onSkipTick)
 
-    /** Rebuilds the timeline every [LIVE_TICK] while a live window shows ([rewindWindow]): the edge moves on. */
+    /** Publishes the position every [LIVE_TICK] while a live window shows ([rewindWindow]): the edge moves on. */
     private var liveTick: Job? = null
 
     /** The seek badge ([registerSkipBadge]): showing, its direction and the seconds summed, its restarts so far. */
@@ -520,6 +520,8 @@ class PlayerStore internal constructor(
         SubtitleSearch.languages(code, locale) { PlayerCommand.SearchSubtitles(it, title, now = true) }
     }
 
+    /** What [state] was last built with of [passing]. */
+    private var shownPassing: Passing? = null
     private val mutableState = MutableStateFlow(buildState())
     val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
 
@@ -527,9 +529,16 @@ class PlayerStore internal constructor(
 
     /**
      * The timeline as the controls draw it, a scrub's preview included: a new value each time the engine reports the
-     * position or the cache moved, several times a second while the video plays, where [state] stays as it is.
+     * position or the cache moved, several times a second while the video plays, where [state] stays as it is. While
+     * the controls are hidden and nothing collects it, those reports leave it as it was; the controls come up with it
+     * built anew. [playhead] has the position at any time.
      */
     val timeline: StateFlow<TimelineState> = mutableTimeline.asStateFlow()
+
+    private val mutablePlayhead = MutableStateFlow(buildPlayhead())
+
+    /** Where the playback is, controls or not: what isn't drawn (the OS's controls, a cast sender) goes by it. */
+    val playhead: StateFlow<Playhead> = mutablePlayhead.asStateFlow()
 
     private val mutableUserPauses = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -553,7 +562,7 @@ class PlayerStore internal constructor(
         scope.launch {
             while (true) {
                 delay((MINUTE_MILLIS - clock.now().toEpochMilliseconds() % MINUTE_MILLIS).milliseconds)
-                mutableTimeline.value = buildTimeline()
+                publishTimeline()
             }
         }
     }
@@ -3010,9 +3019,46 @@ class PlayerStore internal constructor(
 
     private fun onEngineState(new: EngineState) {
         val old = engineState
-        applyEngineState(old, new)
+        val played = old.copy(
+            positionSeconds = new.positionSeconds,
+            cacheStartSeconds = new.cacheStartSeconds,
+            cacheEndSeconds = new.cacheEndSeconds,
+            inputBytes = new.inputBytes,
+        )
+        // A seek on its way may land with this report, and what waited for it goes on.
+        if (new == played && pendingSeek == null) onPlayed(new) else applyEngineState(old, new)
         // After the state is published: the room may answer with commands.
         watchAdapter.onEngineState(old, new)
+    }
+
+    /**
+     * The video played on or the engine read ahead, and nothing else changed, several times a second: the prompts
+     * follow the position, and only what it moves is published ([passing]); the timeline while it is drawn.
+     */
+    private fun onPlayed(new: EngineState) {
+        val moved = new.positionSeconds != engineState.positionSeconds
+        engineState = new
+        if (moved) {
+            evaluateSkip()
+            evaluateUpNext()
+        }
+        publishPosition()
+    }
+
+    /** Publishes what goes by the position, or changes without the store being told ([passing]), and nothing else. */
+    private fun publishPosition() {
+        if (passing() != shownPassing) mutableState.value = buildState()
+        mutablePlayhead.value = buildPlayhead()
+        publishTimeline()
+    }
+
+    /** Publishes [timeline] while it is drawn; else its motion alone goes on, for the controls to come up with it. */
+    private fun publishTimeline() {
+        if (controlsVisible() || mutableTimeline.subscriptionCount.value > 0) {
+            mutableTimeline.value = buildTimeline()
+        } else {
+            motion = playheadMotion(displayPosition())
+        }
     }
 
     private fun applyEngineState(old: EngineState, new: EngineState) = update {
@@ -3042,9 +3088,7 @@ class PlayerStore internal constructor(
             }
         }
         if (new.audioDevices != old.audioDevices) applyKeptOutput()
-        pendingSeek?.let { target ->
-            if (abs(playedPosition() - target) < settledSeconds()) clearPendingSeek()
-        }
+        settlePendingSeek()
         subtitleSeekRestarts?.let { restarts ->
             if (new.playbackRestarts > restarts) {
                 subtitleSeekRestarts = null
@@ -3126,7 +3170,7 @@ class PlayerStore internal constructor(
             liveTick = scope.launch {
                 while (true) {
                     delay(LIVE_TICK)
-                    update {}
+                    publishPosition()
                 }
             }
         }
@@ -3144,6 +3188,12 @@ class PlayerStore internal constructor(
      */
     private fun settledSeconds(): Double = SEEK_SETTLED_SECONDS + (rewindWindow()?.segmentSeconds ?: 0.0)
 
+    /** The engine reports the position a seek is waiting for: the seek landed. */
+    private fun settlePendingSeek() {
+        val target = pendingSeek ?: return
+        if (abs(playedPosition() - target) < settledSeconds()) clearPendingSeek()
+    }
+
     private fun clearPendingSeek() {
         pendingSeek = null
         pendingSeekJob?.cancel()
@@ -3157,7 +3207,7 @@ class PlayerStore internal constructor(
     // State
 
     /**
-     * Applies [block] and publishes the new state and timeline. A pin that goes away (resumed, menu closed, loaded)
+     * Applies [block] and publishes the new state, timeline and playhead. A pin that goes away (resumed, menu closed, loaded)
      * shows the controls with a fresh auto-hide timer, so they don't vanish the moment the user acts.
      */
     private inline fun update(block: () -> Unit) {
@@ -3169,6 +3219,7 @@ class PlayerStore internal constructor(
         applyOptions()
         mutableState.value = buildState()
         mutableTimeline.value = buildTimeline()
+        mutablePlayhead.value = buildPlayhead()
     }
 
     /** Subtitles above the bottom controls while they show, back in place once they hide or the error takes them. */
@@ -3231,6 +3282,24 @@ class PlayerStore internal constructor(
         }
     }
 
+    /**
+     * What [state] has that changes with no [update] of its own: what the position decides, the language, and ambient
+     * lighting, which goes off by itself where its shader can't be written.
+     */
+    private fun passing(): Passing {
+        val chapters = chapters()
+        val position = displayPosition()
+        return Passing(
+            chapter = chapterAt(chapters, position),
+            previousChapter = previousChapterIndex(chapters, position),
+            nextChapter = nextChapterIndex(chapters, position),
+            previousRestarts = shouldRestartBeforePreviousItem(position),
+            prompt = prompt(),
+            ambientLighting = ambientLighting?.enabled,
+            locale = T.locale,
+        )
+    }
+
     private fun buildState(): PlayerUiState {
         val locale = T.locale
         val status = status()
@@ -3242,10 +3311,9 @@ class PlayerStore internal constructor(
         val window = rewindWindow()
         val lists = lists()
         val versions = lists.versions
-        val chapterList = chapters()
-        val at = displayPosition()
+        val passing = passing().also { shownPassing = it }
         val chapterItems = chapterItems(
-            ChapterKey(chapterList, lists.chapterImages, chapterAt(chapterList, at), canSeek = watchUi?.canControl != false, locale),
+            ChapterKey(chapters(), lists.chapterImages, passing.chapter, canSeek = watchUi?.canControl != false, locale),
         )
         return PlayerUiState(
             versions = versions,
@@ -3284,7 +3352,7 @@ class PlayerStore internal constructor(
             subtitleDelay = subtitleDelayState(subtitleDelay.resolve(engineState.subtitleDelaySeconds) to locale),
             audioDelay = audioDelayState(audioDelay.resolve(engineState.audioDelaySeconds) to locale),
             volume = volumeState(VolumeKey(volume.resolve(engineState.volume), muted.resolve(engineState.muted), maxVolume, locale)),
-            episodes = PlayerStates.episodeButtons(info, canChange = watchUi?.canChangeEpisode != false, positionSeconds = displayPosition()),
+            episodes = PlayerStates.episodeButtons(info, canChange = watchUi?.canChangeEpisode != false, pastStart = passing.previousRestarts),
             options = options(
                 PlayerOptions.Values(
                     fit = fit,
@@ -3304,7 +3372,7 @@ class PlayerStore internal constructor(
                     versions = versions,
                     fileInfo = info.fileInfo && !info.live,
                     playbackInfo = infoShown,
-                    ambientLighting = ambientLighting?.enabled,
+                    ambientLighting = passing.ambientLighting,
                     hdr = (hdrRequest ?: hdr).takeIf { engine.features.hdrControl && hdrOutput != null },
                     sdrVideo = engineState.video?.dynamicRange == DynamicRange.SDR,
                     dolbyVisionConversion = dolbyVisionConversion.takeIf {
@@ -3326,7 +3394,7 @@ class PlayerStore internal constructor(
                 ),
             ),
             videoFit = videoFit(fit to locale),
-            prompt = prompt(),
+            prompt = passing.prompt,
             stillWatching = sleep.asking?.let(PlayerStates::stillWatching),
             error = info.failure?.let(PlayerStates::error),
             osd = osd,
@@ -3349,8 +3417,8 @@ class PlayerStore internal constructor(
             keepAwake = keepAwake(status, isPaused),
             hdrPicture = engineState.video?.dynamicRange.isHdr() && engineState.outputDynamicRange.isHdr(),
             chapters = chapterItems,
-            previousChapterTitle = previousChapterIndex(chapterList, at).takeIf { it >= 0 }?.let { chapterItems.getOrNull(it)?.title },
-            nextChapterTitle = nextChapterIndex(chapterList, at)?.let { chapterItems.getOrNull(it)?.title },
+            previousChapterTitle = chapterItems.getOrNull(passing.previousChapter)?.title,
+            nextChapterTitle = passing.nextChapter?.let { chapterItems.getOrNull(it)?.title },
             // Hidden by the subtitle shortcut, and not shown again since (the shortcut, a pick in the menu).
             subtitlesHidden = hiddenSubtitle != null && selectedTrack(TrackKind.SUBTITLE) == null,
             queue = lists.queue,
@@ -3362,6 +3430,20 @@ class PlayerStore internal constructor(
             sleepTimer = if (sleep.counting || sleep.atEndOfVideo) PlayerStates.sleepBanner(sleep.atEndOfVideo, sleep.secondsLeft) else null,
             playbackInfo = if (infoShown && !pictureInPicture) PlaybackInfoState(PlaybackInfoReader.visible(infoAutoHide, controlsVisible())) else null,
         )
+    }
+
+    /** [timeline]'s position and duration, and the engine's speed: at a live window's edge the position is the edge's. */
+    private fun buildPlayhead(): Playhead {
+        val position = displayPosition()
+        val window = rewindWindow()
+        return when {
+            window != null -> {
+                val atEdge = window.atEdge((window.windowSeconds - position).coerceAtLeast(0.0))
+                Playhead(if (atEdge) window.windowSeconds else position, window.windowSeconds, engineState.speed)
+            }
+            info.live -> Playhead(position, durationSeconds = 0.0, engineState.speed)
+            else -> Playhead(position, engineState.durationSeconds, engineState.speed)
+        }
     }
 
     private fun buildTimeline(): TimelineState {
@@ -3440,6 +3522,17 @@ class PlayerStore internal constructor(
     /** The seek badge's seconds: "10s" under a minute, a timecode ("2:55") from there. */
     private fun skipBadgeLabel(seconds: Int): String =
         if (seconds < 60) "$seconds${T.settings.secondsShort}" else formatTimecode(seconds.toDouble())
+
+    /** [passing]: the indexes are the chapters'. */
+    private data class Passing(
+        val chapter: Int,
+        val previousChapter: Int,
+        val nextChapter: Int?,
+        val previousRestarts: Boolean,
+        val prompt: PlayerPrompt?,
+        val ambientLighting: Boolean?,
+        val locale: String,
+    )
 
     private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
 
