@@ -111,6 +111,9 @@ Future<void> _pumpBasicRail(
   List<MediaLibrary> libraries = const [],
   bool isSidebarFocused = false,
   bool alwaysExpanded = false,
+  bool isOfflineMode = false,
+  bool isReconnecting = false,
+  bool settle = true,
   double? height,
   CatalogSourcesProvider? catalogSources,
   ValueChanged<bool>? onFloatingPanelChanged,
@@ -135,11 +138,14 @@ Future<void> _pumpBasicRail(
     key: sideNavKey,
     selectedTab: selectedTab,
     selectedLibraryKey: selectedLibraryKey,
+    isOfflineMode: isOfflineMode,
     isSidebarFocused: isSidebarFocused,
     alwaysExpanded: alwaysExpanded,
+    isReconnecting: isReconnecting,
     onDestinationSelected: (_) {},
     onLibrarySelected: (_) {},
     onFloatingPanelChanged: onFloatingPanelChanged,
+    onReconnect: isOfflineMode ? () {} : null,
   );
 
   await tester.pumpWidget(
@@ -160,7 +166,12 @@ Future<void> _pumpBasicRail(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  // A reconnecting rail never settles: its spinner animates indefinitely.
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -273,6 +284,15 @@ void main() {
     final indicator = find.descendant(of: homeItem, matching: find.byType(Container)).first;
     expect(tester.getSize(indicator), const Size(SideNavigationRailState.expandedWidth - 24, 48));
     expect(_railItemDecoration(tester, homeItem)?.borderRadius, BorderRadius.circular(MonoTokens.radiusFull));
+  });
+
+  testWidgets('reconnecting spinner stays square in the expanded rail', (tester) async {
+    // The spinner sits in the label slot, which Expanded stretches to the
+    // row width; unaligned, its 16x16 box became 129x16 and the arc drew
+    // as an ellipse instead of a circle.
+    await _pumpBasicRail(tester, alwaysExpanded: true, isOfflineMode: true, isReconnecting: true, settle: false);
+
+    expect(tester.getSize(find.byType(CircularProgressIndicator)), const Size(16, 16));
   });
 
   testWidgets('expanded TV rail keeps a transparent surface', (tester) async {
