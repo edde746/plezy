@@ -157,7 +157,9 @@ import com.edde746.plezy.ui.cast.castIcon
 import com.edde746.plezy.ui.watch.RoomPill
 import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 import kotlin.math.roundToInt
 
 /**
@@ -1275,8 +1277,8 @@ private const val ACCESSIBLE_SEEK_SECONDS = 10.0
  * on its thumb: at the bar's ends (its start, a live window's edge) half the thumb lies past the bar, so the pointer
  * area reaches half the largest thumb past each end. Focusable while [seekable], so the keys can scrub while it has
  * focus; focus (while focus shows) thickens the bar and haloes the thumb. While the video plays the played part and the
- * thumb move on at each frame between the store's reports ([TimelineState.progressNow]); only drawing and placing them
- * read it, so nothing is composed again for it.
+ * thumb move on between the store's reports ([TimelineState.progressNow]), a pixel at a time; only drawing and placing
+ * them read it, so nothing is composed again for it.
  */
 @Composable
 private fun ScrubBar(
@@ -1297,9 +1299,6 @@ private fun ScrubBar(
     val progress = scrub?.progress ?: timeline.progress
     val motion = timeline.motion
     val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(motion) {
-        if (motion != null) while (true) withFrameNanos { frame.longValue = it }
-    }
 
     /** The played fraction for the frame being drawn. */
     fun played(): Float {
@@ -1386,6 +1385,17 @@ private fun ScrubBar(
             .padding(horizontal = reach),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // A frame only once the played part has grown by a pixel since the report (which drew the bar itself): over a
+        // film that is seconds apart, and a frame at each refresh in between would draw the same bar again.
+        val width = constraints.maxWidth
+        LaunchedEffect(motion, width, timeline.durationSeconds) {
+            if (motion == null || width <= 0 || timeline.durationSeconds <= 0.0 || motion.speed <= 0.0) return@LaunchedEffect
+            val pixel = (timeline.durationSeconds / width / motion.speed).seconds
+            while (true) {
+                delay(pixel)
+                withFrameNanos { frame.longValue = it }
+            }
+        }
         val barHeight = when {
             focused -> 8.dp
             active -> 6.dp
