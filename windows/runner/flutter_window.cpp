@@ -171,8 +171,16 @@ bool FlutterWindow::OnCreate() {
   HWND hwnd = GetHandle();
   bool maximized = LoadWindowPlacement(hwnd);
 
-  flutter_controller_->engine()->SetNextFrameCallback(
-      [this, maximized]() { ::ShowWindow(this->GetHandle(), maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL); });
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  flutter_controller_->engine()->SetNextFrameCallback([this, view, maximized]() {
+    // A window manager can hide the Flutter view during startup: PowerToys
+    // FancyZones snaps the view's HWND as if it were a new app window, and
+    // because nothing is visible yet it applies the placement with SW_HIDE.
+    // Showing the parent does not undo that, so the window would stay blank
+    // while Flutter renders into a hidden view (#1224).
+    ::ShowWindow(view, SW_SHOWNA);
+    ::ShowWindow(GetHandle(), maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
+  });
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
