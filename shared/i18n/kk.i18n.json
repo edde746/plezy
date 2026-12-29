@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) үшін серверлер табылмады",
-    "failedToLoadServers": "Серверлерді жүктеу қатесі: ${error}"
+    "failedToLoadServers": "Серверлерді жүктеу қатесі: ${error}",
+    "noServerAddress": "Plex серверіңізді көрсетеді, бірақ Plezy қолдана алатын мекенжайы жоқ. Plex ішінде Remote Access және Custom server access URLs параметрлерін тексеріп, серверді қайта іске қосыңыз."
   },
   "hubDetail": {
     "title": "Атауы",

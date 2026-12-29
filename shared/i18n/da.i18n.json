@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Ingen servere fundet for ${username} (${email})",
-    "failedToLoadServers": "Kunne ikke indlæse servere: ${error}"
+    "failedToLoadServers": "Kunne ikke indlæse servere: ${error}",
+    "noServerAddress": "Plex viser din server, men uden en adresse, som Plezy kan bruge. Tjek Fjernadgang og Custom server access URLs i Plex, og genstart derefter serveren."
   },
   "hubDetail": {
     "title": "Titel",

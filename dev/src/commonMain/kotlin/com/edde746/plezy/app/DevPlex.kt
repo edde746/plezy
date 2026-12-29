@@ -25,7 +25,8 @@ import kotlinx.io.IOException
 /**
  * The session's HTTP client: with `--dev-plex fixture`, plex.tv answered from recorded responses (a new PIN that is
  * never claimed, so the sign-in waits on its code; `expired`: one plex.tv no longer knows, so it expires as it is
- * first checked) and every other host refused; with `--dev-plex <server url>`, plex.tv answered by an account that owns
+ * first checked; `no-address`: one claimed at its first check, by an account whose only server is listed without a
+ * connection) and every other host refused; with `--dev-plex <server url>`, plex.tv answered by an account that owns
  * the Plex Media Server at that URL (its PIN claimed at its first check) and every other host reached as the product
  * reaches it; otherwise the product's. While the session holds the device offline (`offline=true`, [holdDevOffline])
  * every request fails as it does without a network.
@@ -51,21 +52,23 @@ internal fun HttpClient.holdDevOffline(held: Boolean) {
 private val HELD_OFFLINE = AttributeKey<Boolean>("DevHeldOffline")
 
 /**
- * `--dev-plex <fixture|expired|server url>`: where plex.tv's answers come from, whether its PINs expire, or the Plex
- * Media Server its account owns ([Owner]: a server that takes requests without a token, as an unclaimed one on the
- * local network does).
+ * `--dev-plex <fixture|expired|no-address|server url>`: where plex.tv's answers come from, whether its PINs expire or
+ * its account's server has no address, or the Plex Media Server its account owns ([Owner]: a server that takes requests
+ * without a token, as an unclaimed one on the local network does).
  */
 sealed interface DevPlex {
     data object Fixture : DevPlex
     data object Expired : DevPlex
+    data object NoAddress : DevPlex
     data class Owner(val serverUrl: String) : DevPlex
 
     companion object {
         fun parse(value: String): DevPlex = when {
             value == "fixture" -> Fixture
             value == "expired" -> Expired
+            value == "no-address" -> NoAddress
             value.startsWith("http://") || value.startsWith("https://") -> Owner(value.trimEnd('/'))
-            else -> throw IllegalArgumentException("needs fixture, expired or a server's http(s) URL, got '$value'")
+            else -> throw IllegalArgumentException("needs fixture, expired, no-address or a server's http(s) URL, got '$value'")
         }
     }
 }
@@ -76,10 +79,13 @@ private fun recordedPlexTv(plex: DevPlex): HttpClient = HttpClient(MockEngine) {
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             val path = request.url.encodedPath
             when {
+                plex == DevPlex.NoAddress && path == "/api/v2/resources" -> respond(NO_ADDRESS_RESOURCES, HttpStatusCode.OK, json)
                 request.url.host != "plex.tv" -> respond("", HttpStatusCode.ServiceUnavailable)
                 request.method == HttpMethod.Post && path == "/api/v2/pins" ->
                     respond(if (request.url.parameters["strong"] == "true") PIN_CREATED else SHORT_PIN_CREATED, HttpStatusCode.Created, json)
                 plex == DevPlex.Expired -> respond("", HttpStatusCode.NotFound)
+                plex == DevPlex.NoAddress && path.startsWith("/api/v2/pins/") ->
+                    respond("""{"id":${path.substringAfterLast('/')},"code":"6TWW","authToken":"$OWNER_TOKEN"}""", HttpStatusCode.OK, json)
                 request.method == HttpMethod.Get && path == "/api/v2/pins/$PIN_ID" -> respond(PIN_WAITING, HttpStatusCode.OK, json)
                 request.method == HttpMethod.Get && path == "/api/v2/pins/$SHORT_PIN_ID" -> respond(SHORT_PIN_CREATED, HttpStatusCode.OK, json)
                 else -> respond("", HttpStatusCode.NotFound)
@@ -149,6 +155,10 @@ private const val OWNER_TOKEN = "dev-plex-owner-token"
 private const val OWNER_USER =
     """{"id":1,"uuid":"dev-plex-owner","username":"owner","title":"owner","email":"owner@example.invalid","thumb":"",""" +
         """"authToken":"$OWNER_TOKEN","admin":true,"restricted":false,"protected":false,"hasPassword":false}"""
+
+private const val NO_ADDRESS_RESOURCES =
+    """[{"name":"Dev Plex","product":"Plex Media Server","provides":"server","clientIdentifier":"dev-plex",""" +
+        """"accessToken":"$OWNER_TOKEN","owned":true,"connections":[]}]"""
 
 private const val PIN_ID = 2_103_465_201
 private const val SHORT_PIN_ID = 1_013_914_539

@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nem találhatók szerverek ehhez a fiókhoz: ${username} (${email})",
-    "failedToLoadServers": "Nem sikerült a szerverek betöltése: ${error}"
+    "failedToLoadServers": "Nem sikerült a szerverek betöltése: ${error}",
+    "noServerAddress": "A Plex listázza a szerveredet, de nincs olyan címe, amelyet a Plezy használni tudna. A Plexben ellenőrizd a Távoli hozzáférés és a Custom server access URLs beállítást, majd indítsd újra a szervert."
   },
   "hubDetail": {
     "title": "Cím",

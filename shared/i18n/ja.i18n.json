@@ -1360,7 +1360,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})のサーバーが見つかりません",
-    "failedToLoadServers": "サーバーの読み込みに失敗しました: ${error}"
+    "failedToLoadServers": "サーバーの読み込みに失敗しました: ${error}",
+    "noServerAddress": "Plexにはサーバーが表示されていますが、Plezyが使えるアドレスがありません。Plexで「リモートアクセス」と「Custom server access URLs」を確認し、サーバーを再起動してください。"
   },
   "hubDetail": {
     "title": "タイトル",

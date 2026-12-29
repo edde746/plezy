@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) uchun serverlar topilmadi",
-    "failedToLoadServers": "Serverlarni yuklashda xatolik: ${error}"
+    "failedToLoadServers": "Serverlarni yuklashda xatolik: ${error}",
+    "noServerAddress": "Plex serveringizni koʻrsatadi, lekin Plezy foydalana oladigan manzil yoʻq. Plex-da Remote Access va Custom server access URLs sozlamalarini tekshiring, soʻng serverni qayta ishga tushiring."
   },
   "hubDetail": {
     "title": "Nomi",

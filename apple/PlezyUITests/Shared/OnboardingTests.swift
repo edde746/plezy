@@ -220,6 +220,21 @@ final class OnboardingTests: PlezyUITestCase {
         XCTAssertFalse(element("signin.qr").exists, "still the QR page after Retry")
     }
 
+    /// An account whose only server plex.tv lists without an address comes back to the sign-in with what to check in
+    /// Plex, whole on the screen, also in the languages where that runs longest.
+    func testPlexServerWithoutAnAddress() {
+        for language in ["en", "de", "fr"] {
+            launchDev(languages: [language], arguments: ["--dev-entry", "boot", "--dev-plex", "no-address"])
+            let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+            if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+            activate("signin.qr", "Show QR Code")
+            let error = require("signin.error", timeout: 30, "what to check in Plex, in \(language)")
+            require("signin.qr", "the sign-in's buttons again")
+            shot("plex no address \(language)")
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(error.frame), "in \(language) the text \(error.frame) runs off the screen")
+        }
+    }
+
     /// A profile's name changed in its detail shows Save under it, which saves it: the detail's title and the picker's
     /// tile have it. Unchanged, it shows none.
     func testProfileNameSavedWithItsButton() {

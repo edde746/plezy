@@ -1360,7 +1360,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "找不到 ${username}（${email}） 的伺服器",
-    "failedToLoadServers": "無法載入伺服器：${error}"
+    "failedToLoadServers": "無法載入伺服器：${error}",
+    "noServerAddress": "Plex 列出了你的伺服器，但沒有 Plezy 可用的位址。請在 Plex 中檢查「遠端存取」和「Custom server access URLs」，然後重新啟動伺服器。"
   },
   "hubDetail": {
     "title": "標題",

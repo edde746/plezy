@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) üçün server tapılmadı",
-    "failedToLoadServers": "Serverlər yüklənə bilmədi: ${error}"
+    "failedToLoadServers": "Serverlər yüklənə bilmədi: ${error}",
+    "noServerAddress": "Plex serverinizi göstərir, lakin Plezy-nin istifadə edə biləcəyi ünvan yoxdur. Plex-də Remote Access və Custom server access URLs bölmələrini yoxlayın, sonra serveri yenidən başladın."
   },
   "hubDetail": {
     "title": "Başlıq",

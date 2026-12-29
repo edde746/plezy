@@ -1360,7 +1360,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",
-    "failedToLoadServers": "无法加载服务器：${error}"
+    "failedToLoadServers": "无法加载服务器：${error}",
+    "noServerAddress": "Plex 列出了你的服务器，但没有 Plezy 可用的地址。请在 Plex 中检查“远程访问”和“Custom server access URLs”，然后重启服务器。"
   },
   "hubDetail": {
     "title": "标题",

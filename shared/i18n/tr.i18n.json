@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) için sunucu bulunamadı",
-    "failedToLoadServers": "Sunucular yüklenemedi: ${error}"
+    "failedToLoadServers": "Sunucular yüklenemedi: ${error}",
+    "noServerAddress": "Plex sunucunuzu listeliyor ancak Plezy'nin kullanabileceği bir adres yok. Plex'te Uzaktan Erişim ve Custom server access URLs ayarlarını kontrol edin, ardından sunucuyu yeniden başlatın."
   },
   "hubDetail": {
     "title": "Başlık",

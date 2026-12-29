@@ -1376,7 +1376,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Inga servrar hittades för ${username} (${email})",
-    "failedToLoadServers": "Det gick inte att läsa in servrar: ${error}"
+    "failedToLoadServers": "Det gick inte att läsa in servrar: ${error}",
+    "noServerAddress": "Plex listar din server, men utan en adress som Plezy kan använda. Kontrollera Fjärråtkomst och Custom server access URLs i Plex och starta sedan om servern."
   },
   "hubDetail": {
     "title": "Titel",

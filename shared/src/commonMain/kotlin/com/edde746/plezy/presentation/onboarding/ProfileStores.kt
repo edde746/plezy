@@ -400,6 +400,7 @@ internal fun profileSwitchFailure(result: ProfileSwitchResult, profile: Profile)
     ProfileSwitchResult.SWITCHED, ProfileSwitchResult.CANCELLED -> null
     ProfileSwitchResult.FAILED -> T.errors.failedToSwitchProfile(profile.displayName)
     ProfileSwitchResult.SIGN_IN_REJECTED -> T.errors.failedToSwitchProfileSignIn(profile.displayName)
+    ProfileSwitchResult.NO_SERVER_ADDRESS -> T.serverSelection.noServerAddress
 }
 
 /** After a removal: back to the sign-in when nothing is left, to the required picker when no profile could be made active. */

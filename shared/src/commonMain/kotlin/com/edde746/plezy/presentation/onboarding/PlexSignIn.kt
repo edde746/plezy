@@ -8,6 +8,7 @@ import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.plex.tv.PlexAuthService
+import com.edde746.plezy.plex.tv.PlexNoServerAddressException
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.PlexSignInResult
 import com.edde746.plezy.profiles.ProfileServices
@@ -228,7 +229,7 @@ class SignInStore(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, e) { "Storing the Plex account failed" }
-            plex.fail(T.serverSelection.failedToLoadServers(localizedErrorReason(e)))
+            plex.fail(if (e is PlexNoServerAddressException) T.serverSelection.noServerAddress else T.serverSelection.failedToLoadServers(localizedErrorReason(e)))
             return
         }
         when (result) {
@@ -267,7 +268,7 @@ class AddPlexAccountStore(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, e) { "Registering the Plex account failed" }
-            plex.fail(T.addServer.failedToRegisterAccount(localizedErrorReason(e)))
+            plex.fail(if (e is PlexNoServerAddressException) T.serverSelection.noServerAddress else T.addServer.failedToRegisterAccount(localizedErrorReason(e)))
             return
         }
         val profileId = route.profileId

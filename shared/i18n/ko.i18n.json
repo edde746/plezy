@@ -1360,7 +1360,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})의 서버를 찾을 수 없습니다.",
-    "failedToLoadServers": "서버를 로드할 수 없습니다: ${error}"
+    "failedToLoadServers": "서버를 로드할 수 없습니다: ${error}",
+    "noServerAddress": "Plex에 서버가 표시되지만 Plezy가 사용할 수 있는 주소가 없습니다. Plex에서 '원격 액세스'와 'Custom server access URLs'를 확인한 뒤 서버를 다시 시작하세요."
   },
   "hubDetail": {
     "title": "제목",

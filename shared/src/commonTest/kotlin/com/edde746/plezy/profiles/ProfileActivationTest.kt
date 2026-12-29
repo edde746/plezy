@@ -279,6 +279,20 @@ class ProfileActivationTest {
     }
 
     @Test
+    fun aSwitchToAProfileWhoseServersHaveNoAddressSaysSo() = profileTest { h ->
+        h.twoLocals(HealthStatus.OFFLINE)
+        h.store(plexAccount())
+        h.bindings.upsert(ProfileConnection("local-b", "plex.account", "home-user-token", homeUser().uuid))
+        h.plexTv = {
+            plexTvAnswer(it, resourcesBody = """[{"provides":"server","name":"S","clientIdentifier":"srv-1","accessToken":"t","connections":[]}]""")
+        }
+
+        assertEquals(ProfileSwitchResult.NO_SERVER_ADDRESS, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+
+        assertEquals("local-a", h.services.active.value?.id)
+    }
+
+    @Test
     fun cancellingThePinChangesNothing() = profileTest { h ->
         h.twoLocals(HealthStatus.ONLINE, bPin = "1234")
 

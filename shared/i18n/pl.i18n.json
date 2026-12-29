@@ -1396,7 +1396,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nie znaleziono serwerów dla ${username} (${email})",
-    "failedToLoadServers": "Nie udało się załadować serwerów: ${error}"
+    "failedToLoadServers": "Nie udało się załadować serwerów: ${error}",
+    "noServerAddress": "Plex wyświetla twój serwer, ale bez adresu, którego Plezy może użyć. W Plex sprawdź Zdalny dostęp i Custom server access URLs, a potem uruchom serwer ponownie."
   },
   "hubDetail": {
     "title": "Tytuł",

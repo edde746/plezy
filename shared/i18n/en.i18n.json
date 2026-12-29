@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",
-    "failedToLoadServers": "Failed to load servers: ${error}"
+    "failedToLoadServers": "Failed to load servers: ${error}",
+    "noServerAddress": "Plex lists your server, but without an address Plezy can use. In Plex, check Remote Access and Custom server access URLs, then restart the server."
   },
   "hubDetail": {
     "title": "Title",

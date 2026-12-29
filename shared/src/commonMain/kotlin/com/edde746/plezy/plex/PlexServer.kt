@@ -95,6 +95,16 @@ data class PlexConnection(
     }
 }
 
+/**
+ * A server entry that doesn't parse. The message names the [missing] fields and how many connections were listed and
+ * dropped as invalid, never a value of the entry.
+ */
+class PlexServerFormatException(private val missing: List<String>, listed: Int, dropped: Int) :
+    IllegalArgumentException("missing ${missing.joinToString()} ($listed connections listed, $dropped dropped)") {
+    /** The entry lacks nothing but a usable connection. */
+    val lacksOnlyConnections: Boolean get() = missing == listOf("connections")
+}
+
 /** A connection candidate: the connection and the URL to probe on it. */
 data class PlexConnectionCandidate(
     val connection: PlexConnection,
@@ -248,30 +258,34 @@ data class PlexServer(
 
     companion object {
         /**
-         * Parses a resources (or persisted) server: non-empty `name`, `clientIdentifier`, `accessToken` and
-         * `connections` are required ([IllegalArgumentException] otherwise); invalid connections are skipped, and so
-         * are the cleartext twins older builds persisted; equal endpoints are kept once, so persisting and re-parsing
-         * is idempotent. `httpsRequired` absent reads as required, `publicAddressMatches` absent as not matching.
+         * Parses a resources (or persisted) server: non-empty `name`, `clientIdentifier`, `accessToken` and at least
+         * one valid connection are required ([PlexServerFormatException] otherwise); invalid connections are skipped,
+         * and so are the cleartext twins older builds persisted; equal endpoints are kept once, so persisting and
+         * re-parsing is idempotent. `httpsRequired` absent reads as required, `publicAddressMatches` absent as not
+         * matching.
          */
         fun fromJson(json: JsonObject): PlexServer {
             val name = json["name"].stringOrNull()
             val clientIdentifier = json["clientIdentifier"].stringOrNull()
             val accessToken = json["accessToken"].stringOrNull()
-            val rawConnections = json["connections"] as? JsonArray
-            require(
-                !name.isNullOrEmpty() && !clientIdentifier.isNullOrEmpty() && !accessToken.isNullOrEmpty() &&
-                    !rawConnections.isNullOrEmpty(),
-            ) { "Invalid server data: missing required fields (name, clientIdentifier, accessToken, or connections)" }
-
-            val parsed = rawConnections.mapNotNull { element ->
+            val listed = json["connections"] as? JsonArray ?: JsonArray(emptyList())
+            val parsed = listed.mapNotNull { element ->
                 (element as? JsonObject)?.let { runCatching { PlexConnection.fromJson(it) }.getOrNull() }
+            }
+            if (name.isNullOrEmpty() || clientIdentifier.isNullOrEmpty() || accessToken.isNullOrEmpty() || parsed.isEmpty()) {
+                val missing = listOfNotNull(
+                    "name".takeIf { name.isNullOrEmpty() },
+                    "clientIdentifier".takeIf { clientIdentifier.isNullOrEmpty() },
+                    "accessToken".takeIf { accessToken.isNullOrEmpty() },
+                    "connections".takeIf { parsed.isEmpty() },
+                )
+                throw PlexServerFormatException(missing, listed.size, dropped = listed.size - parsed.size)
             }
             // plex.tv never publishes an http twin of an https endpoint, so an exact twin of a sibling is a synthetic
             // fallback an older build persisted: twins are derived where the network allows ([prioritizedCandidates]).
             val stale = parsed.filter { it.protocol == "https" }.mapTo(HashSet()) { it.toHttpFallback().endpointIdentity }
             val seen = HashSet<String>()
             val connections = parsed.filter { it.endpointIdentity !in stale && seen.add(it.endpointIdentity) }
-            require(connections.isNotEmpty()) { "Server has no valid connections" }
 
             return PlexServer(
                 name = name,

@@ -41,8 +41,9 @@ import kotlin.uuid.Uuid
 /**
  * How [ProfileServices.switchProfile] ended. [CANCELLED] (a PIN dialog dismissed, a newer switch) isn't an error;
  * [SIGN_IN_REJECTED]: plex.tv refused the Plex Home profile's account token, so the account needs signing in again.
+ * [NO_SERVER_ADDRESS]: no server answered, and plex.tv listed the profile's without a usable address.
  */
-enum class ProfileSwitchResult { SWITCHED, CANCELLED, FAILED, SIGN_IN_REJECTED }
+enum class ProfileSwitchResult { SWITCHED, CANCELLED, FAILED, SIGN_IN_REJECTED, NO_SERVER_ADDRESS }
 
 /** Where the app goes once [ProfileServices.start] has settled. */
 enum class BootRoute {
@@ -272,8 +273,9 @@ class ProfileServices(
      * Switches to [profile] from the UI and waits for its bind. A local profile's PIN is asked through [pinPrompt]
      * until right or cancelled; a protected Plex Home user's is checked with plex.tv before anything changes. When the
      * bind fails only for connectivity and the profile owns downloads, it stays active, offline; otherwise the profile
-     * active before comes back (without its PIN) and the switch [ProfileSwitchResult.FAILED]. [switching] holds from
-     * the PIN accepted until this returns or is cancelled.
+     * active before comes back (without its PIN) and the switch [ProfileSwitchResult.FAILED] or
+     * [ProfileSwitchResult.NO_SERVER_ADDRESS]. [switching] holds from the PIN accepted until this returns or is
+     * cancelled.
      */
     suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt): ProfileSwitchResult = switchProfile(profile, pinPrompt, beforeSwitch = {})
 
@@ -325,7 +327,9 @@ class ProfileServices(
         if (!isCurrent(profile.id)) return ProfileSwitchResult.CANCELLED
         if (bound) return ProfileSwitchResult.SWITCHED
 
-        if (binder.bindState.value.connectivityOnlyFailure) {
+        // Read now: binding the profile before again replaces the state.
+        val failed = binder.bindState.value
+        if (failed.connectivityOnlyFailure) {
             // Identity was checked before activation; the profile before doesn't own these downloads.
             val owned = data.downloadLibrary.getDownloadOwnerKeysForProfile(profile.id)
             if (!isCurrent(profile.id)) return ProfileSwitchResult.CANCELLED
@@ -351,7 +355,11 @@ class ProfileServices(
                 Log.w(TAG, e) { "Restoring ${previous.id} after a failed switch failed" }
             }
         }
-        return if (provider.committedGeneration == generation) ProfileSwitchResult.FAILED else ProfileSwitchResult.CANCELLED
+        return when {
+            provider.committedGeneration != generation -> ProfileSwitchResult.CANCELLED
+            failed.noServerAddress -> ProfileSwitchResult.NO_SERVER_ADDRESS
+            else -> ProfileSwitchResult.FAILED
+        }
     }
 
     /** Clears the active profile so the picker asks for one, and drops the bound servers. */

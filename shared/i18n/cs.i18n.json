@@ -1381,7 +1381,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Pro uživatele ${username} (${email}) nebyly nalezeny žádné servery",
-    "failedToLoadServers": "Servery se nepodařilo načíst: ${error}"
+    "failedToLoadServers": "Servery se nepodařilo načíst: ${error}",
+    "noServerAddress": "Plex váš server uvádí, ale bez adresy použitelné pro Plezy. V Plexu zkontrolujte Vzdálený přístup a Custom server access URLs a pak server restartujte."
   },
   "hubDetail": {
     "title": "Název",

@@ -1396,7 +1396,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Серверы не найдены для ${username} (${email})",
-    "failedToLoadServers": "Не удалось загрузить серверы: ${error}"
+    "failedToLoadServers": "Не удалось загрузить серверы: ${error}",
+    "noServerAddress": "Plex показывает ваш сервер, но без адреса, который может использовать Plezy. В Plex проверьте Удаленный доступ и Custom server access URLs, затем перезапустите сервер."
   },
   "hubDetail": {
     "title": "Название",

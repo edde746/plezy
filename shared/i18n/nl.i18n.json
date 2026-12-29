@@ -1374,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",
-    "failedToLoadServers": "Kon servers niet laden: ${error}"
+    "failedToLoadServers": "Kon servers niet laden: ${error}",
+    "noServerAddress": "Plex vermeldt je server, maar zonder adres dat Plezy kan gebruiken. Controleer in Plex Toegang op afstand en Custom server access URLs en start de server opnieuw op."
   },
   "hubDetail": {
     "title": "Titel",

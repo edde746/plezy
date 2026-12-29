@@ -287,6 +287,36 @@ class SignInStoreTest {
         assertTrue(host.added.isEmpty())
     }
 
+    @Test
+    fun `a server plex tv lists without an address says so and other malformed ones fail to load`() = profileTest { h ->
+        var accessToken = """"accessToken":"t","""
+        h.plexTv = { req ->
+            val path = req.url.encodedPath
+            when {
+                path.endsWith("/pins") -> jsonResponse("""{"id":1,"code":"abc"}""", 201)
+                path.endsWith("/pins/1") -> jsonResponse("""{"authToken":"tok"}""")
+                path.endsWith("/resources") ->
+                    jsonResponse("""[{"provides":"server","name":"Home","clientIdentifier":"srv",$accessToken"connections":[]}]""")
+                else -> jsonResponse("{}")
+            }
+        }
+        val host = FakeHost()
+        val first = SignInStore(h.services, host, recoveryRequired = false, backgroundScope).plex
+        val added = AddPlexAccountStore(Route.AddPlexAccount(null), h.services, host, backgroundScope).plex
+        runCurrent()
+        for (plex in listOf(first, added)) {
+            plex.startBrowser()
+            advanceTimeBy(5_000)
+            assertEquals(T.serverSelection.noServerAddress, plex.state.value.error)
+        }
+
+        accessToken = ""
+        first.startBrowser()
+        advanceTimeBy(5_000)
+        assertEquals(T.serverSelection.failedToLoadServers(T.errors.reasonUnexpected), first.state.value.error)
+        assertTrue(host.added.isEmpty())
+    }
+
     /** The sign-in [com.edde746.plezy.app.RootSession.signInAgain] opens has stored sign-ins under it. */
     @Test
     fun `a locked keyring keeps the first sign in from asking plex tv`() {
