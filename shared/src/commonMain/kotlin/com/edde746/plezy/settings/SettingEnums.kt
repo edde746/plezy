@@ -147,7 +147,7 @@ enum class PlayerSettingScope {
     @SerialName("title") TITLE,
     ;
 
-    /** Whether values are kept per library or title; the global value is then only the fallback. */
+    /** Whether values are kept per library or title; the global value is then only that of items without either. */
     val keysEntries: Boolean get() = this == LIBRARY || this == TITLE
 }
 

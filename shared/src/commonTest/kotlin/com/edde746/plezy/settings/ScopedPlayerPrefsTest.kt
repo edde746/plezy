@@ -5,6 +5,7 @@ import com.edde746.plezy.data.testData
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.putJsonObject
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -23,6 +25,7 @@ class ScopedPlayerPrefsTest {
     private val data = testData(clock)
     private val settings = data.deviceSettings
     private val speed = ScopedPlayerPrefs.playbackSpeed
+    private val fit = ScopedPlayerPrefs.boxFitMode
 
     @AfterTest
     fun close() = data.close()
@@ -65,7 +68,94 @@ class ScopedPlayerPrefsTest {
     }
 
     @Test
-    fun episodesOfOneShowShareATitleValueAndOtherTitlesFallBackToGlobal() = runTest {
+    fun aFitIsKeptForItsFilmOrShowUntilAnotherScopeIsChosen() = runTest {
+        write(fit, movie(id = "movie-1"), VideoFit.COVER)
+        write(fit, episode(id = "ep-1"), VideoFit.FILL)
+
+        assertEquals(VideoFit.COVER, resolve(fit, movie(id = "movie-1")))
+        assertEquals(VideoFit.CONTAIN, resolve(fit, movie(id = "movie-2")))
+        assertEquals(VideoFit.FILL, resolve(fit, episode(id = "ep-2")))
+        assertEquals(VideoFit.CONTAIN, resolve(fit, episode(series = "show-2")))
+        assertNull(data.storedJson("default_box_fit_mode"))
+    }
+
+    @Test
+    fun aFitSavedEverywhereByTheFormerDefaultReachesNoTitle() = runTest {
+        data.store("default_box_fit_mode", "1")
+        SettingsMigrations.applyStartupMigrations(data)
+
+        assertEquals(VideoFit.CONTAIN, resolve(fit, movie()))
+        assertEquals(VideoFit.CONTAIN, resolve(fit, episode()))
+
+        write(fit, movie(id = "movie-1"), VideoFit.COVER)
+        assertEquals(VideoFit.COVER, resolve(fit, movie(id = "movie-1")))
+        assertEquals(VideoFit.CONTAIN, resolve(fit, movie(id = "movie-2")))
+    }
+
+    @Test
+    fun aFitStaysEverywhereWhereThatScopeWasChosen() = runTest {
+        data.store("default_box_fit_mode", "1")
+        data.store("box_fit_scope", "\"global\"")
+        SettingsMigrations.applyStartupMigrations(data)
+
+        assertEquals(VideoFit.COVER, resolve(fit, movie()))
+        assertEquals(VideoFit.COVER, resolve(fit, episode()))
+
+        write(fit, movie(), VideoFit.FILL)
+        assertEquals(VideoFit.FILL, resolve(fit, episode()))
+        assertTrue(storedEntries().isEmpty())
+    }
+
+    @Test
+    fun aFormerEverywhereFitDoesNotComeBackWithDontSaveOrEverywhere() = runTest {
+        for (scope in listOf(PlayerSettingScope.OFF, PlayerSettingScope.GLOBAL)) {
+            settings.reset(AppSettings.boxFitScope)
+            data.store("default_box_fit_mode", "1")
+
+            ScopedPlayerPrefs.setScope(settings, AppSettings.boxFitScope, scope)
+
+            assertEquals(VideoFit.CONTAIN, resolve(fit, movie()), "$scope")
+        }
+    }
+
+    @Test
+    fun aScopeWhoseResetFailsIsNotStoredAndPickingItAgainResets() = runTest {
+        data.store("default_box_fit_mode", "1")
+        data.driver.execute(null, "CREATE TRIGGER reject_reset BEFORE DELETE ON device_setting BEGIN SELECT RAISE(ABORT, 'rejected'); END", 0)
+
+        assertFailsWith<Exception> { ScopedPlayerPrefs.setScope(settings, AppSettings.boxFitScope, PlayerSettingScope.OFF) }
+        assertNull(data.storedJson("box_fit_scope"))
+
+        data.driver.execute(null, "DROP TRIGGER reject_reset", 0)
+        ScopedPlayerPrefs.setScope(settings, AppSettings.boxFitScope, PlayerSettingScope.OFF)
+        assertEquals(VideoFit.CONTAIN, resolve(fit, movie()))
+    }
+
+    @Test
+    fun aClipKeepsItsOwnFit() = runTest {
+        val clip = MediaItem(id = "clip-1", backend = BackendKind.PLEX, kind = MediaKind.CLIP, serverId = "server-a")
+        write(fit, clip, VideoFit.FILL)
+
+        assertEquals(VideoFit.FILL, resolve(fit, clip))
+        assertEquals(VideoFit.CONTAIN, resolve(fit, movie()))
+    }
+
+    @Test
+    fun aFitPickedOnLiveTvOrAnItemWithoutAServerReachesNoTitle() = runTest {
+        // Live TV plays without an item.
+        for (item in listOf(null, movie(serverId = null), movie(serverId = ""))) {
+            settings.reset(AppSettings.defaultBoxFitMode)
+
+            write(fit, item, VideoFit.COVER)
+
+            assertEquals(VideoFit.COVER, resolve(fit, item))
+            assertEquals(VideoFit.CONTAIN, resolve(fit, movie()))
+            assertTrue(storedEntries().isEmpty())
+        }
+    }
+
+    @Test
+    fun episodesOfOneShowShareATitleValueAndOtherTitlesPlayWithTheDefault() = runTest {
         ScopedPlayerPrefs.setScope(settings, AppSettings.playbackSpeedScope, PlayerSettingScope.TITLE)
         write(speed, episode(id = "ep-1"), 1.25)
 
@@ -102,14 +192,14 @@ class ScopedPlayerPrefsTest {
     }
 
     @Test
-    fun itemsOfOneLibraryShareAPresetAndOtherLibrariesFallBackToGlobal() = runTest {
+    fun itemsOfOneLibraryShareAPresetAndOtherLibrariesPlayWithTheDefault() = runTest {
         ScopedPlayerPrefs.setScope(settings, AppSettings.shaderPresetScope, PlayerSettingScope.LIBRARY)
         settings.set(AppSettings.globalShaderPreset, "nvscaler")
         write(ScopedPlayerPrefs.shaderPreset, episode(library = "anime"), "anime4k_fast_modeA")
 
         assertEquals("anime4k_fast_modeA", resolve(ScopedPlayerPrefs.shaderPreset, movie(id = "other", library = "anime")))
-        assertEquals("nvscaler", resolve(ScopedPlayerPrefs.shaderPreset, movie(library = "live-action")))
-        assertEquals("nvscaler", settings.value(AppSettings.globalShaderPreset))
+        assertEquals("none", resolve(ScopedPlayerPrefs.shaderPreset, movie(library = "live-action")))
+        assertEquals("nvscaler", resolve(ScopedPlayerPrefs.shaderPreset, movie(library = null)), "an item without a library")
     }
 
     @Test
@@ -194,7 +284,7 @@ class ScopedPlayerPrefsTest {
     }
 
     @Test
-    fun aCorruptEntryFallsBackToTheGlobalSetting() = runTest {
+    fun aCorruptEntryPlaysWithTheDefault() = runTest {
         ScopedPlayerPrefs.setScope(settings, AppSettings.playbackSpeedScope, PlayerSettingScope.TITLE)
         settings.set(
             AppSettings.scopedPlayerPrefValues,

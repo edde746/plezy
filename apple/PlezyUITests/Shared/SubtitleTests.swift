@@ -33,7 +33,7 @@ final class SubtitleTests: PlezyUITestCase {
     }
 
     func testTranscodedSubtitleStaysOnScreenWhenThePictureFillsIt() throws {
-        let settings = ["default_box_fit_mode=cover", "default_quality_preset=p240_320"]
+        let settings = ["box_fit_scope=global", "default_box_fit_mode=cover", "default_quality_preset=p240_320"]
         guard let samples = try play("PLEZY_COVER_PLAY", until: 18, settings: settings, cover: true) else { return }
         expect(samples, in: 2.0...17.5, "the lines at the foot of the screen (0:00.5 to 0:20)") { $0.bottom.white > 0.003 }
     }
