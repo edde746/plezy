@@ -428,6 +428,74 @@ class SearchStoreTest {
     }
 
     @Test
+    fun `a search from outside without text empties the screen and focuses the field`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune"))) }
+        val store = store()
+        store.search("dune")
+        runCurrent()
+
+        store.search(null)
+        advanceTimeBy(1_000)
+        assertEquals(SearchPhase.IDLE, store.state.value.phase)
+        assertEquals("", store.state.value.query)
+        assertEquals(listOf("dune"), queries)
+        var fields = 0
+        var results = 0
+        backgroundScope.launch { store.fieldFocusRequests.collect { fields++ } }
+        backgroundScope.launch { store.focusFirstResult.collect { results++ } }
+        runCurrent()
+        assertEquals(1 to 0, fields to results)
+    }
+
+    @Test
+    fun `a search for text takes back the field focus still waiting for the screen`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune"))) }
+        val store = store()
+        store.search(null)
+        store.search("dune")
+        runCurrent()
+        var fields = 0
+        var results = 0
+        backgroundScope.launch { store.fieldFocusRequests.collect { fields++ } }
+        backgroundScope.launch { store.focusFirstResult.collect { results++ } }
+        runCurrent()
+        assertEquals(0 to 1, fields to results)
+    }
+
+    @Test
+    fun `a search from outside replaces what was typed and filtered and its focus waits for the screen`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune"), movie("2", "Dune Show", MediaKind.SHOW))) }
+        val store = store()
+        store.setQuery("alien")
+        store.submit()
+        runCurrent()
+        store.selectFilter(SearchFilter.Kind(MediaKind.SHOW))
+
+        store.search("dune")
+        runCurrent()
+        assertEquals(listOf("alien", "dune"), queries)
+        assertEquals("dune", store.state.value.query)
+        assertEquals(SearchFilter.All, store.state.value.filter)
+
+        // The screen shows after the results landed.
+        var focused = 0
+        val screen = backgroundScope.launch { store.focusFirstResult.collect { focused++ } }
+        runCurrent()
+        assertEquals(1, focused)
+        advanceTimeBy(1_000)
+        assertEquals(listOf("alien", "dune"), queries, "searched at once, and once")
+        screen.cancel()
+
+        // Edited before the screen shows: nothing asks for the focus any more.
+        store.search("dune")
+        runCurrent()
+        store.setQuery("dune p")
+        backgroundScope.launch { store.focusFirstResult.collect { focused++ } }
+        runCurrent()
+        assertEquals(1, focused)
+    }
+
+    @Test
     fun `submitting the query of a failed search searches again and focuses its results`() = runTest {
         var fail = true
         answer = { q ->

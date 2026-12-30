@@ -21,6 +21,7 @@ import com.edde746.plezy.profiles.Profile
  * plezy://play?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>[&mode=next|shuffle]
  * plezy://play?content_id=plezy_<serverId>_<itemId>      (launcher shelf rows)
  * plezy://live?channel=<channel>[&server=<serverId>][&start=beginning|live]
+ * plezy://search[?query=<text>]
  * plezy://external-player/<result>/<session>?...           (external player return links)
  * ```
  *
@@ -82,6 +83,15 @@ sealed interface DeepLink {
     }
 
     /**
+     * `plezy://search`: show Search with [query] typed and searched, or empty and ready to type in without one. It only
+     * searches: it opens and plays none of what it finds. [query] is one line, as the search field holds it
+     * ([searchText]).
+     */
+    data class Search(val query: String? = null, override val profile: String? = null) : DeepLink {
+        override fun toUrl(): String = url(SEARCH, listOfNotNull(query?.let { "query" to it }) + profileParam(profile))
+    }
+
+    /**
      * `plezy://external-player/<result>/<session>`: an external player handing control back (x-callback-url). The
      * player appends its own query parameters, so the whole [url] is kept. It never names a profile.
      */
@@ -96,7 +106,11 @@ sealed interface DeepLink {
         private const val OPEN = "open"
         private const val PLAY = "play"
         private const val LIVE = "live"
+        private const val SEARCH = "search"
         private const val EXTERNAL_PLAYER = "external-player"
+
+        /** The longest text a search link may carry: every server is asked for it, and no title comes near it. */
+        private const val MAX_QUERY_LENGTH = 200
 
         /** [link] as a Plezy link, or null when it is not a well-formed one. */
         fun parse(link: String): DeepLink? {
@@ -116,6 +130,7 @@ sealed interface DeepLink {
                 OPEN -> Open(profile)
                 PLAY -> parsePlay(::param, profile)
                 LIVE -> parseLive(::param, profile)
+                SEARCH -> parseSearch(::param, profile)
                 EXTERNAL_PLAYER -> ExternalPlayerReturn(url)
                 else -> null
             }
@@ -174,6 +189,17 @@ sealed interface DeepLink {
             }
             return Live(channel, param("server")?.let(::ServerId), start, profile)
         }
+
+        private fun parseSearch(param: (String) -> String?, profile: String?): Search? {
+            val text = searchText(param("query").orEmpty())
+            if (text.length > MAX_QUERY_LENGTH) return null
+            return Search(text.ifEmpty { null }, profile)
+        }
+
+        /** [text] as a search field can hold it: each run of spaces, line breaks and control characters is one space. */
+        private fun searchText(text: String): String =
+            text.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("")
+                .split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
         private fun profileParam(profile: String?): List<Pair<String, String>> = listOfNotNull(profile?.let { "profile" to it })
 

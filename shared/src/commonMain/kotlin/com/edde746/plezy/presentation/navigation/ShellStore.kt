@@ -161,6 +161,8 @@ class ShellStore(
 
     /** Opens [destination] at its root (a library opened from an item, a link); ignored while it doesn't show. */
     fun openAtRoot(destination: TopLevelDestination) {
+        // What a player held until it closed applies first: the link that opens [destination] may just have closed it.
+        follow()
         if (destination !in visible) return
         picked()
         navigator.select(destination)

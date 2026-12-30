@@ -3,8 +3,10 @@ package com.edde746.plezy.app
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.search.SearchPhase
 import com.edde746.plezy.profiles.BootRoute
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
@@ -237,6 +239,144 @@ class AppLinksTest {
 
         assertNull(app.links.message.value)
         assertEquals(1, platform.playbacks.size, "the waiting link's video plays")
+        app.close()
+    }
+
+    /** Search's text, once a link has it searched and answered: the server finds nothing. */
+    private suspend fun AppSession.searched(): String {
+        navigator.backStack.first { it == listOf<Route>(Route.Search) }
+        return checkNotNull(search(Route.Search)).state.first { it.phase == SearchPhase.EMPTY }.query
+    }
+
+    /** An app whose one server answers a search with nothing found, once not [down]. */
+    private suspend fun TestScope.searchable(requests: MutableList<String> = mutableListOf(), down: () -> Boolean = { false }): Pair<AppSession, FakeAppPlatform> {
+        val server = JellyfinTestServer(handler = { request ->
+            requests += request.url.toString()
+            when {
+                down() -> FakeResponse(503)
+                request.url.toString().contains("searchTerm=", ignoreCase = true) -> FakeResponse(200, """{"Items":[],"TotalRecordCount":0}""")
+                else -> answer(request.path)
+            }
+        })
+        return appOn(server, "b" to listOf(server.connection()), active = "b")
+    }
+
+    @Test
+    fun `a search link searches its text on Search and plays nothing`() = runTest {
+        val requests = mutableListOf<String>()
+        val (app, platform) = searchable(requests)
+        app.links.open("plezy://search?query=the+matrix")
+
+        assertEquals("the matrix", app.searched())
+        assertTrue(requests.any { it.contains("searchTerm=the", ignoreCase = true) }, "the server is asked")
+        assertEquals(0, platform.playbacks.size)
+        assertNull(app.links.message.value)
+        app.close()
+    }
+
+    @Test
+    fun `a search link replaces an earlier search and pops what was opened from it`() = runTest {
+        val (app, _) = searchable()
+        app.links.open("plezy://search?query=alien")
+        assertEquals("alien", app.searched())
+        app.navigator.navigate(Route.Person(ServerId("machine-1"), "1", "Ann"))
+
+        app.links.open("plezy://search?query=dune")
+        assertEquals("dune", app.searched())
+        app.close()
+    }
+
+    @Test
+    fun `a search link ends the video playing`() = runTest {
+        val (app, platform) = searchable()
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        assertEquals(Route.Player, app.navigator.current)
+
+        app.links.open("plezy://search?query=dune")
+        assertEquals("dune", app.searched())
+        assertNull(app.playbacks.active.value)
+        assertEquals(1, platform.playbacks.size)
+        assertFalse(Route.Player in app.navigator.stacks.value)
+        app.close()
+    }
+
+    @Test
+    fun `a search link without text opens an empty Search and ends the video playing`() = runTest {
+        val requests = mutableListOf<String>()
+        val (app, _) = searchable(requests)
+        app.links.open("plezy://search?query=alien")
+        assertEquals("alien", app.searched())
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        requests.clear()
+
+        app.links.open("plezy://search")
+        val store = checkNotNull(app.search(Route.Search))
+        store.state.first { it.phase == SearchPhase.IDLE }
+        store.fieldFocusRequests.first()
+        assertEquals("", store.state.value.query)
+        assertEquals(listOf<Route>(Route.Search), app.navigator.backStack.value)
+        assertNull(app.playbacks.active.value)
+        assertNull(app.links.message.value)
+        assertFalse(requests.any { it.contains("searchTerm=", ignoreCase = true) }, "nothing is searched")
+        app.close()
+    }
+
+    @Test
+    fun `a search link that is not valid leaves the video playing`() = runTest {
+        val (app, _) = searchable()
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+
+        app.links.open("plezy://search?query=" + "a".repeat(201))
+        runCurrent()
+        assertEquals(T.deepLinks.invalid, app.links.message.value)
+        assertNotNull(app.playbacks.active.value)
+        app.close()
+    }
+
+    @Test
+    fun `a search link waits for a required profile choice`() = runTest {
+        val (app, _) = searchable()
+        app.onboarding.enter(BootRoute.PICK_PROFILE, recoveryRequired = false)
+        app.links.open("plezy://search?query=dune")
+        advanceTimeBy(1.minutes)
+        assertEquals(listOf<Route>(Route.ProfilePicker(required = true)), app.navigator.backStack.value)
+
+        app.onboarding.profileChosen(Route.ProfilePicker(required = true))
+        assertEquals("dune", app.searched())
+        app.close()
+    }
+
+    @Test
+    fun `a search link waits for the only server to come back`() = runTest {
+        var down = true
+        val (app, _) = searchable { down }
+        app.links.open("plezy://search?query=dune")
+        advanceTimeBy(3.seconds)
+        down = false
+        advanceTimeBy(15.seconds)
+        runCurrent()
+        assertNull(app.links.message.value)
+        app.close()
+    }
+
+    @Test
+    fun `a search link with no server to ask says so and leaves the video playing`() = runTest {
+        val (app, _) = searchable { true }
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        app.links.open("plezy://search?query=dune")
+        assertEquals(T.deepLinks.serverUnavailable, app.links.message.filterNotNull().first())
+        assertNotNull(app.playbacks.active.value)
+        assertEquals(Route.Player, app.navigator.current)
+
+        // Offline by now: said at once.
+        app.links.dismissMessage(T.deepLinks.serverUnavailable)
+        assertTrue(app.offline)
+        app.links.open("plezy://search?query=alien")
+        runCurrent()
+        assertEquals(T.deepLinks.serverUnavailable, app.links.message.value)
         app.close()
     }
 

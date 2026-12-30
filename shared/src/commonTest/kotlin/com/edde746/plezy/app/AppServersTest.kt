@@ -605,7 +605,7 @@ class AppServersTest {
             picking = { false },
             picked = {},
             enteredChanges = emptyFlow<Unit>(),
-            launch = { link, resolver -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
+            launch = { link, resolver, _ -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
             externalPlayerReturn = {},
         )
 

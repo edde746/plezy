@@ -94,8 +94,9 @@ internal fun SearchField(
     searching: Boolean = false,
 ) {
     val field = rememberTextFieldState(text)
-    // What the field last handed out: a text that differs was set from elsewhere.
-    val sent = remember { arrayOf(text) }
+    // What the field last handed out: a text that differs was set from elsewhere, also while the field was off the
+    // screen (it comes back holding what it held then).
+    val sent = remember { arrayOf(field.text.toString()) }
     OnTextChange(field) {
         sent[0] = it
         onText(it)

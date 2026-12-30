@@ -28,6 +28,7 @@ import com.edde746.plezy.livetv.LiveTvLaunchResult
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.links.AppLinks
 import com.edde746.plezy.links.DeepLink
+import com.edde746.plezy.links.PlayLinkFailure
 import com.edde746.plezy.links.PlayLinkResolution
 import com.edde746.plezy.links.PlayLinkResolver
 import com.edde746.plezy.model.LibraryChangeEvent
@@ -234,6 +235,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.edde746.plezy.presentation.metadata.MetadataEditDeps
@@ -683,7 +685,10 @@ class AppSession(
         return true
     }
 
-    /** Closes what the last profile's screens ask over the app, unanswered: nothing of it runs as the next profile. */
+    /**
+     * Closes what the screens ask over the app, unanswered: at a profile switch, so nothing of it runs as the next
+     * profile, and as a link shows another screen.
+     */
     private fun closePrompts() {
         closeRatingSheet()
         mediaActions.dismiss()
@@ -1814,8 +1819,8 @@ class AppSession(
         }
     }
 
-    /** Acts on [link] in the active profile, its profile already applied. */
-    private suspend fun launchLink(link: DeepLink, resolver: PlayLinkResolver) {
+    /** Acts on [link] in the active profile, its profile already applied, waiting up to [serverWait] for a server. */
+    private suspend fun launchLink(link: DeepLink, resolver: PlayLinkResolver, serverWait: Duration) {
         when (link) {
             is DeepLink.Open, is DeepLink.ExternalPlayerReturn -> Unit
             is DeepLink.Play -> when (val resolution = resolver.resolve(link)) {
@@ -1833,7 +1838,29 @@ class AppSession(
                 is LiveTvLaunchResult.Ready -> playLive(result.launch)
                 is LiveTvLaunchResult.Failed -> links.report(result.message)
             }
+            is DeepLink.Search -> searchFor(link.query, serverWait)
         }
+    }
+
+    /**
+     * Shows Search at its root with [query] typed and searched, or empty with its field focused without one (a
+     * `plezy://search` link), closing what is asked over the app and ending the video that plays or opens. With no server to ask it waits up to [serverWait] for one; none
+     * coming, it says so, and what shows or plays stays. One that refuses the sign-in is enough: Search says that.
+     */
+    private suspend fun searchFor(query: String?, serverWait: Duration) {
+        val ready = combine(availability, servers.store.state) { now, state ->
+            // The availability itself: an open player holds the chrome's.
+            !now.offline && (now.decided || TopLevelDestination.SEARCH in shell.state.value.destinations) &&
+                (state.hasConnectedServers || state.authErrorServers.isNotEmpty())
+        }
+        if (!ready.first() && withTimeoutOrNull(serverWait) { ready.first { it } } == null) {
+            return links.report(PlayLinkFailure.SERVER_UNAVAILABLE)
+        }
+        closePrompts()
+        playbacks.stop()
+        navigator.remove(Route.Player)
+        shell.openAtRoot(TopLevelDestination.SEARCH)
+        search(Route.Search)?.search(query)
     }
 
     /**

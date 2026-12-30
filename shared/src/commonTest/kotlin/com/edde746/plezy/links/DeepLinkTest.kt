@@ -84,6 +84,37 @@ class DeepLinkTest {
     }
 
     @Test
+    fun readsASearchHoweverItsSpacesAreWritten() {
+        for (query in listOf("the matrix", "the%20matrix", "the+matrix", "+the++matrix%20", "the%0D%0Amatrix", "the%00%09matrix", "the%C2%A0matrix")) {
+            assertEquals(DeepLink.Search("the matrix"), DeepLink.parse("plezy://search?query=$query"), query)
+        }
+        assertEquals(DeepLink.Search("Am\u00E9lie & co + 100% #1", profile = "Kids"), DeepLink.parse("PLEZY://Search?query=Am%C3%A9lie%20%26%20co%20%2B%20100%25%20%231&profile=Kids"))
+    }
+
+    @Test
+    fun aSearchCarriesItsTextAlone() {
+        // What other links read is no part of it, and the text stays text.
+        val link = DeepLink.parse("plezy://search?query=plezy%3A%2F%2Fplay%3Fserver%3Ds%26id%3D1&server=s&id=1&type=movie&tmdb=603")
+        assertEquals(DeepLink.Search("plezy://play?server=s&id=1"), link)
+    }
+
+    @Test
+    fun aSearchWithoutTextOpensAnEmptySearch() {
+        for (query in listOf("", "/", "?query", "?query=", "?query=+%20", "?query=%0A%00", "?q=dune")) {
+            assertEquals(DeepLink.Search(), DeepLink.parse("plezy://search$query"), query)
+        }
+        assertEquals(DeepLink.Search(profile = "Kids"), DeepLink.parse("plezy://search?query=&profile=Kids"))
+    }
+
+    @Test
+    fun aSearchForTooMuchOrForGarbageIsNoLink() {
+        assertEquals(DeepLink.Search("a".repeat(200)), DeepLink.parse("plezy://search?query=" + "a".repeat(200)))
+        for (query in listOf("?query=%ZZ", "?query=%C3%28", "?query=" + "a".repeat(201))) {
+            assertNull(DeepLink.parse("plezy://search$query"), query)
+        }
+    }
+
+    @Test
     fun readsOpenWithAndWithoutAProfile() {
         assertNull(assertIs<DeepLink.Open>(DeepLink.parse("plezy://open")).profile)
         assertEquals("Kids", assertIs<DeepLink.Open>(DeepLink.parse("plezy://open?profile=%20Kids%20")).profile)
@@ -140,6 +171,10 @@ class DeepLinkTest {
             DeepLink.Play(PlayTarget.Catalog(MediaKind.SHOW, plexHash = "5d9c086c46115600200aa2fe"), PlayMode.SHUFFLE),
             DeepLink.Live("KNTV & co", ServerId("abc"), LiveTvStartPosition.LIVE),
             DeepLink.Live("4.1", start = LiveTvStartPosition.BEGINNING, profile = "Kids"),
+            DeepLink.Search(),
+            DeepLink.Search(profile = "Kids"),
+            DeepLink.Search("the matrix"),
+            DeepLink.Search("Romeo + Juliet & 100% #1", profile = "Kids"),
         )
         for (link in links) {
             val url = link.toUrl()

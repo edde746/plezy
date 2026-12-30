@@ -227,6 +227,7 @@ Links start Plezy from outside the app. Any link may add `profile=<profile>`: a 
 | `plezy://play?server=<server>&id=<item>` | Plays one item on one server, any backend |
 | `plezy://play?type=movie\|show&tmdb=<n>` | Plays a title from whichever server has it. Use `tmdb`, `tvdb`, `imdb=tt<n>`, or `plex=<hash>` (the Plex GUID without `plex://movie/`) |
 | `plezy://live?channel=<channel>` | Tunes a Live TV channel by key, number, or call sign. Optional `server=<server>` and `start=beginning\|live` |
+| `plezy://search?query=<text>` | Opens Search with the text typed and searched, or an empty Search without `query`. Write a space as `+` or `%20`, and `&`, `#`, `%`, and `+` percent-encoded |
 
 For a show, `mode=next` (the default) plays the next episode to watch, and `mode=shuffle` plays the show shuffled. The menu of any movie, show, or episode has **Show link**, and each profile's menu in **Switch Profile** has **Show profile link**. Both show the link as text and a QR code.
 
