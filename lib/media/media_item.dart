@@ -5,6 +5,7 @@ import 'ids.dart';
 
 import '../services/settings_service.dart' show EpisodePosterMode;
 import '../utils/global_key_utils.dart';
+import '../utils/html_text.dart';
 import '../utils/json_utils.dart';
 import 'media_backend.dart';
 import 'media_browser_dialect.dart';
@@ -295,10 +296,12 @@ sealed class MediaItem with _$MediaItem {
   /// values use [MediaBackend.fromString] so old offline cache rows remain
   /// readable instead of throwing before union dispatch.
   factory MediaItem.fromJson(Map<String, dynamic> json) {
-    return switch (MediaBackend.fromString(json['backend'] as String?)) {
-      MediaBackend.plex => _$PlexMediaItemFromJson(json),
-      MediaBackend.jellyfin => _$JellyfinMediaItemFromJson(json),
-      MediaBackend.emby => _$JellyfinMediaItemFromJson(json).copyWith(dialect: MediaBrowserDialect.emby),
+    final normalized = Map<String, dynamic>.from(json);
+    normalized['summary'] = htmlLineBreaksToNewlines(json['summary'] as String?);
+    return switch (MediaBackend.fromString(normalized['backend'] as String?)) {
+      MediaBackend.plex => _$PlexMediaItemFromJson(normalized),
+      MediaBackend.jellyfin => _$JellyfinMediaItemFromJson(normalized),
+      MediaBackend.emby => _$JellyfinMediaItemFromJson(normalized).copyWith(dialect: MediaBrowserDialect.emby),
     };
   }
 

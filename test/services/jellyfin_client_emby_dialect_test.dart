@@ -1324,6 +1324,28 @@ void main() {
   });
 
   group('MediaBrowser playlist dialect', () {
+    test('playlist Overview renders HTML line breaks as newlines', () async {
+      final client = testJellyfinClient(
+        handler: (_) async => jsonResponse({
+          'Items': [
+            {
+              'Id': 'playlist-html',
+              'Name': 'HTML playlist',
+              'Type': 'Playlist',
+              'MediaType': 'Video',
+              'Overview': 'First<br>second<br/>third<br />fourth',
+            },
+          ],
+          'TotalRecordCount': 1,
+        }),
+      );
+      addTearDown(client.close);
+
+      final page = await client.fetchPlaylistsPage(playlistType: 'video');
+
+      expect(page.items.single.summary, 'First\nsecond\nthird\nfourth');
+    });
+
     test('Emby omits MediaTypes and labels untyped playlists with the requested type', () async {
       var responseIndex = 0;
       final requests = _RequestCapture((_) {

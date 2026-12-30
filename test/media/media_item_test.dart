@@ -553,6 +553,17 @@ void main() {
   });
 
   group('MediaItem JSON', () {
+    test('renders cached HTML line breaks in a summary as newlines', () {
+      final decoded = MediaItem.fromJson({
+        'backend': 'plex',
+        'id': 'cached-html-summary',
+        'kind': 'movie',
+        'summary': 'First<br>second<br/>third<br />fourth',
+      });
+
+      expect(decoded.summary, 'First\nsecond\nthird\nfourth');
+    });
+
     test('round-trips Plex-only fields', () {
       const original = PlexMediaItem(
         id: 'p1',

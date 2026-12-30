@@ -108,6 +108,15 @@ void main() {
     expect(draft.originalValues['genre'], ['Drama', 'Science Fiction']);
   });
 
+  test('the editor keeps the server summary markup for lossless edits', () async {
+    final client = testPlexClient(handler: (_) async => _metadataResponse(const [], summary: '<b>First</b><br>second'));
+    addTearDown(client.close);
+
+    final draft = await PlexMetadataEditAdapter(client).load(_show());
+
+    expect(draft.value<String>('summary'), '<b>First</b><br>second');
+  });
+
   test('the editor refuses to start from a partial row when the item cannot be fetched', () async {
     final client = testPlexClient(handler: (_) async => http.Response('not found', 404));
     addTearDown(client.close);
@@ -179,7 +188,7 @@ void main() {
   });
 }
 
-http.Response _metadataResponse(List<Object?> settings) {
+http.Response _metadataResponse(List<Object?> settings, {String summary = 'Summary'}) {
   return http.Response(
     jsonEncode({
       'MediaContainer': {
@@ -189,7 +198,7 @@ http.Response _metadataResponse(List<Object?> settings) {
             'type': 'show',
             'title': 'Show',
             'originalTitle': 'Original show title',
-            'summary': 'Summary',
+            'summary': summary,
             'librarySectionID': 1,
             'Genre': [
               {'tag': 'Drama'},
