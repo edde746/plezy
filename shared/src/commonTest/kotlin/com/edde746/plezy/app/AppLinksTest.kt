@@ -363,6 +363,7 @@ class AppLinksTest {
         advanceTimeBy(15.seconds)
         runCurrent()
         assertNull(app.links.message.value)
+        assertEquals("dune", app.searched())
         app.close()
     }
 

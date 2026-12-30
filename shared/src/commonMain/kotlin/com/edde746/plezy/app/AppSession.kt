@@ -1844,8 +1844,9 @@ class AppSession(
 
     /**
      * Shows Search at its root with [query] typed and searched, or empty with its field focused without one (a
-     * `plezy://search` link), closing what is asked over the app and ending the video that plays or opens. With no server to ask it waits up to [serverWait] for one; none
-     * coming, it says so, and what shows or plays stays. One that refuses the sign-in is enough: Search says that.
+     * `plezy://search` link), closing what is asked over the app and ending the video that plays or opens. With no
+     * server to ask it waits up to [serverWait] for one; none coming, it says so, and what shows or plays stays. One
+     * that refuses the sign-in is enough: Search says that.
      */
     private suspend fun searchFor(query: String?, serverWait: Duration) {
         val ready = combine(availability, servers.store.state) { now, state ->
