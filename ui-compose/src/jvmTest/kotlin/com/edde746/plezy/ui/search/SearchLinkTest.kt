@@ -1,9 +1,13 @@
 package com.edde746.plezy.ui.search
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.model.BackendKind
@@ -134,5 +138,21 @@ class SearchLinkTest {
         runOnUiThread { store.search("the matrix") }
         waitUntil(timeoutMillis = 20_000) { store.state.value.results.firstOrNull()?.key == "a:the matrix1" }
         awaitFieldAndFocus("the matrix", placed)
+    }
+
+    @Test
+    fun aSearchAfterBackToTheFirstDestinationTakesFocus() = tv { app, placed, store ->
+        waitUntil(timeoutMillis = 20_000) { placed.focused != null }
+        // To the navigation, then from there to Home.
+        repeat(2) {
+            onRoot().performKeyInput { pressKey(Key.Back) }
+            waitForIdle()
+        }
+        assertEquals("nav.home", placed.focused)
+        runOnUiThread {
+            app.navigator.select(TopLevelDestination.SEARCH)
+            store.search("alien")
+        }
+        awaitFieldAndFocus("alien", placed)
     }
 }

@@ -466,6 +466,7 @@ private fun ChromeContent(app: AppSession) {
                 }
             },
             atRoot = layout.screens.size == 1,
+            screen = screen,
             footer = { expanded, selected -> ProfileButton(app, expanded, selected) },
             barProfile = BarProfile(
                 name = profile?.name ?: T.profiles.sectionTitle,

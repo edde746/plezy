@@ -103,6 +103,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.semantics.onLongClick
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import com.edde746.plezy.ui.components.menuGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -214,6 +216,7 @@ private val ScrimFade = 24.dp
  * @param railExtra one more item after the first destination in the rail and the TV column (music's Now Playing).
  * @param atRoot the current destination shows its root: Back steps to the navigation only there; on a pushed screen
  *   it pops the screen first.
+ * @param screen the screen on top of the current destination's stack.
  * @param bottomAccessory docked at the content's foot, above the bottom bar or beside the rail (the music mini-player).
  * @param onLibrariesHold a hold on the bar's Libraries item ([holdGesture]); the rail's and the TV column's take none.
  */
@@ -228,6 +231,7 @@ fun NavigationScaffold(
     railExtra: RailExtra? = null,
     bottomAccessory: @Composable () -> Unit = {},
     atRoot: Boolean = true,
+    screen: Any? = null,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)? = null,
     barProfile: BarProfile? = null,
     onLibrariesHold: (() -> Unit)? = null,
@@ -283,11 +287,16 @@ fun NavigationScaffold(
         }
     }
     if (keyed) {
+        val firstScreen by rememberUpdatedState(screen.takeIf { selected == first })
         LaunchedEffect(nav.refocus) {
             if (nav.refocus == 0) return@LaunchedEffect
             // A frame for the first destination's item to take the entry.
             withFrameNanos { }
             entry.requestFocus()
+            // Another screen shown meanwhile (a link's) places its own focus.
+            val backTo = snapshotFlow { firstScreen }.filterNotNull().first()
+            snapshotFlow { firstScreen }.first { it != backTo }
+            nav.held = false
         }
         // The first destination's screen places its focus as its content arrives: until the next key or press, focus
         // stays on its item, where Back put it.
