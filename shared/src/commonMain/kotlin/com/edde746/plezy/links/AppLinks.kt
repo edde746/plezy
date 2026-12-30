@@ -56,7 +56,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
 
     /**
      * Starts delivering links in the app over [servers]: profile switches through [servers]' profiles with [pinPrompt],
-     * sessions following the active profile, play links resolved over its servers ([PlayLinkResolver]: [downloads] for
+     * sessions following the active profile, a link's title resolved over its servers ([PlayLinkResolver]: [downloads] for
      * downloaded copies, no wait for a server while [isOffline], the connected Plex catalog ([plexCatalog]) for a
      * catalogue link's Plex GUID) and handed to [launch], with how long the link may wait for a server, once the screens
      * are the profile's ([screensFor]) and the app is [entered] (read again at each of [enteredChanges]), external
@@ -139,7 +139,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                                         plexGuid = target.plexGuid,
                                     )
                                 },
-                                downloadedItem = { serverId: ServerId, itemId: String -> downloads.metadata(buildGlobalKey(serverId, itemId)) },
+                                downloadedItem = { serverId: ServerId, itemId: String ->
+                                    buildGlobalKey(serverId, itemId).let { if (downloads.isDownloaded(it)) downloads.metadata(it) else null }
+                                },
                                 resolvePlexHash = if (plex == null) null else { target -> plex.resolveItemIds(target.kind, target.ids)?.plex },
                             ),
                             serverWait = serverWait,
@@ -152,7 +154,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         }
     }
 
-    /** Shows [failure] as what a play link couldn't do ([message]). */
+    /** Shows [failure] as what a link to a title couldn't do ([message]). */
     internal fun report(failure: PlayLinkFailure) = report(
         when (failure) {
             PlayLinkFailure.SERVER_UNAVAILABLE -> T.deepLinks.serverUnavailable

@@ -50,6 +50,9 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class RailBackTest {
     private var selected by mutableStateOf(TopLevelDestination.LIBRARIES)
+
+    /** The page open over Home, left there while another destination shows. */
+    private var homePage by mutableStateOf<String?>(null)
     private var appBacks = 0
     private var escapes = 0
     private val probe = FocusedProbe()
@@ -105,6 +108,33 @@ class RailBackTest {
         assertEquals("screen.content", probe.focused)
     }
 
+    @Test
+    fun aPageOpenedAfterBackToTheFirstDestinationTakesFocus() = runComposeUiTest {
+        backToHome()
+        homePage = "title"
+        waitForIdle()
+        assertEquals("screen.content", probe.focused)
+    }
+
+    @Test
+    fun backToTheFirstDestinationKeepsFocusOnItsItemOverThePageLeftOpenThere() = runComposeUiTest {
+        homePage = "title"
+        backToHome()
+        homePage = "another title"
+        waitForIdle()
+        assertEquals("screen.content", probe.focused)
+    }
+
+    private fun ComposeUiTest.backToHome() {
+        shell(FormFactor.TV)
+        onNodeWithText(CONTENT).requestFocus()
+        waitForIdle()
+        press(Key.Back)
+        press(Key.Back)
+        assertEquals(TopLevelDestination.HOME, selected)
+        assertEquals("nav.${TopLevelDestination.HOME.probeName}", probe.focused)
+    }
+
     private fun ComposeUiTest.chain(formFactor: FormFactor, back: Key) {
         shell(formFactor)
         onNodeWithText(CONTENT).requestFocus()
@@ -138,9 +168,11 @@ class RailBackTest {
                                 selected = selected,
                                 onSelect = { selected = it },
                                 showNavigation = true,
+                                atRoot = selected != TopLevelDestination.HOME || homePage == null,
+                                screen = homePage.takeIf { selected == TopLevelDestination.HOME } ?: selected,
                             ) {
-                                // Home places its first focus a few frames after it shows, as its content arrives.
-                                LaunchedEffect(selected) {
+                                // Home and its pages place their first focus a few frames after they show, as their content arrives.
+                                LaunchedEffect(selected, homePage) {
                                     if (selected != TopLevelDestination.HOME) return@LaunchedEffect
                                     repeat(3) { withFrameNanos { } }
                                     content.requestFocus()

@@ -117,6 +117,7 @@ import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.playback.queue.fetchAllPlaylistItems
 import com.edde746.plezy.presentation.browse.QueueLaunch
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
+import com.edde746.plezy.presentation.browse.detailRouteOf
 import com.edde746.plezy.presentation.browse.hubKey
 import com.edde746.plezy.presentation.home.DiscoverStore
 import com.edde746.plezy.presentation.home.HomeStore
@@ -1822,7 +1823,13 @@ class AppSession(
     /** Acts on [link] in the active profile, its profile already applied, waiting up to [serverWait] for a server. */
     private suspend fun launchLink(link: DeepLink, resolver: PlayLinkResolver, serverWait: Duration) {
         when (link) {
-            is DeepLink.Open, is DeepLink.ExternalPlayerReturn -> Unit
+            is DeepLink.ExternalPlayerReturn -> Unit
+            is DeepLink.Open -> when (val resolution = link.target?.let { resolver.find(it) }) {
+                is PlayLinkResolution.Failure -> links.report(resolution.reason)
+                is PlayLinkResolution.Item -> showTitle(resolution.item, resolution.offline)
+                // Only the app was asked for; a title's page never shuffles.
+                null, is PlayLinkResolution.Shuffle -> Unit
+            }
             is DeepLink.Play -> when (val resolution = resolver.resolve(link)) {
                 is PlayLinkResolution.Failure -> links.report(resolution.reason)
                 // Replaces whatever plays.
@@ -1843,6 +1850,14 @@ class AppSession(
     }
 
     /**
+     * Returns once a link may change what shows or plays: not while the app is away, nor under the profile picker its
+     * return shows (up before [away] ends: both are read as they are now, not as combine pairs them).
+     */
+    private suspend fun awaitPicked() {
+        combine(away, playbacks.heldForProfile) { _, _ -> !away.value && !playbacks.heldForProfile.value }.first { it }
+    }
+
+    /**
      * Shows Search at its root with [query] typed and searched, or empty with its field focused without one (a
      * `plezy://search` link), closing what is asked over the app and ending the video that plays or opens. With no
      * server to ask it waits up to [serverWait] for one; none coming, it says so, and what shows or plays stays. One
@@ -1855,15 +1870,28 @@ class AppSession(
                 (state.hasConnectedServers || state.authErrorServers.isNotEmpty())
         }
         if (!ready.first()) withTimeoutOrNull(serverWait) { ready.first { it } }
-        // Not while the app is away, nor under the profile picker its return shows (up before [away] ends: both are read
-        // as they are now, not as combine pairs them).
-        combine(away, playbacks.heldForProfile) { _, _ -> !away.value && !playbacks.heldForProfile.value }.first { it }
+        awaitPicked()
         if (!ready.first()) return links.report(PlayLinkFailure.SERVER_UNAVAILABLE)
         closePrompts()
         playbacks.stop()
         navigator.remove(Route.Player)
         shell.openAtRoot(TopLevelDestination.SEARCH)
         search(Route.Search)?.search(query)
+    }
+
+    /**
+     * Opens the page of the movie, show, season or episode [item] (a `plezy://open` link), a season and an episode in
+     * their show's ([detailRouteOf]), from its downloads with [offline]; closes what is asked over the app and ends the
+     * video that plays or opens. Nothing else has a page a link can name: that link isn't valid.
+     */
+    private suspend fun showTitle(item: MediaItem, offline: Boolean) {
+        if (!item.isVideoContent) return links.report(T.deepLinks.invalid)
+        val page = detailRouteOf(item) as Route.MediaDetail
+        awaitPicked()
+        closePrompts()
+        playbacks.stop()
+        navigator.remove(Route.Player)
+        shell.open(if (offline) page.copy(offline = true) else page)
     }
 
     /**
@@ -2334,6 +2362,8 @@ internal object NothingDownloaded : OfflineWatchDownloads {
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = emptyList()
 
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = emptyList()
+
+    override suspend fun isDownloaded(globalKey: String): Boolean = false
 
     override suspend fun metadata(globalKey: String): MediaItem? = null
 

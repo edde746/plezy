@@ -17,6 +17,8 @@ import com.edde746.plezy.profiles.Profile
  *
  * ```text
  * plezy://open
+ * plezy://open?server=<serverId>&id=<itemId>             (a title's page: named as `play` names it)
+ * plezy://open?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>
  * plezy://play?server=<serverId>&id=<itemId>[&mode=next|shuffle]
  * plezy://play?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>[&mode=next|shuffle]
  * plezy://play?content_id=plezy_<serverId>_<itemId>      (launcher shelf rows)
@@ -38,9 +40,12 @@ sealed interface DeepLink {
     /** This link as a URL. Parsing the result yields an equal link. */
     fun toUrl(): String
 
-    /** `plezy://open`: bring the app forward, as [profile] when the link names one. */
-    data class Open(override val profile: String? = null) : DeepLink {
-        override fun toUrl(): String = url(OPEN, profileParam(profile))
+    /**
+     * `plezy://open`: bring the app forward, as [profile] when the link names one, and with a [target] show that title's
+     * page.
+     */
+    data class Open(override val profile: String? = null, val target: PlayTarget? = null) : DeepLink {
+        override fun toUrl(): String = url(OPEN, target?.params().orEmpty() + profileParam(profile))
     }
 
     /**
@@ -112,6 +117,9 @@ sealed interface DeepLink {
         /** The longest text a search link may carry: every server is asked for it, and no title comes near it. */
         private const val MAX_QUERY_LENGTH = 200
 
+        /** The parameters that name a title ([parseTarget]): an open link with any of them must name one whole. */
+        private val TITLE_PARAMS = listOf("content_id", "server", "id", "type", "tmdb", "tvdb", "imdb", "plex")
+
         /** [link] as a Plezy link, or null when it is not a well-formed one. */
         fun parse(link: String): DeepLink? {
             val url = link.trim()
@@ -127,13 +135,18 @@ sealed interface DeepLink {
             fun param(name: String): String? = params[name]?.trim()?.takeIf { it.isNotEmpty() }
             val profile = param("profile")
             return when (host) {
-                OPEN -> Open(profile)
+                OPEN -> parseOpen(::param, profile)
                 PLAY -> parsePlay(::param, profile)
                 LIVE -> parseLive(::param, profile)
                 SEARCH -> parseSearch(::param, profile)
                 EXTERNAL_PLAYER -> ExternalPlayerReturn(url)
                 else -> null
             }
+        }
+
+        private fun parseOpen(param: (String) -> String?, profile: String?): Open? {
+            if (TITLE_PARAMS.all { param(it) == null }) return Open(profile)
+            return Open(profile, parseTarget(param) ?: return null)
         }
 
         private fun parsePlay(param: (String) -> String?, profile: String?): Play? {
@@ -221,7 +234,7 @@ enum class PlayMode {
     SHUFFLE,
 }
 
-/** What a [DeepLink.Play] names. */
+/** The title a [DeepLink.Play] plays or a [DeepLink.Open] shows. */
 sealed interface PlayTarget {
     fun params(): List<Pair<String, String>>
 

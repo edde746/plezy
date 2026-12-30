@@ -442,6 +442,90 @@ class AppLinksTest {
         app.close()
     }
 
+    @Test
+    fun `an open link shows the title over what showed and ends the video playing`() = runTest {
+        val server = JellyfinTestServer(handler = { request -> answer(request.path) })
+        val (app, platform) = appOn(server, "b" to listOf(server.connection()), active = "b")
+        app.navigator.navigate(Route.Search)
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        assertNotNull(app.playbacks.active.value)
+
+        app.links.open("plezy://open?server=machine-1&id=movie-1")
+        val movie = Route.MediaDetail(ServerId("machine-1"), "movie-1")
+        app.navigator.backStack.first { it.last() == movie }
+        runCurrent()
+
+        assertEquals(listOf(Route.Search, movie), app.navigator.backStack.value)
+        assertNull(app.playbacks.active.value)
+        assertEquals(1, platform.playbacks.size, "the title doesn't play")
+        assertNull(app.links.message.value)
+        app.close()
+    }
+
+    @Test
+    fun `an open link whose title is found while the app is away waits for its return and the pick`() = runTest {
+        val answers = CompletableDeferred<Unit>()
+        val server = JellyfinTestServer(
+            dispatcher = StandardTestDispatcher(testScheduler),
+            handler = { request ->
+                if (request.path.endsWith("/movie-1")) answers.await()
+                answer(request.path)
+            },
+        )
+        val (app, _) = appOn(server, "a" to emptyList(), "b" to listOf(server.connection()), active = "b", formFactor = FormFactor.HANDHELD)
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        app.graph.data.deviceSettings.set(AppSettings.requireProfileSelectionOnOpen, true)
+        app.links.open("plezy://open?server=machine-1&id=movie-1")
+        advanceTimeBy(1.seconds)
+        app.graph.setForeground(false)
+        runCurrent()
+        answers.complete(Unit)
+        advanceTimeBy(1.seconds)
+        assertNotNull(app.playbacks.active.value, "the video stays while the app is away")
+        assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+
+        app.graph.setForeground(true)
+        advanceTimeBy(1.seconds)
+        assertNotNull(app.playbacks.active.value, "the video stays under the picker")
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        assertEquals(listOf(Route.Home, Route.Player, picker), app.navigator.backStack.value)
+
+        app.onboarding.profileChosen(picker)
+        advanceTimeBy(1.seconds)
+        assertNull(app.playbacks.active.value)
+        assertEquals(listOf(Route.Home, Route.MediaDetail(ServerId("machine-1"), "movie-1")), app.navigator.backStack.value)
+        app.close()
+    }
+
+    @Test
+    fun `an open link to an episode shows its show at that episode`() = runTest {
+        val server = JellyfinTestServer(handler = { request -> answer(request.path) })
+        val (app, _) = appOn(server, "b" to listOf(server.connection()), active = "b")
+        app.links.open("plezy://open?server=machine-1&id=episode-1")
+        val episode = Route.MediaDetail(ServerId("machine-1"), "show-1", initialSeasonId = "season-1", initialEpisodeId = "episode-1")
+        assertEquals(listOf(Route.Home, episode), app.navigator.backStack.first { it.size > 1 })
+        app.close()
+    }
+
+    @Test
+    fun `an open link to nothing or to what has no page says so and leaves the video playing`() = runTest {
+        val server = JellyfinTestServer(handler = { request -> answer(request.path) })
+        val (app, _) = appOn(server, "b" to listOf(server.connection()), active = "b")
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+
+        for ((id, message) in listOf("gone" to T.deepLinks.notFound, "album-1" to T.deepLinks.invalid)) {
+            app.links.open("plezy://open?server=machine-1&id=$id")
+            assertEquals(message, app.links.message.filterNotNull().first())
+            app.links.dismissMessage(message)
+            assertNotNull(app.playbacks.active.value)
+            assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+        }
+        app.close()
+    }
+
     /** The app in the foreground with [profiles] (id to its servers, each on [server]), [active] active, its bind settled. */
     private suspend fun TestScope.appOn(
         server: JellyfinTestServer,
@@ -470,6 +554,10 @@ class AppLinksTest {
         "/System/Info/Public" -> FakeResponse(200, """{"Id":"$machine","ServerName":"$machine","Version":"10.11.0"}""")
         "/Users/user-1", "/Users/Me" -> FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
         "/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
+        "/Items/episode-1" ->
+            FakeResponse(200, """{"Id":"episode-1","Type":"Episode","Name":"Pilot","SeriesId":"show-1","SeasonId":"season-1","ParentIndexNumber":1,"IndexNumber":1}""")
+        "/Items/album-1" -> FakeResponse(200, """{"Id":"album-1","Type":"MusicAlbum","Name":"Blue"}""")
+        "/Items/gone" -> FakeResponse(404)
         "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
         else -> FakeResponse(204, "")
     }

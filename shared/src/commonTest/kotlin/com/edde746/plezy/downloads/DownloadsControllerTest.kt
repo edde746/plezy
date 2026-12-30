@@ -1023,4 +1023,39 @@ class DownloadsControllerTest {
         assertEquals(listOf("e1"), items.downloadedEpisodesForShow("srv:show").map { it.id })
         assertEquals("Pilot", items.metadata("srv:e1")?.title)
     }
+
+    @Test
+    fun `right after a profile switch the new profiles downloads are waited for`() = runTest {
+        val h = harness()
+        h.seed(mapOf("srv:m" to progress("srv:m", COMPLETED)), mapOf("srv:m" to movie("m")), owned = emptySet())
+        h.dms.library.addDownloadOwner("profile-b", "srv:m")
+        val items = DownloadOfflineWatchItems(h.dms.library) { h.controller }
+        val downloaded = withContext(h.dms.main) {
+            h.controller.setActiveProfileId("profile-b")
+            items.isDownloaded("srv:m")
+        }
+        assertTrue(downloaded)
+    }
+
+    @Test
+    fun `a show or season is downloaded once one of its episodes is and a queued title is not`() = runTest {
+        val h = harness()
+        h.seed(
+            downloads = mapOf(
+                "srv:e1" to DownloadProgress("srv:e1", COMPLETED, progress = 100),
+                "srv:e2" to DownloadProgress("srv:e2", DownloadedMediaStatus.QUEUED),
+                "srv:m" to DownloadProgress("srv:m", DownloadedMediaStatus.QUEUED),
+            ),
+            metadata = mapOf(
+                "srv:e1" to episode("e1", show = "show", season = "season"),
+                "srv:e2" to episode("e2", show = "show-2", season = "season-2"),
+                "srv:show-2" to testMediaItem(id = "show-2", kind = MediaKind.SHOW, serverId = "srv", title = "Queued"),
+                "srv:m" to movie("m"),
+            ),
+        )
+        val items = DownloadOfflineWatchItems(h.dms.library) { h.controller }
+
+        for (id in listOf("e1", "season", "show")) assertTrue(items.isDownloaded("srv:$id"), id)
+        for (id in listOf("e2", "season-2", "show-2", "m", "other")) assertFalse(items.isDownloaded("srv:$id"), id)
+    }
 }

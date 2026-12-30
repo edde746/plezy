@@ -220,6 +220,12 @@ class DownloadsController internal constructor(
 
     suspend fun ensureInitialized() = initialized.await()
 
+    /** Returns once the active profile's downloads are read, after a switch those of the new one. */
+    suspend fun awaitLoaded() {
+        ensureInitialized()
+        profileScopedReload?.join()
+    }
+
     /** Supplies the offline state queueing and rule passes read; each transition counts in the activity snapshot. */
     fun setOfflineSource(source: OfflineModeSource?) {
         if (offlineSource !== source) {

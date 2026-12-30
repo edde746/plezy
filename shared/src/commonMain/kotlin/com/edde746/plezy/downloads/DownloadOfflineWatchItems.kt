@@ -1,6 +1,7 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.data.downloads.DownloadLibraryRepository
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
@@ -30,6 +31,12 @@ class DownloadOfflineWatchItems internal constructor(
     }
 
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = controller().getDownloadedEpisodesForShow(showGlobalKey)
+
+    override suspend fun isDownloaded(globalKey: String): Boolean {
+        val downloads = controller()
+        downloads.awaitLoaded()
+        return downloads.leafKeys(globalKey, DownloadedMediaStatus.COMPLETED).isNotEmpty()
+    }
 
     override suspend fun metadata(globalKey: String): MediaItem? = controller().getMetadata(globalKey)
 

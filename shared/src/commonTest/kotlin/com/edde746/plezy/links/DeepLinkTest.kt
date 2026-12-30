@@ -125,6 +125,39 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `reads an open link to a title as a play link names it`() {
+        for (title in listOf(
+            "server=abc123&id=42",
+            "content_id=plezy_abc123_42",
+            "type=Movie&tmdb=603&imdb=TT0133093",
+            "type=show&tvdb=81189",
+            "type=show&plex=5d9c086c46115600200aa2fe",
+        )) {
+            val play = assertIs<DeepLink.Play>(DeepLink.parse("plezy://play?$title"))
+            assertEquals(DeepLink.Open("Kids", play.target), DeepLink.parse("plezy://open?$title&profile=Kids"), title)
+        }
+        // What names no title leaves the link a bare one.
+        assertEquals(DeepLink.Open(), DeepLink.parse("plezy://open?mode=shuffle&id=+"))
+    }
+
+    @Test
+    fun `rejects an open link to a malformed title`() {
+        for (title in listOf(
+            "id=42",
+            "server=abc123",
+            "server=abc123&id=..%2Fx",
+            "content_id=garbage",
+            "type=movie",
+            "tmdb=603",
+            "type=episode&tmdb=1",
+            "type=movie&tmdb=12a",
+            "type=movie&plex=not-a-hash&profile=Kids",
+        )) {
+            assertNull(DeepLink.parse("plezy://open?$title"), title)
+        }
+    }
+
+    @Test
     fun keepsAnExternalPlayerReturnLinkWhole() {
         val url = "plezy://external-player/success/s1?position=12.5&duration=1420.016"
         val link = assertIs<DeepLink.ExternalPlayerReturn>(DeepLink.parse(url))
@@ -166,6 +199,8 @@ class DeepLinkTest {
         val links = listOf(
             DeepLink.Open(),
             DeepLink.Open(profile = "Kids"),
+            DeepLink.Open(profile = "Kids", target = PlayTarget.Item(ServerId("srv 1&2"), "a_b-c")),
+            DeepLink.Open(target = PlayTarget.Catalog(MediaKind.SHOW, ExternalIds(tvdb = 81189), "5d9c086c46115600200aa2fe")),
             DeepLink.Play(PlayTarget.Item(ServerId("srv 1&2"), "a_b-c")),
             DeepLink.Play(PlayTarget.Catalog(MediaKind.MOVIE, ExternalIds(tmdb = 603, imdb = "tt0133093")), profile = "plex-home-1"),
             DeepLink.Play(PlayTarget.Catalog(MediaKind.SHOW, plexHash = "5d9c086c46115600200aa2fe"), PlayMode.SHUFFLE),

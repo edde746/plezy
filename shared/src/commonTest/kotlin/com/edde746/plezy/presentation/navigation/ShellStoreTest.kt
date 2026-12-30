@@ -10,6 +10,7 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS
 import com.edde746.plezy.settings.StartupSection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -211,6 +212,39 @@ class ShellStoreTest {
         val shell = Shell(this, online, preferred = null, appleTv = true)
         shell.store.openAtRoot(DOWNLOADS)
         assertEquals(HOME, shell.selected)
+    }
+
+    @Test
+    fun `a linked title opened as the player closes over an app gone offline shows in Downloads`() = runTest {
+        val shell = Shell(this, online, preferred = null)
+        val movie = Route.MediaDetail(com.edde746.plezy.model.ServerId("server_1"), "movie", offline = true)
+        shell.navigator.navigate(Route.Player)
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+
+        // In one go, before anything that follows the stacks runs.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.navigator.remove(Route.Player)
+            shell.store.open(movie)
+        }
+        runCurrent()
+        assertEquals(listOf(Route.Downloads, movie), shell.stack)
+
+        // It stays as the app comes back online.
+        shell.availability.value = online
+        runCurrent()
+        assertEquals(listOf(Route.Downloads, movie), shell.stack)
+    }
+
+    @Test
+    fun `a linked title stays as the preferred start comes to show`() = runTest {
+        val shell = Shell(this, online, preferred = LIVE_TV)
+        val movie = Route.MediaDetail(com.edde746.plezy.model.ServerId("server_1"), "movie")
+        shell.store.open(movie)
+
+        shell.availability.value = online.copy(hasLiveTv = true)
+        runCurrent()
+        assertEquals(listOf(Route.Home, movie), shell.stack)
     }
 
     @Test
