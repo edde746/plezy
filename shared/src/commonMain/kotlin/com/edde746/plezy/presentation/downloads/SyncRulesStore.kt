@@ -167,8 +167,8 @@ class SyncRulesStore(
         val meta = ruleMetadata(rule)
         val serverId = ServerId.tryParse(rule.serverId)
         val name = serverId?.let(activeServerName)?.takeIf { it.isNotEmpty() }
-            ?: meta?.serverName?.takeIf { it.isNotEmpty() }
             ?: knownServerName(rule.serverId)?.takeIf { it.isNotEmpty() }
+            ?: meta?.serverName?.takeIf { it.isNotEmpty() }
         val status = if (name == null) T.downloads.syncRuleUnknownServer else syncRuleServerStatus(serverId, state, offline.value, failure)
         return SyncRuleRow(
             globalKey = rule.globalKey,

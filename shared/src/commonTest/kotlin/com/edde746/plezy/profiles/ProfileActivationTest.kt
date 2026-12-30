@@ -17,13 +17,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import com.edde746.plezy.secrets.LockedKeyring
 
 class ProfileActivationTest {
     private val user = homeUser(protected = true)
@@ -43,6 +46,149 @@ class ProfileActivationTest {
 
     private fun ProfileHarness.profile(id: String): Profile = services.profiles.value.single { it.id == id }
 
+    private val machine = ServerId("jf-machine")
+    private val userA = jellyfin(userId = "user-a")
+    private val userB = jellyfin(userId = "user-b")
+
+    /**
+     * local-a on the Jellyfin machine as user-a, whose answer is [aHealth], active and bound; local-b on the same
+     * machine as user-b, with a Plex server that answers at once beside it when [withPlex].
+     */
+    private suspend fun ProfileHarness.twoUsersOfOneMachine(aHealth: HealthStatus = HealthStatus.ONLINE, withPlex: Boolean) {
+        data.profiles.upsert(local("local-a"))
+        data.profiles.upsert(local("local-b"))
+        store(userA)
+        store(userB)
+        mediaBrowser.health[userA.id] = aHealth
+        bindings.upsert(ProfileConnection("local-a", userA.id, userA.accessToken, userA.userId))
+        bindings.upsert(ProfileConnection("local-b", userB.id, userB.accessToken, userB.userId))
+        if (withPlex) {
+            store(plexAccount(servers = listOf(plexServer(accessToken = "home-user-token"))))
+            bindings.upsert(ProfileConnection("local-b", "plex.account", "home-user-token", homeUser().uuid))
+            plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        }
+        identity.setActiveProfileId("local-a")
+        assertTrue(startAndSettle())
+    }
+
+    /** Switches to [id] and returns how long it took, in ms. */
+    private suspend fun TestScope.switchTimed(h: ProfileHarness, id: String): Long {
+        val started = testScheduler.currentTime
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile(id), h.pinPrompt))
+        return testScheduler.currentTime - started
+    }
+
+    @Test
+    fun aSecondUserOfTheMachineHoldsTheSwitchForSecondsOnlyAndShowsOnceItAnswers() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        h.mediaBrowser.healthDelay[userB.id] = 9.seconds
+
+        val took = switchTimed(h, "local-b")
+
+        assertTrue(took <= 6_500, "switched after $took ms")
+        assertEquals(setOf(ServerId("srv-1")), h.manager.visibleServerIds)
+        assertFalse(h.manager.isServerOnline(machine), "user-a's answer isn't user-b's")
+        advanceTimeBy(9.seconds)
+        runCurrent()
+        assertEquals(setOf(ServerId("srv-1"), machine), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun theFirstUsersRefusalIsNotTheSecondUsersOnTheSameMachine() = profileTest { h ->
+        h.twoUsersOfOneMachine(aHealth = HealthStatus.AUTH_ERROR, withPlex = false)
+        h.mediaBrowser.healthDelay[userB.id] = 9.seconds
+
+        switchTimed(h, "local-b")
+
+        assertEquals(setOf(machine), h.manager.visibleServerIds)
+        assertTrue(h.manager.isServerOnline(machine))
+        assertFalse(machine in h.manager.refusedServerIds)
+    }
+
+    @Test
+    fun aLateRefusalOfAnOnlyServerKeepsItVisibleForItsBanner() = profileTest { h ->
+        h.twoLocals(HealthStatus.ONLINE)
+        h.mediaBrowser.answers[jellyfin().id] = ArrayDeque(listOf(9.seconds to HealthStatus.AUTH_ERROR))
+
+        switchTimed(h, "local-b")
+
+        assertEquals(setOf(machine), h.manager.visibleServerIds)
+        assertTrue(machine in h.manager.authErrorServerIds)
+        assertFalse(h.services.bindState.value.connectivityOnlyFailure)
+    }
+
+    @Test
+    fun aLateRefusalBesideAServerThatAnswersShowsItsBannerOnceItComes() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(listOf(9.seconds to HealthStatus.AUTH_ERROR))
+
+        val took = switchTimed(h, "local-b")
+
+        assertTrue(took <= 6_500, "switched after $took ms")
+        advanceTimeBy(9.seconds)
+        runCurrent()
+        assertEquals(listOf(machine), h.servers.state.value.authErrorServers.map { it.serverId })
+    }
+
+    @Test
+    fun aSlowProbeOfAnEarlierSwitchNeverUndoesTheAnswerOfALaterOne() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        // user-b's first probe answers last, offline; its second at once.
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(listOf(9.seconds to HealthStatus.OFFLINE, Duration.ZERO to HealthStatus.ONLINE))
+
+        val took = switchTimed(h, "local-b")
+        assertTrue(took <= 6_500, "switched after $took ms")
+        switchTimed(h, "local-a")
+        switchTimed(h, "local-b")
+        assertTrue(h.manager.isServerOnline(machine))
+        val published = mutableListOf<Boolean?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { h.manager.statusUpdates.collect { published += it[machine] } }
+
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertTrue(published.all { it == true }, "the first probe's answer isn't the last one's: $published")
+        assertEquals(setOf(ServerId("srv-1"), machine), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun aCheckStartedBeforeASwitchBackNeverUndoesTheUsersLaterAnswer() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        // The switch's probe answers at once, the check's last, offline, and the switch back's at once.
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(
+            listOf(Duration.ZERO to HealthStatus.ONLINE, 9.seconds to HealthStatus.OFFLINE, Duration.ZERO to HealthStatus.ONLINE),
+        )
+        switchTimed(h, "local-b")
+        backgroundScope.launch { h.manager.checkServerHealth() }
+        runCurrent()
+
+        switchTimed(h, "local-a")
+        switchTimed(h, "local-b")
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(machine))
+        assertTrue(h.manager.isClientOnline(machine, userB.id), "user-b's own health is its later answer")
+    }
+
+    @Test
+    fun aSlowProbeOfTheSwitchNeverUndoesTheAnswerOfACheckStartedAfterIt() = profileTest { h ->
+        h.twoUsersOfOneMachine(withPlex = true)
+        // The switch's probe answers last, offline; a check after a network change at once.
+        h.mediaBrowser.answers[userB.id] = ArrayDeque(listOf(9.seconds to HealthStatus.OFFLINE, Duration.ZERO to HealthStatus.ONLINE))
+
+        val took = switchTimed(h, "local-b")
+        assertTrue(took <= 6_500, "switched after $took ms")
+        h.manager.checkServerHealth()
+        assertTrue(h.manager.isServerOnline(machine))
+        val published = mutableListOf<Boolean?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { h.manager.statusUpdates.collect { published += it[machine] } }
+
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertTrue(published.all { it == true }, "the switch's late answer isn't the check's: $published")
+        assertTrue(h.manager.isServerOnline(machine))
+    }
+
     @Test
     fun aLocalPinIsAskedUntilRight() = profileTest { h ->
         h.twoLocals(HealthStatus.ONLINE, bPin = "1234")
@@ -52,6 +198,29 @@ class ProfileActivationTest {
 
         assertEquals(listOf("local-b" to false, "local-b" to true), h.prompts)
         assertEquals("local-b", h.services.active.value?.id)
+    }
+
+    @Test
+    fun aProtectedHomeUserWhoseAccountCantBeReadIsNotSwitchedTo() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.data.profiles.upsert(local("local-a"))
+            h.store(plexAccount())
+            h.cacheHomeUsers("plex.account", user)
+            val jf = jellyfin()
+            h.store(jf)
+            h.bindings.upsert(ProfileConnection(homeId, jf.id, jf.accessToken, jf.userId))
+            h.identity.setActiveProfileId("local-a")
+            h.startAndSettle()
+            val home = h.services.profiles.value.single { it.id == homeId }
+            // The keyring is gone, and only the other server was signed in to anew.
+            keyring.gone = true
+            h.store(jf)
+
+            assertEquals(ProfileSwitchResult.FAILED, h.services.switchProfile(home, h.pinPrompt))
+
+            assertEquals("local-a", h.services.active.value?.id)
+        }
     }
 
     @Test
@@ -107,6 +276,20 @@ class ProfileActivationTest {
             if (superseded) assertFalse(own)
             assertEquals(if (superseded) ProfileSwitchResult.CANCELLED else ProfileSwitchResult.FAILED, switch.await())
         }
+    }
+
+    @Test
+    fun aSwitchToAProfileWhoseServersHaveNoAddressSaysSo() = profileTest { h ->
+        h.twoLocals(HealthStatus.OFFLINE)
+        h.store(plexAccount())
+        h.bindings.upsert(ProfileConnection("local-b", "plex.account", "home-user-token", homeUser().uuid))
+        h.plexTv = {
+            plexTvAnswer(it, resourcesBody = """[{"provides":"server","name":"S","clientIdentifier":"srv-1","accessToken":"t","connections":[]}]""")
+        }
+
+        assertEquals(ProfileSwitchResult.NO_SERVER_ADDRESS, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+
+        assertEquals("local-a", h.services.active.value?.id)
     }
 
     @Test

@@ -73,7 +73,12 @@ data class MediaCardUi(
     val listSubtitle: String? = null,
     /** An episode's or season's series ([com.edde746.plezy.model.MediaItem.seriesGlobalKey]), which [followFocus] follows. */
     val seriesKey: String? = null,
+    /** The caption is part of the card's [label]: an episode's, whose title alone is often only its show's. */
+    val captionInLabel: Boolean = false,
 ) {
+    /** The card's name for the system: the lines it shows, its title and, where [captionInLabel], its caption. */
+    val label: String get() = if (captionInLabel && !caption.isNullOrEmpty()) "$title, $caption" else title
+
     /** [unwatchedCount] as the badge shows it: at most "999+". */
     val unwatchedLabel: String? get() = unwatchedLabel(unwatchedCount)
 

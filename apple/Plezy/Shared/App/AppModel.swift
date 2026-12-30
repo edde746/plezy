@@ -33,8 +33,9 @@ final class AppModel {
     let ratingSheet: StoreObserver<OpenRatingSheet?>
     /// The profile menus' Reconnect (`OfflineMenuEntry`).
     let reconnect: StoreObserver<ReconnectUiState>
-    /// Counts the active profile's switches: the shell is keyed on it, so a switch starts every screen anew.
-    let profileSession: StoreObserver<KotlinInt>
+    /// Counts the active profile's switches, and says whether "Switching profile…" covers the app: the shell is keyed
+    /// on the count, so a switch starts every screen anew; one state, so the cover goes as the new screens come.
+    let profileSession: StoreObserver<ProfileSession>
     /// The running profile's menu: Home's chip, the sidebar's `ProfileHeader`, Settings' profile row and their notices.
     let userMenu: StoreObserver<UserMenuUiState>
     /// The watch-together room Home's shortcuts show.

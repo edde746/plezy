@@ -1,16 +1,18 @@
 package com.edde746.plezy.ui.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -25,7 +27,8 @@ import com.edde746.plezy.ui.components.MediaGrid
 import com.edde746.plezy.ui.components.ScreenHeader
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.rememberFocus
-import com.edde746.plezy.ui.navigation.statusBarOverlap
+import com.edde746.plezy.ui.focus.PageHeadSpec
+import com.edde746.plezy.ui.focus.rememberPageHeadSpec
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -39,8 +42,10 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
  * shows there too, the header staying. The first page's error with Retry, a later page's under the loaded cards with
  * Retry ([onRetry] either), [emptyMessage] for an empty grid. A card
  * opens with [onOpen] and its menu with [onMenu]; [memory] keeps each card's focus under `item/<id>`. Up from the first
- * row reaches what [header] holds above it, then Back. Harness names of the cards: `grid.item.<index>`.
+ * row reaches what [header] holds above it, then Back. Focus on a control of [header] or on the first row brings the
+ * page as near its top as shows it ([PageHeadSpec]). Harness names of the cards: `grid.item.<index>`.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PagedGridScreen(
     title: String,
@@ -59,36 +64,39 @@ internal fun PagedGridScreen(
     header: LazyGridScope.() -> Unit,
 ) {
     val dimens = LocalPlezyDimens.current
-    Column(modifier.fillMaxSize().padding(top = statusBarOverlap)) {
+    Column(modifier.fillMaxSize()) {
         // The scroll edge once the page's first row has gone under the title: a remote's first focus, which scrolls the
         // header part way to bring the first card in, leaves a collection's backdrop behind the title.
         ScreenHeader(title, onBack = onBack, contentTitle = true, scrolled = { state.firstVisibleItemIndex > 0 })
         if (!settled) return@Column LoadingState()
         val items = grid.items
-        MediaGrid(
-            items.size,
-            items::getOrNull,
-            shape,
-            PaddingValues(start = dimens.screenPadding, end = dimens.screenPadding, bottom = dimens.sectionSpacing),
-            onClick = onOpen,
-            state = state,
-            list = LocalAppearance.current.viewMode == ViewMode.LIST,
-            cardModifier = { index, card -> Modifier.rememberFocus(memory, "item/${card.id}").layoutProbe("grid.item.$index") },
-            onLongClick = onMenu,
-            onNearEnd = { onEnsureLoaded(items.size) },
-            loadingMore = grid.moreError == null && (grid.load == SectionLoad.LOADING || grid.load == SectionLoad.CONTENT && items.size < grid.total),
-            moreError = grid.moreError,
-            onRetryMore = onRetry,
-        ) {
-            header()
-            when (grid.load) {
-                SectionLoad.ERROR -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().height(320.dp)) { ErrorState(grid.error.orEmpty(), onRetry = onRetry) }
+        val scroll = state.rememberPageHeadSpec(LocalBringIntoViewSpec.current)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+            MediaGrid(
+                items.size,
+                items::getOrNull,
+                shape,
+                PaddingValues(start = dimens.screenPadding, end = dimens.screenPadding, bottom = dimens.sectionSpacing),
+                onClick = onOpen,
+                state = state,
+                list = LocalAppearance.current.viewMode == ViewMode.LIST,
+                cardModifier = { index, card -> Modifier.rememberFocus(memory, "item/${card.id}").layoutProbe("grid.item.$index") },
+                onLongClick = onMenu,
+                onNearEnd = { onEnsureLoaded(items.size) },
+                loadingMore = grid.moreError == null && (grid.load == SectionLoad.LOADING || grid.load == SectionLoad.CONTENT && items.size < grid.total),
+                moreError = grid.moreError,
+                onRetryMore = onRetry,
+            ) {
+                header()
+                when (grid.load) {
+                    SectionLoad.ERROR -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().height(320.dp)) { ErrorState(grid.error.orEmpty(), onRetry = onRetry) }
+                    }
+                    SectionLoad.EMPTY -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().height(320.dp)) { EmptyState(emptyMessage) }
+                    }
+                    SectionLoad.LOADING, SectionLoad.CONTENT -> {}
                 }
-                SectionLoad.EMPTY -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().height(320.dp)) { EmptyState(emptyMessage) }
-                }
-                SectionLoad.LOADING, SectionLoad.CONTENT -> {}
             }
         }
     }

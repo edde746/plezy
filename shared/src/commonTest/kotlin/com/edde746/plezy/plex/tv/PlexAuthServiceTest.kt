@@ -3,6 +3,7 @@ package com.edde746.plezy.plex.tv
 import com.edde746.plezy.backend.MediaServerAuthException
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerPinExpiredException
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.playback.resolve.FakeHttp
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -108,6 +109,47 @@ class PlexAuthServiceTest {
 
         body = "[]"
         assertEquals(emptyList(), auth.fetchServers("token"))
+    }
+
+    private fun entry(connections: String, accessToken: String? = "secret-token") =
+        """{"provides":"server","name":"Secret Name","clientIdentifier":"secret-id",""" +
+            """${accessToken?.let { "\"accessToken\":\"$it\"," }.orEmpty()}"connections":$connections}"""
+
+    private val invalidConnections = """[{"protocol":"https","address":"203.0.113.9","port":32400},{"address":"203.0.113.9"}]"""
+
+    @Test
+    fun `servers without a usable connection are told apart from other malformed ones`() = runTest {
+        var body = ""
+        val (auth, _) = authWith { jsonResponse(body) }
+
+        val malformed = entry("[]", accessToken = null)
+        for (servers in listOf(entry("[]"), entry("null"), entry(invalidConnections), "$malformed,${entry("[]")}")) {
+            body = "[$servers]"
+            assertFailsWith<PlexNoServerAddressException>(servers) { auth.fetchServers("token") }
+        }
+
+        body = "[$malformed]"
+        assertFailsWith<PlexServerParsingException> { auth.fetchServers("token") }
+
+        body = "[${entry("[]")},${serverJson()}]"
+        assertEquals(listOf("srv-1"), auth.fetchServers("token").map { it.clientIdentifier })
+    }
+
+    @Test
+    fun `a skipped server is logged by its missing fields and connection counts alone`() = runTest {
+        // Another test's one-letter token would be cut out of the line.
+        LogRedaction.clear()
+        val logs = mutableListOf<String>()
+        val sink = Log.sink
+        Log.sink = Log.Sink { _, _, message, error -> logs += message + error.orEmpty() }
+        try {
+            val (auth, _) = authWith { jsonResponse("[${entry(invalidConnections, accessToken = null)},${serverJson()}]") }
+            auth.fetchServers("token")
+        } finally {
+            Log.sink = sink
+            LogRedaction.clear()
+        }
+        assertEquals(listOf("Skipping a malformed Plex server: missing accessToken, connections (2 connections listed, 2 dropped)"), logs)
     }
 
     @Test

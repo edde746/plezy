@@ -249,7 +249,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                 // The viewing choices first; the cast after them, as names.
                 if (state.cast.isNotEmpty()) item(key = "cast") { heldBelow { TvCastRow(state.cast, focus, intents, below.stopAt("cast")) } }
                 if (state.info.isNotEmpty()) {
-                    item(key = "info") { heldBelow { Information(state.info, Modifier.padding(horizontal = side).then(below).stopAt("info")) } }
+                    item(key = "info") { heldBelow { Information(state.info, Modifier.padding(horizontal = side).then(below).stopAt("info"), focus = focus, personRoute = store::personRoute) } }
                 }
             }
         }
@@ -483,7 +483,7 @@ private fun TvBackdrop(hero: DetailHeroUi, dim: () -> Float) {
 
 /**
  * The cast as a row of names, each with the character played, after the viewing choices: each opens the actor's
- * titles ([MediaDetailStore.castRoute][com.edde746.plezy.presentation.detail.MediaDetailStore.castRoute]). They rest
+ * titles ([MediaDetailStore.personRoute][com.edde746.plezy.presentation.detail.MediaDetailStore.personRoute]). They rest
  * on the translucent picture fill and take the focus fill without growth, as the season chips do. Harness names
  * `detail.cast.<i>`.
  */
@@ -491,7 +491,7 @@ private fun TvBackdrop(hero: DetailHeroUi, dim: () -> Float) {
 private fun TvCastRow(cast: List<CastUi>, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
     ShelfRow(T.discover.cast, cast.indices.toList(), key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
         val member = cast[index]
-        val target = intents.store.castRoute(index)
+        val target = member.credit?.let(intents.store::personRoute)
         PlezySurface(
             onClick = { target?.let { intents.navigate(it) } },
             modifier = Modifier

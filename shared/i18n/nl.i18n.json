@@ -753,6 +753,7 @@
     "favorited": "Toegevoegd aan favorieten",
     "saved": "Opgeslagen",
     "notAvailable": "Geen overeenkomst gevonden",
+    "notLoaded": "Beoordeling kon niet worden geladen",
     "noConnectedServices": "Koppel een dienst in Instellingen om daar een beoordeling te geven."
   },
   "accessibility": {
@@ -1125,8 +1126,6 @@
       "onlyForced": "Alleen geforceerde ondertitels",
       "onlyNonForced": "Alleen niet-geforceerde ondertitels"
     },
-    "displayMissingEpisodes": "Ontbrekende afleveringen tonen",
-    "displayMissingEpisodesDescription": "Toon afleveringen die de server kent maar waarvoor geen bestand aanwezig is.",
     "hidePlayedInLatest": "Bekeken items verbergen in 'Nieuwste'",
     "hidePlayedInLatestDescription": "Laat items die je al hebt bekeken buiten de 'Nieuwste'-rijen van de server.",
     "displayCollectionsView": "Collecties-weergave tonen",
@@ -1229,6 +1228,8 @@
     "analysisStarted": "Analyse gestart voor \"${title}\"",
     "failedToAnalyze": "Kon bibliotheek niet analyseren: ${error}",
     "noLibrariesFound": "Geen bibliotheken gevonden",
+    "sessionExpiredOne": "Meld je opnieuw aan bij ${name} om de bibliotheken te zien.",
+    "sessionExpiredMany": "Meld je opnieuw aan bij ${names} om hun bibliotheken te zien.",
     "allLibrariesHidden": "Alle bibliotheken zijn verborgen",
     "hiddenLibrariesCount": "Verborgen bibliotheken (${count})",
     "thisLibraryIsEmpty": "Deze bibliotheek is leeg",
@@ -1303,6 +1304,7 @@
       "criticRating": "Beoordeling door critici",
       "userRating": "Gebruikersbeoordeling",
       "datePlayed": "Afspeeldatum",
+      "dateViewed": "Bekeken op",
       "playCount": "Aantal afspelingen",
       "productionYear": "Productiejaar",
       "runtime": "Speelduur",
@@ -1370,7 +1372,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",
-    "failedToLoadServers": "Kon servers niet laden: ${error}"
+    "failedToLoadServers": "Kon servers niet laden: ${error}",
+    "noServerAddress": "Plex vermeldt je server, maar zonder adres dat Plezy kan gebruiken. Controleer in Plex Toegang op afstand en Custom server access URLs en start de server opnieuw op."
   },
   "hubDetail": {
     "title": "Titel",
@@ -1386,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy kon niet starten",
-    "windowFailed": "Plezy kon zijn venster niet openen. Het heeft een Wayland-sessie nodig op Linux, of een videokaart met Direct3D 12 op Windows.",
+    "windowFailedLinux": "Plezy kon zijn venster niet openen. Het heeft een Wayland-sessie nodig.",
+    "windowFailedWindows": "Plezy kon zijn venster niet openen. Het heeft een videokaart met Direct3D 12 nodig.",
     "failedBody": "Er is iets misgegaan tijdens het opstarten. De onderstaande details laten zien wat er misging.",
     "phaseLabel": "Stap",
     "copyDetails": "Details kopiëren",

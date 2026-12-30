@@ -36,7 +36,7 @@ class PlayLinkResolverTest {
             playableDescendants = { descendants[it].orEmpty() }
         }
 
-        override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck =
+        override suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck =
             ItemWithOnDeck(itemsById[id], onDeck[id])
     }
 

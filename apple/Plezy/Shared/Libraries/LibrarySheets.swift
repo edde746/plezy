@@ -116,18 +116,22 @@ struct LibraryFiltersSheet: View {
         }
     }
 
-    /// A field that opens its page, its summary beside its title.
+    /// A field that opens its page, its summary beside its title, both bold while it is set.
     @ViewBuilder
     private func fieldRow(_ field: MediaFilter) -> some View {
-        let summary = Text(Edit.filterFieldSummary(filter: field, clauses: edits.staged, serverId: browse.serverId, libraryKey: browse.libraryKey) ?? "")
+        let text = Edit.filterFieldSummary(filter: field, clauses: edits.staged, serverId: browse.serverId, libraryKey: browse.libraryKey)
+        let title = FilterRowText(text: field.title, set: text != nil)
+        let summary = FilterRowText(text: text ?? "", set: text != nil, alignment: .trailing)
         #if os(macOS)
         // A Mac form draws a button as a push button across the row: the row is plain, with a navigation link's chevron.
         Button { page = field } label: {
-            LabeledContent(field.title) {
+            LabeledContent {
                 HStack(spacing: 6) {
                     summary
                     Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
+            } label: {
+                title
             }
             .contentShape(Rectangle())
         }
@@ -137,7 +141,7 @@ struct LibraryFiltersSheet: View {
         NavigationLink {
             FilterFieldPage(browse: browse, field: field, staged: $edits.staged)
         } label: {
-            LabeledContent(field.title) { summary }
+            LabeledContent { summary } label: { title }
         }
         .accessibilityIdentifier("libraries.filter.\(field.filter)")
         #endif
@@ -202,7 +206,9 @@ private struct FilterEditorHost<Editor: View>: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             #if os(macOS)
-            content.popover(isPresented: $isPresented, arrowEdge: .bottom) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            content.statePresentation($isPresented) { base, shown in
+                base.popover(isPresented: shown, arrowEdge: .bottom) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            }
             #else
             content.appSheet(isPresented: $isPresented) { OpenedEditor(edits: edits(), open: open, editor: editor) }
             #endif
@@ -251,8 +257,9 @@ private struct OpenedEditor<Editor: View>: View {
     }
 }
 
-/// A yes/no field's row in a filter editor (Libraries', Downloads'): Any, Yes, No (No where the field can be negated). The
-/// Mac picks one from a menu; iPhone and iPad step through them on a press, Left and Right step back and forth.
+/// A yes/no field's row in a filter editor (Libraries', Downloads'): Any, Yes, No (No where the field can be negated),
+/// its title and value bold while it is Yes or No (the Mac: its title; the menu's value is the system's). The Mac picks
+/// one from a menu; iPhone and iPad step through them on a press, Left and Right step back and forth.
 struct BooleanFilterRow: View {
     let field: MediaFilter
     @Binding var staged: [LibraryFilter]
@@ -263,12 +270,15 @@ struct BooleanFilterRow: View {
     var body: some View {
         let value = Edit.booleanFilterState(filters: staged, field: field.filter)
         let states = booleanStates(field)
+        let title = FilterRowText(text: field.title, set: value != .any)
         #if os(macOS)
-        Picker(field.title, selection: Binding(
+        Picker(selection: Binding(
             get: { value },
             set: { staged = Edit.withBooleanFilter(filters: staged, field: field.filter, state: $0) }
         )) {
             ForEach(states, id: \.self) { Text(booleanLabel($0)).tag($0) }
+        } label: {
+            title
         }
         .pickerStyle(.menu)
         .accessibilityIdentifier(id)
@@ -280,12 +290,37 @@ struct BooleanFilterRow: View {
         }
         let label = booleanLabel(value)
         Button { step(1) } label: {
-            LabeledContent(field.title) { Text(label) }
+            LabeledContent {
+                FilterRowText(text: label, set: value != .any, room: states.map(booleanLabel), alignment: .trailing)
+            } label: {
+                title
+            }
         }
         .horizontalSteps(step)
         .accessibilityValue(label)
         .accessibilityIdentifier(id)
         #endif
+    }
+}
+
+/// A filter row's title or value (Libraries', Downloads'): bold while the filter is `set`, in the room the largest of
+/// `room` takes bold (the text itself, a line even while empty; a yes/no field's value: Any, Yes and No), so the row
+/// keeps its height as the filter turns. A value (trailing) keeps to one line and gives way to the title, which a long
+/// pick never pushes onto a second line.
+struct FilterRowText: View {
+    let text: String
+    let set: Bool
+    var room: [String] = []
+    var alignment: Alignment = .leading
+
+    var body: some View {
+        let value = alignment == .trailing
+        ZStack(alignment: alignment) {
+            ForEach(room.isEmpty ? [text.isEmpty ? " " : text] : room, id: \.self) { Text($0).bold().hidden() }
+            Text(text).bold(set)
+        }
+        .lineLimit(value ? 1 : nil)
+        .layoutPriority(value ? 0 : 1)
     }
 }
 #endif

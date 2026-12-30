@@ -15,7 +15,8 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * One option of the player whose persistence the user chooses ([scope]): its values per library or title live in
- * [AppSettings.scopedPlayerPrefValues] under [id]; [global] is the value everywhere, and every scope's fallback.
+ * [AppSettings.scopedPlayerPrefValues] under [id]; [global] is the value everywhere, and that of items a keyed scope
+ * can't tell apart.
  */
 class ScopedPlayerPref<T> internal constructor(
     val id: String,
@@ -24,7 +25,7 @@ class ScopedPlayerPref<T> internal constructor(
     private val decode: (JsonElement) -> T?,
     private val encode: (T) -> JsonElement,
 ) {
-    /** A stored entry's value, or null when it doesn't read as one (the global value then applies). */
+    /** A stored entry's value, or null when it doesn't read as one (the default then applies). */
     internal fun decodeEntry(value: JsonElement): T? = decode(value)
 
     internal fun encodeEntry(value: T): JsonElement = encode(value)
@@ -34,10 +35,12 @@ class ScopedPlayerPref<T> internal constructor(
  * Where changes made in the player's options persist ([PlayerSettingScope]). [PlayerSettingScope.OFF] keeps nothing,
  * [PlayerSettingScope.GLOBAL] the option's global setting, and a keyed scope an entry per library
  * (`library:{libraryGlobalKey}`) or title (`title:{serverId}:{showId or id}`, server-scoped since Plex's rating keys
- * repeat across servers). An item without that identity (live TV, a Jellyfin download without its library) writes the
- * global setting, so a change never vanishes. A playback applies the configured scope's entry, else the global
- * setting: entries of another scope stay, inert, until that scope is chosen again. The entries are this device's,
- * shared by every profile, at most [MAX_ENTRIES_PER_PROPERTY] per option (the oldest written go first).
+ * repeat across servers): a show's episodes share one, a movie and a clip have their own. A playback without that
+ * identity (Live TV, whose channels share one value, or a Jellyfin download without its library) writes and reads the
+ * global setting, so a change never vanishes. A library or title without an entry plays with the option's default,
+ * whatever the global setting holds. Entries of another scope stay, inert, until that scope is chosen again. The
+ * entries are this device's, shared by every profile, at most [MAX_ENTRIES_PER_PROPERTY] per option (the oldest
+ * written go first).
  */
 object ScopedPlayerPrefs {
     const val MIN_SYNC_OFFSET_MS: Int = -60_000
@@ -94,14 +97,11 @@ object ScopedPlayerPrefs {
         { JsonPrimitive(it) },
     )
 
-    /** The value [pref] has for [item]: its entry in the configured scope, else the global setting. */
+    /** The value [pref] has for [item]: in a keyed scope its entry, else the default; otherwise the global setting. */
     suspend fun <T> resolve(settings: DeviceSettingsRepository, pref: ScopedPlayerPref<T>, item: MediaItem?): T {
-        val key = scopeKeyFor(settings.value(pref.scope), item)
-        if (key != null) {
-            val entry = entriesOf(settings.value(AppSettings.scopedPlayerPrefValues), pref.id)[key] as? JsonObject
-            entry?.get("v")?.let(pref::decodeEntry)?.let { return it }
-        }
-        return settings.value(pref.global)
+        val key = scopeKeyFor(settings.value(pref.scope), item) ?: return settings.value(pref.global)
+        val entry = entriesOf(settings.value(AppSettings.scopedPlayerPrefValues), pref.id)[key] as? JsonObject
+        return entry?.get("v")?.let(pref::decodeEntry) ?: pref.global.default
     }
 
     /** Keeps [value] for [item] in [pref]'s configured scope; [at] is the write's time, epoch ms. */
@@ -120,19 +120,15 @@ object ScopedPlayerPrefs {
     }
 
     /**
-     * Writes [scope] for [pref], and resets the scope's global settings when it goes from [PlayerSettingScope.OFF] or
-     * [PlayerSettingScope.GLOBAL] to a keyed scope: kept, the global value would apply to every library or title not
-     * tuned yet. [AppSettings.syncOffsetScope] resets both offsets.
+     * Writes [scope] for [scopeSetting], and resets the scope's global settings when it goes between a keyed scope and
+     * [PlayerSettingScope.OFF] or [PlayerSettingScope.GLOBAL]: kept, a value from before a keyed scope, or of an item
+     * without an identity, would apply to every title. [AppSettings.syncOffsetScope] resets both offsets. One
+     * transaction: a scope stored without its reset would keep that value for good.
      */
     suspend fun setScope(settings: DeviceSettingsRepository, scopeSetting: DeviceSetting<PlayerSettingScope>, scope: PlayerSettingScope) {
-        val entersKeyedScope = scope.keysEntries && !settings.value(scopeSetting).keysEntries
-        settings.set(scopeSetting, scope)
-        if (entersKeyedScope) resetGlobals(settings, scopeSetting)
-    }
-
-    /** Resets the global settings [scopeSetting] falls back to. */
-    internal suspend fun resetGlobals(settings: DeviceSettingsRepository, scopeSetting: DeviceSetting<PlayerSettingScope>) {
-        for (global in globalsOf(scopeSetting)) settings.reset(global)
+        settings.set(scopeSetting, scope) { before ->
+            if (scope.keysEntries != before.keysEntries) globalsOf(scopeSetting) else emptyList()
+        }
     }
 
     /** The global settings of each scope setting. */

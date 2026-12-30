@@ -32,8 +32,7 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
         shot("back on home")
         XCTAssertTrue(offered, "Continue Watching offers the show's next episode")
         #if !os(macOS)
-        XCTAssertEqual(next.label, "Pattern Report", "the card names the show")
-        XCTAssertTrue((next.value as? String ?? "").contains("S1 E22 · Part 22"), "the card names the episode: \(next.value ?? "none")")
+        XCTAssertEqual(next.label, "Pattern Report, S1 E22 · Part 22", "the card names the show and the episode")
         #endif
     }
 

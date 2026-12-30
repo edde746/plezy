@@ -37,6 +37,15 @@ class Onboarding(
     var recoveryRequired: Boolean = false
         private set
 
+    /**
+     * The sign-in's Back to the screen that opened it, until an account is added ([enter]). The app is then entered
+     * through the picker, which asks a profile's PIN: the sign-in doesn't stand in for it.
+     */
+    var leaveSignIn: (() -> Unit)? = null
+        private set
+
+    override val signingInAgain: Boolean get() = leaveSignIn != null
+
     private var pendingPick: CompletableDeferred<Boolean>? = null
 
     /** The borrow [borrowInto] waits for, and its route: leaving that route without a borrow declines it. */
@@ -59,8 +68,9 @@ class Onboarding(
     override val tv: Boolean get() = isTv()
 
     /** Shows the sign-in or the required picker for [entry]; [BootRoute.MAIN] leaves the app as it is. */
-    fun enter(entry: BootRoute, recoveryRequired: Boolean) {
+    fun enter(entry: BootRoute, recoveryRequired: Boolean, leaveSignIn: (() -> Unit)? = null) {
         this.recoveryRequired = recoveryRequired
+        this.leaveSignIn = leaveSignIn
         when (entry) {
             BootRoute.SIGN_IN -> navigator.replaceStack(listOf(Route.SignIn))
             BootRoute.PICK_PROFILE -> navigator.replaceStack(listOf(Route.ProfilePicker(required = true)))
@@ -95,10 +105,12 @@ class Onboarding(
             return
         }
         recoveryRequired = false
+        val profilesStood = leaveSignIn != null
+        leaveSignIn = null
         val stack = navigator.backStack.value
         when {
             stack.first() == Route.SignIn ->
-                if (pickProfile) navigator.replaceStack(listOf(Route.ProfilePicker(required = true))) else enterApp(Route.SignIn)
+                if (pickProfile || profilesStood) navigator.replaceStack(listOf(Route.ProfilePicker(required = true))) else enterApp(Route.SignIn)
             else -> {
                 // The flow closes where it is: over the picker covering the app, or under it.
                 val cover = stack.cover
@@ -194,6 +206,9 @@ private val Route.isAddFlow: Boolean
 interface AccountsHost {
     /** The TV layout: QR sign-in first, Quick Connect started by itself. */
     val tv: Boolean
+
+    /** The sign-in shows over profiles whose sign-ins couldn't be read: what it adds is put back, never to another. */
+    val signingInAgain: Boolean get() = false
 
     fun open(route: Route)
 

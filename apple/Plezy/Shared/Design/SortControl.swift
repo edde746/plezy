@@ -34,10 +34,12 @@ struct SortControl: View {
             menuControl
         } else {
             FilterButton(chip: menu.chip, symbol: SortMenu.symbol, fills: false, rank: rank, id: id) { sorting = true }
-                .popover(isPresented: $sorting) {
-                    SortOptionsList(options: menu.filterOptions(), id: id) { index in
-                        sorting = false
-                        onPick(Int32(index))
+                .statePresentation($sorting) { base, shown in
+                    base.popover(isPresented: shown) {
+                        SortOptionsList(options: menu.filterOptions(), id: id) { index in
+                            sorting = false
+                            onPick(Int32(index))
+                        }
                     }
                 }
         }

@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +48,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import com.edde746.plezy.model.MediaRole
+import com.edde746.plezy.presentation.detail.InfoLinkUi
+import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.ui.focus.DirectionalMoves
+import androidx.compose.foundation.focusGroup
+import com.edde746.plezy.ui.components.DetailLinkText
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -499,14 +513,36 @@ private const val OVERVIEW_KEY = "overview"
  * D-pad reaches it, the page scrolling to it), its ring [StopInset] off its lines and outside the column, so its words
  * line up with the headings above; Up leaves it for the section above,
  * and the other keys stay. Not a stop at all without [focusStop] (a person's facts above their titles, which Up from
- * the titles passes). Harness name `detail.info`.
+ * the titles passes). A value of names that open pages ([InfoRowUi.links]) has those names as the stops instead
+ * ([InfoLinks]), the block scrolled into view whole as one takes focus. Harness name `detail.info`.
  */
 @Composable
-internal fun Information(rows: List<InfoRowUi>, modifier: Modifier = Modifier, focusStop: Boolean = true) {
+internal fun Information(
+    rows: List<InfoRowUi>,
+    modifier: Modifier = Modifier,
+    focusStop: Boolean = true,
+    focus: FocusMemory? = null,
+    personRoute: (MediaRole) -> Route? = { null },
+) {
     if (rows.isEmpty()) return
     val shape = RoundedCornerShape(12.dp)
-    val stop = if (focusStop) {
-        Modifier
+    val names = rows.any { row -> row.links.any { link -> personRoute(link.credit) != null } }
+    val whole = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    // The names gaining or losing their pages (the server coming or going) while the block has focus: the focus stays
+    // in it, on the first name or on the block.
+    val block = remember { FocusRequester() }
+    val within = remember { booleanArrayOf(false) }
+    val wasWithin = within[0]
+    LaunchedEffect(names) { if (wasWithin) block.requestFocus() }
+    val tracked = Modifier.onFocusChanged { within[0] = it.hasFocus }.focusRequester(block)
+    val stop = if (names) {
+        tracked
+            .bringIntoViewRequester(whole)
+            .onFocusChanged { if (it.hasFocus) scope.launch { whole.bringIntoView() } }
+            .focusGroup()
+    } else {
+        tracked
             .focusRing(shape)
             .focusProperties {
                 down = FocusRequester.Cancel
@@ -514,18 +550,76 @@ internal fun Information(rows: List<InfoRowUi>, modifier: Modifier = Modifier, f
                 right = FocusRequester.Cancel
             }
             .focusable()
-    } else {
-        Modifier
     }
     Column(
-        modifier.layoutProbe("detail.info", reportsFocus = focusStop)
+        modifier.layoutProbe("detail.info", reportsFocus = focusStop && !names)
             .then(if (focusStop) Modifier.bleed(StopInsetSide).then(stop).padding(StopInset) else Modifier.padding(vertical = 4.dp)),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for (row in rows) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(row.label, style = MaterialTheme.typography.labelLarge, color = PlezyColors.TextMuted)
-                Text(row.value, style = MaterialTheme.typography.bodyMedium.contentDirection())
+                if (row.links.none { link -> personRoute(link.credit) != null }) {
+                    Text(row.value, style = MaterialTheme.typography.bodyMedium.contentDirection())
+                } else {
+                    InfoLinks(row.links, focus, personRoute)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * [links], at least one of which has a page, set apart by [LinkGap] alone, wrapping: each whose [personRoute] (asked as
+ * a cast card asks it) has a page a [DetailLinkText] that is a focus stop of its own (a keyboard's or a D-pad's), ringed
+ * [LinkInset] past its word so the words stay where plain text has them and no ring meets the next name. Moving into
+ * them (Down from the rail above) lands on the first; the keys toward the reading direction's end and start move to
+ * the next and the previous of them, across wrapped lines too, and stop at the ends; Down stays. A name too long for a
+ * line wraps. Harness names `detail.info.<i>`.
+ */
+@Composable
+private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute: (MediaRole) -> Route?) {
+    val style = MaterialTheme.typography.bodyMedium.contentDirection()
+    val color = LocalContentColor.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val requesters = remember(links.size) { List(links.size) { FocusRequester() } }
+    val routes = links.map { link -> personRoute(link.credit) }
+    val linked = links.indices.filter { routes[it] != null }
+    FlowRow(
+        Modifier
+            .focusProperties {
+                onEnter = { if (requestedFocusDirection in DirectionalMoves) requesters[linked.first()].requestFocus() }
+            }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(LinkGap),
+    ) {
+        links.forEachIndexed { index, link ->
+            Row {
+                val at = linked.indexOf(index)
+                val previous = linked.getOrNull(at - 1)?.let(requesters::get) ?: FocusRequester.Cancel
+                val next = linked.getOrNull(at + 1)?.let(requesters::get) ?: FocusRequester.Cancel
+                DetailLinkText(
+                    link.text,
+                    routes[index],
+                    style,
+                    color,
+                    Modifier
+                        .weight(1f, fill = false)
+                        .bleed(LinkInset)
+                        .then(if (focus != null) Modifier.rememberFocus(focus, "info/$index") else Modifier)
+                        .focusRequester(requesters[index])
+                        .focusRing(RoundedCornerShape(6.dp))
+                        .focusProperties {
+                            down = FocusRequester.Cancel
+                            left = if (rtl) next else previous
+                            right = if (rtl) previous else next
+                        }
+                        .padding(horizontal = LinkInset)
+                        .layoutProbe("detail.info.$index"),
+                    maxLines = Int.MAX_VALUE,
+                    minLines = 1,
+                    stop = true,
+                )
             }
         }
     }
@@ -535,8 +629,14 @@ internal fun Information(rows: List<InfoRowUi>, modifier: Modifier = Modifier, f
 private val StopInsetSide = 12.dp
 private val StopInset = PaddingValues(horizontal = StopInsetSide, vertical = 8.dp)
 
+/** A name's ring's room past its word ([InfoLinks]). */
+private val LinkInset = 6.dp
+
+/** The room between two names ([InfoLinks]): their rings stay [LinkGap] − 2 × [LinkInset] apart. */
+private val LinkGap = 20.dp
+
 /**
- * Cast as a row of round portraits ([ShelfRow]): each opens the actor's titles ([MediaDetailStore.castRoute]); Left and
+ * Cast as a row of round portraits ([ShelfRow]): each opens the actor's titles ([MediaDetailStore.personRoute]); Left and
  * Right move along the row, scrolling it, Up and Down leave it. Harness names `detail.cast.<i>`.
  */
 @Composable
@@ -545,7 +645,7 @@ internal fun CastShelf(cast: List<CastUi>, focus: FocusMemory, intents: DetailIn
     val width = rowCardWidth(CardShape.POSTER) * 0.8f
     ShelfRow(T.discover.cast, cast.indices.toList(), key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
         val member = cast[index]
-        val target = intents.store.castRoute(index)
+        val target = member.credit?.let(intents.store::personRoute)
         PersonCard(member, width, target?.let { { intents.navigate(it) } }, Modifier.rememberFocus(focus, "cast/$index").layoutProbe("detail.cast.$index"))
     }
 }

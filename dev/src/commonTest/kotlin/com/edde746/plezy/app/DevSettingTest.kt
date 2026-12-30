@@ -9,6 +9,7 @@ import com.edde746.plezy.settings.CustomPlayerType
 import com.edde746.plezy.settings.DeinterlaceMode
 import com.edde746.plezy.settings.ExternalPlayerChoice
 import com.edde746.plezy.settings.GridSpacing
+import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.SubAssOverride
 import com.edde746.plezy.settings.StartupSection
 import com.edde746.plezy.settings.ThemeMode
@@ -42,6 +43,7 @@ class DevSettingTest {
     @Test
     fun thePlayersChoicesTakeTheirValuesByNameInAnyCase() {
         assertEquals(DevSetting.Value(AppSettings.defaultBoxFitMode, VideoFit.COVER, "cover"), DevSetting.parse("default_box_fit_mode=cover"))
+        assertEquals(DevSetting.Value(AppSettings.boxFitScope, PlayerSettingScope.GLOBAL, "global"), DevSetting.parse("box_fit_scope=global"))
         assertEquals(DevSetting.Value(AppSettings.audioChannelLimit, AudioChannels.SURROUND_51, "surround_51"), DevSetting.parse("audio_channel_limit=surround_51"))
         assertEquals(DevSetting.Later(DevSetting.Value(AppSettings.defaultBoxFitMode, VideoFit.FILL, "FILL"), 10.0), DevSetting.parse("default_box_fit_mode=FILL@10"))
     }

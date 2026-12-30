@@ -753,6 +753,7 @@
     "favorited": "Kedvencekhez hozzáadva",
     "saved": "Mentve",
     "notAvailable": "Nincs találat",
+    "notLoaded": "Az értékelést nem sikerült betölteni",
     "noConnectedServices": "Az értékeléshez csatlakoztass egy szolgáltatást a Beállításokban."
   },
   "accessibility": {
@@ -1125,8 +1126,6 @@
       "onlyForced": "Csak kényszerített feliratok",
       "onlyNonForced": "Csak nem kényszerített feliratok"
     },
-    "displayMissingEpisodes": "Hiányzó epizódok megjelenítése",
-    "displayMissingEpisodesDescription": "Azoknak az epizódoknak a listázása, amelyeket a szerver ismer, de nincs hozzájuk fájl.",
     "hidePlayedInLatest": "Megnézett elemek elrejtése a Legújabbak között",
     "hidePlayedInLatestDescription": "A már megnézett elemek kimaradnak a szerver Legújabbak soraiból.",
     "displayCollectionsView": "Gyűjtemények nézet megjelenítése",
@@ -1229,6 +1228,8 @@
     "analysisStarted": "Elemzés elindítva a következőhöz: \"${title}\"",
     "failedToAnalyze": "Nem sikerült a könyvtár elemzése: ${error}",
     "noLibrariesFound": "Nem találhatók könyvtárak",
+    "sessionExpiredOne": "Jelentkezz be újra ide: ${name}, hogy lásd a könyvtárait.",
+    "sessionExpiredMany": "Jelentkezz be újra ide: ${names}, hogy lásd a könyvtárukat.",
     "allLibrariesHidden": "Minden könyvtár el van rejtve",
     "hiddenLibrariesCount": "Rejtett könyvtárak (${count})",
     "thisLibraryIsEmpty": "Ez a könyvtár üres",
@@ -1303,6 +1304,7 @@
       "criticRating": "Kritikusi értékelés",
       "userRating": "Saját értékelés",
       "datePlayed": "Lejátszás dátuma",
+      "dateViewed": "Megtekintés dátuma",
       "playCount": "Lejátszások száma",
       "productionYear": "Gyártási év",
       "runtime": "Játékidő",
@@ -1370,7 +1372,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nem találhatók szerverek ehhez a fiókhoz: ${username} (${email})",
-    "failedToLoadServers": "Nem sikerült a szerverek betöltése: ${error}"
+    "failedToLoadServers": "Nem sikerült a szerverek betöltése: ${error}",
+    "noServerAddress": "A Plex listázza a szerveredet, de nincs olyan címe, amelyet a Plezy használni tudna. A Plexben ellenőrizd a Távoli hozzáférés és a Custom server access URLs beállítást, majd indítsd újra a szervert."
   },
   "hubDetail": {
     "title": "Cím",
@@ -1386,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "A Plezy nem tudott elindulni",
-    "windowFailed": "A Plezy nem tudta megnyitni az ablakát. Linuxon Wayland-munkamenetre, Windowson pedig Direct3D 12-t támogató videokártyára van szüksége.",
+    "windowFailedLinux": "A Plezy nem tudta megnyitni az ablakát. Wayland-munkamenetre van szüksége.",
+    "windowFailedWindows": "A Plezy nem tudta megnyitni az ablakát. Direct3D 12-t támogató videokártyára van szüksége.",
     "failedBody": "Valami hiba történt az indítás során. Az alábbi részletek mutatják, mi hibázott.",
     "phaseLabel": "Lépés",
     "copyDetails": "Részletek másolása",

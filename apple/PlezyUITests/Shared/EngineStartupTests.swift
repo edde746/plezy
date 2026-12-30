@@ -105,6 +105,39 @@ final class EngineStartupTests: PlezyUITestCase {
         ])
     }
 
+    /// A line of the user's mpv.conf that mpv refuses leaves the app's value: here the volume's top, which the volume
+    /// stays within.
+    func testARefusedLineOfTheUsersMpvConfigLeavesTheAppsValue() {
+        play(settings: ["max_volume=150", "mpv_config_text=volume-max=-1"], shows: ["volume-max=150."])
+    }
+
+    /// A link's own user:password reaches a server that asks for it: a load without headers of its own (a link's) sends
+    /// no empty header line, which would end the request before the password.
+    func testALinksPasswordReachesItsServer() throws {
+        let video = try XCTUnwrap(URLComponents(string: Self.testVideo))
+        guard let proxy = ServerProxy(upstream: try XCTUnwrap(URL(string: Self.testJellyfin))) else {
+            return fail("no proxy in front of the server")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.requireAuthorization("Basic dXNlcjpzZWNyZXQ=")
+        var link = try XCTUnwrap(URLComponents(string: proxy.url))
+        link.user = "user"
+        link.password = "secret"
+        link.path = video.path
+        link.query = video.query
+        launchDev(arguments: ["--url", try XCTUnwrap(link.string)])
+        let probe = require("player.engine", timeout: 60, "the player's engine probe")
+        var value = ""
+        let played = waitUntil(60) {
+            value = text(probe)
+            let position = value.split(separator: " ").first { $0.hasPrefix("position=") }
+            return position.flatMap { Double($0.dropFirst("position=".count)) }.map { $0 >= 2 } ?? false
+        }
+        shot("link with a password")
+        XCTAssertFalse(element("player.error").exists, "the player shows an error")
+        XCTAssertTrue(played, "the link never played: \(value)")
+    }
+
     /// Plays the video with `settings`: the engine probe shows each of `fields` once mpv has opened it and taken the
     /// values that come after (the playback's subtitle style, a profile's options). Read by the element's own label: a
     /// value, and on the Mac a snapshot's label too, ends at 512 characters.

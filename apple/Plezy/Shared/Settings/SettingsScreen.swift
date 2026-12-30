@@ -356,7 +356,6 @@ private struct SettingsProfileSection: View {
                 .contentShape(Rectangle())
             }
             .formRowButtonStyle()
-            .disabled(state.switching)
             .accessibilityValue(offline ? T.shared.downloads.syncRuleOffline : "")
             .accessibilityIdentifier("settings.profile.switch")
             .entriesDialog(

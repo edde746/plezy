@@ -495,12 +495,18 @@ data class TimelineState(
 }
 
 /**
+ * Where the playback is ([PlayerStore.playhead]): [positionSeconds] of [durationSeconds] as [TimelineState] has them
+ * (0 while the duration is unknown, and live without a window), moving on at [speed] while it plays.
+ */
+data class Playhead(val positionSeconds: Double, val durationSeconds: Double, val speed: Double)
+
+/**
  * The position moving on between the engine's reports ([TimelineState.motion]), which come every
  * [MpvLifecycle.POSITION_STEP] seconds of video: [speed] seconds of video a second since the report ([since], on the
  * store's clock). It moves on at most [REACH_SECONDS] past the report: a report that late means the playback stalled,
  * and the bar waits for the engine rather than run ahead of it.
  */
-class PlayheadMotion internal constructor(val speed: Double, private val since: TimeMark) {
+class PlayheadMotion(val speed: Double, private val since: TimeMark) {
     /** Seconds of video played since the report, as the clock and [speed] say, up to [REACH_SECONDS]. */
     internal fun secondsMoved(): Double = (since.elapsedNow().toDouble(DurationUnit.SECONDS) * speed).coerceIn(0.0, REACH_SECONDS)
 

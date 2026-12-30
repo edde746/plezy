@@ -272,7 +272,6 @@ struct ProfileHeader: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .disabled(state.switching)
         .accessibilityLabel(state.active?.name ?? T.shared.profiles.sectionTitle)
         .accessibilityValue(offline ? T.shared.downloads.syncRuleOffline : "")
         .accessibilityIdentifier("nav.profile")
@@ -419,8 +418,8 @@ struct ShellNoticeLine: View {
 }
 
 extension View {
-    /// What the profile menu shows over the app: "Switching profile…" while a switch runs, Log out's question, a failed
-    /// switch's message (a toast in the band `relay` names). Identifier `nav.switching`.
+    /// What the profile menu shows over the app: Log out's question, a failed switch's message (a toast in the band
+    /// `relay` names).
     func userMenuNotices(_ app: AppModel, relay: ToastRelay) -> some View {
         modifier(UserMenuNotices(app: app, relay: relay))
     }
@@ -434,15 +433,6 @@ private struct UserMenuNotices: ViewModifier {
         let state = app.userMenu.state
         let store = app.session.userMenu
         content
-            .overlay {
-                if state.switching {
-                    ZStack {
-                        Palette.background.opacity(0.85).ignoresSafeArea()
-                        ProgressView(T.shared.profiles.switchingProfile)
-                    }
-                    .accessibilityIdentifier("nav.switching")
-                }
-            }
             .confirmation(state.confirm?.dialog, onConfirm: { store.confirm() }, onCancel: { store.dismissConfirm() })
             .toast(state.message, id: "nav.profile.message", in: relay) { store.messageShown() }
     }

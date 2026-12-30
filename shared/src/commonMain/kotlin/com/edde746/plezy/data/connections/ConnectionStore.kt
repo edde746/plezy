@@ -3,8 +3,11 @@ package com.edde746.plezy.data.connections
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.db.Connections
 import com.edde746.plezy.log.Log
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.Uuid
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.plex.plexServerName
 import com.edde746.plezy.profiles.mediaBrowser
 import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.profiles.repairMissingDefaults
@@ -56,6 +59,12 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     private val identity = IdentitySecrets(db, secrets)
     private val mutations = Mutex()
 
+    /** [SecretStore.lockable]. */
+    internal val lockable: Boolean get() = secrets.lockable
+
+    /** The connections [observe] last showed, for a read the secret store refuses. */
+    @Volatile private var shown = emptyList<StoredConnection>()
+
     /** The connections by creation; one whose row doesn't read is left out (and logged). */
     suspend fun list(): List<StoredConnection> = db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection() }
 
@@ -66,9 +75,31 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     internal suspend fun listForRemoval(): List<StoredConnection> =
         db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection(skipUnreadable = true) }
 
-    /** [list] now and after every change. */
-    fun observe(): Flow<List<StoredConnection>> =
-        db.observeList(db.database.connectionQueries.selectAll()).map { rows -> rows.mapNotNull { it.toConnection() } }
+    /**
+     * [list] now and after every change, for the screens. One a secret store that can be locked can't read for now stays
+     * as last shown.
+     */
+    fun observe(): Flow<List<StoredConnection>> = db.observeList(db.database.connectionQueries.selectAll()).map { rows ->
+        val last = shown.associateBy { it.id }
+        rows.mapNotNull { row ->
+            try {
+                row.toConnection(certain = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!secrets.lockable) throw e
+                Log.w(TAG, e) { "connection ${row.id} can't be read for now" }
+                // Never shown yet: as the rest of the app reads it, signed out where that finds no token.
+                last[row.id] ?: try {
+                    row.toConnection()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }.also { shown = it }
+    }
 
     /**
      * The connections' summaries by creation, now and after every change, read without a secret. A row whose kind or
@@ -78,6 +109,43 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         db.observeList(db.database.connectionQueries.selectAll()).map { rows -> rows.mapNotNull { it.toSummary() } }
 
     suspend fun get(id: String): StoredConnection? = db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection()
+
+    /** [get] that throws where the store can't tell whether it holds a token ([SecretStore.getCertain]). */
+    internal suspend fun getCertain(id: String): StoredConnection? =
+        db.read { connectionQueries.selectById(id).executeAsOneOrNull() }?.toConnection(certain = true)
+
+    /**
+     * Fails where the secret store can't say what it holds of any stored sign-in: a keyring that is locked, or not
+     * running (Linux). What would be done with them waits until it can: a token read as absent passes for signed out.
+     * One connection read whole shows the store works, so a keyring that is gone for good holds nothing up once one
+     * server is signed in to anew. Reading may ask the user to unlock the store.
+     */
+    internal suspend fun checkReadable() {
+        if (!secrets.lockable) return
+        var failure: Exception? = null
+        for (row in db.read { connectionQueries.selectAll().executeAsList() }) {
+            try {
+                row.secretKeys().forEach { secrets.getCertain(it) }
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    /**
+     * Fails unless the store keeps a new secret, before a sign-in: its token must not be lost, and a Jellyfin or Emby
+     * server drops the one it held for this device. A locked keyring refuses; without one the store's file takes it.
+     */
+    internal suspend fun checkWritable() {
+        // A key never used before: the file would take one it already holds while the keyring refuses.
+        val key = WRITE_CHECK_PREFIX + Uuid.random().toHexString()
+        secrets.put(key, byteArrayOf(0))
+        secrets.delete(key)
+    }
 
     /**
      * Stores [connection]. A connection stored before keeps its creation time: it orders the connections list and picks
@@ -145,7 +213,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
             BackendKind.PLEX -> (stored["servers"] as? JsonArray).orEmpty().mapNotNull { server ->
                 val obj = server as? JsonObject ?: return@mapNotNull null
                 val clientId = obj.stringOrNull("clientIdentifier") ?: return@mapNotNull null
-                clientId to (obj.stringOrNull("name") ?: return@mapNotNull null)
+                clientId to plexServerName(obj)
             }.toMap()
             BackendKind.JELLYFIN, BackendKind.EMBY -> {
                 val machineId = stored.stringOrNull("serverMachineId")
@@ -157,7 +225,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     }
 
     /** This row's connection, its tokens put back, or null (logged) when its kind, JSON or backend model won't read. */
-    private suspend fun Connections.toConnection(skipUnreadable: Boolean = false): StoredConnection? {
+    private suspend fun Connections.toConnection(skipUnreadable: Boolean = false, certain: Boolean = false): StoredConnection? {
         val (kind, stored) = decode() ?: return null
         val config = when (kind) {
             BackendKind.PLEX -> {
@@ -166,14 +234,14 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
                     val revealed = servers.map { server ->
                         val obj = server as? JsonObject ?: return@map server
                         val clientId = obj.stringOrNull("clientIdentifier") ?: return@map server
-                        val token = token(serverTokenKey(id, secret_version, clientId), skipUnreadable) ?: return@map server
+                        val token = token(serverTokenKey(id, secret_version, clientId), skipUnreadable, certain) ?: return@map server
                         JsonObject(obj + (ACCESS_TOKEN to JsonPrimitive(token)))
                     }
                     JsonObject(stored + ("servers" to JsonArray(revealed)))
                 }
-                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
+                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable, certain)
             }
-            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
+            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable, certain)
         }
         val connection = StoredConnection(id, kind, config, created_at, last_authenticated_at)
         try {
@@ -185,14 +253,17 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         return connection
     }
 
-    private suspend fun JsonObject.withSecret(field: String, key: String, skipUnreadable: Boolean): JsonObject {
-        val token = token(key, skipUnreadable) ?: return this
+    private suspend fun JsonObject.withSecret(field: String, key: String, skipUnreadable: Boolean, certain: Boolean): JsonObject {
+        val token = token(key, skipUnreadable, certain) ?: return this
         return JsonObject(this + (field to JsonPrimitive(token)))
     }
 
-    /** The token under [key]; with [skipUnreadable], null (logged) where the store can't read it for now. */
-    private suspend fun token(key: String, skipUnreadable: Boolean): String? = try {
-        secrets.get(key)?.decodeToString()
+    /**
+     * The token under [key]; with [skipUnreadable], null (logged) where the store can't read it for now; with [certain],
+     * it throws there instead of reading as absent.
+     */
+    private suspend fun token(key: String, skipUnreadable: Boolean, certain: Boolean): String? = try {
+        (if (certain) secrets.getCertain(key) else secrets.get(key))?.decodeToString()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -203,6 +274,9 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
 
     private companion object {
         const val TAG = "connections"
+
+        /** Starts the key [checkWritable] writes and deletes again. */
+        const val WRITE_CHECK_PREFIX = "connection.write_check."
     }
 }
 

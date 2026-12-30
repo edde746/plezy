@@ -67,15 +67,15 @@ struct PosterCard: View {
                 #if os(tvOS)
                 // The artwork named too: on Apple TV the button the focus engine reports is the system's, named by its
                 // content, inside the element the modifiers below make.
-                artwork.accessibilityElement(children: .ignore).accessibilityLabel(card.title)
+                artwork.accessibilityElement(children: .ignore).accessibilityLabel(card.label)
                 #else
                 artwork.hoverHighlight(clip)
                 #endif
             }
                 .cardButtonStyle(circular: card.placeholder.circular)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(card.title)
-                .accessibilityValue([card.accessibilityState, position ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+                .accessibilityLabel(card.label)
+                .accessibilityValue([card.cardAccessibilityState, position ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
                 .accessibilityIdentifier("card.\(card.id)")
                 .viewDetailsAction(card.titleLink, open: openRoute)
                 .cardFocus(focus)
@@ -92,8 +92,8 @@ struct PosterCard: View {
                 .focusEffectDisabled()
                 #endif
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(card.title)
-                .accessibilityValue([card.accessibilityState, position ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
+                .accessibilityLabel(card.label)
+                .accessibilityValue([card.cardAccessibilityState, position ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
                 .accessibilityIdentifier("card.\(card.id)")
                 .viewDetailsAction(card.titleLink, open: openRoute)
                 .cardFocus(focus)
@@ -291,7 +291,12 @@ struct MarqueeTitle: View {
 
 extension MediaCardUi {
     /// The card's state to accessibility: its caption, watched, the progress, the unwatched count.
-    var accessibilityState: String {
+    var accessibilityState: String { state(caption: caption) }
+
+    /// A card's state to accessibility: `accessibilityState` without the caption its `label` already says.
+    var cardAccessibilityState: String { state(caption: captionInLabel ? nil : caption) }
+
+    private func state(caption: String?) -> String {
         var parts: [String] = []
         if let caption { parts.append(caption) }
         if let progress {

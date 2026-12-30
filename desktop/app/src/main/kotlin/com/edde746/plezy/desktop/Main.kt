@@ -219,7 +219,7 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         System.err.println("plezy: the window couldn't open: ${e.message}")
         e.printStackTrace()
         // Started from a menu, stderr is seen by no one. A test launch's report has the failure, and nobody to close a box.
-        if (test == null) systemMessage(T.startup.failedTitle, T.startup.windowFailed)
+        if (test == null) systemMessage(T.startup.failedTitle, windowFailedMessage(isLinux))
         exitProcess(1)
     }
     when {
@@ -231,6 +231,9 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         }
     }
 }
+
+/** Why the window couldn't open, for the platform's own need: a Wayland session on [linux], else Direct3D 12. */
+internal fun windowFailedMessage(linux: Boolean): String = if (linux) T.startup.windowFailedLinux else T.startup.windowFailedWindows
 
 /**
  * Builds the shared core, then [DesktopApp], which fills the window on the UI thread. A product start that fails shows

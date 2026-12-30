@@ -20,6 +20,7 @@ import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
@@ -151,6 +152,10 @@ class DetailDeps(
     val requests: CoroutineContext = EmptyCoroutineContext,
     /** The deletions the user makes, as they go: the screen or its rows leave at once and come back when refused. */
     val removals: Flow<RemovalEvent> = emptyFlow(),
+    /** The server answers and the active profile sees it: only then do pages that read it (a person's) open. */
+    val serverUsable: (ServerId) -> Boolean = { true },
+    /** Emits when a server connects or drops, or the servers the profile sees change: [serverUsable] is asked again. */
+    val serverChanges: Flow<Unit> = emptyFlow(),
 )
 
 /** The download button of a detail screen: its look for an item, and what a press does. */
@@ -361,6 +366,8 @@ class MediaDetailStore(
             }
         }
         scope.launch { deps.edited.collect(::onEdited) }
+        // The cast and the directors are links only while their server can be used.
+        scope.launch { deps.serverChanges.map { peopleOpen }.distinctUntilChanged().collect { if (item != null) render() } }
         scope.launch {
             deps.playingKey.collect { key ->
                 if (markedWhilePlaying == null || markedWhilePlaying == key) return@collect
@@ -410,7 +417,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         val land = deps.watchState.landing()
         val settled = try {
-            client.fetchItemWithOnDeck(itemId) { first ->
+            client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) { first ->
                 landed = first
                 // The item shows as it lands, unless another load has settled the screen by then.
                 if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON || !showsItemFetch(fetch)) return@fetchItemWithOnDeck
@@ -487,7 +494,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         val land = deps.watchState.landing()
         val settled = try {
-            client.fetchItemWithOnDeck(itemId)
+            client.fetchItemWithOnDeck(itemId, backgroundRefresh = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1073,7 +1080,7 @@ class MediaDetailStore(
         val fetch = ++itemFetchesSent
         scope.launch {
             val land = deps.watchState.landing()
-            val fresh = bestEffort("refresh") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
+            val fresh = bestEffort("refresh") { client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) } ?: return@launch
             if (!showsItemFetch(fetch)) return@launch
             fresh.item?.let { item = land.one(it.stamped(client)) }
             onDeck = fresh.onDeckEpisode?.let { land.one(it.stamped(client)) }
@@ -1160,7 +1167,7 @@ class MediaDetailStore(
             val watermark = deps.watchState.observationWatermark
             val land = deps.watchState.landing()
             val fetch = ++itemFetchesSent
-            val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
+            val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId, backgroundRefresh = true) } ?: return@launch
             val freshSeasons = if (shown.kind == MediaKind.SHOW && allSeasons.isNotEmpty()) {
                 bestEffort("seasons") { client.fetchChildren(shown.id).filter { it.kind == MediaKind.SEASON }.map { it.stamped(client, shown) } }
             } else {
@@ -1235,13 +1242,21 @@ class MediaDetailStore(
 
     // Navigation.
 
-    /** The actor screen of cast member [index]; null without a person id, and for a download whose server is down. */
-    fun castRoute(index: Int): Route.Person? {
-        if (offline && client == null) return null
-        val role = item?.let(::castOf)?.getOrNull(index) ?: return null
-        val id = role.id?.takeIf { it.isNotBlank() } ?: return null
-        return Route.Person(route.serverId, id, role.tag, role.thumbPath, role.role)
+    /**
+     * The page of a cast member's or a director's [credit] (its own role line), asked as the cast card or the name is
+     * drawn (without one it is plain); null without a person id, and while the server can't be used ([peopleOpen]).
+     */
+    fun personRoute(credit: MediaRole): Route.Person? {
+        if (!peopleOpen) return null
+        val id = credit.id?.takeIf { it.isNotBlank() } ?: return null
+        return Route.Person(route.serverId, id, credit.tag, credit.thumbPath, credit.role)
     }
+
+    /**
+     * A person's page reads the server: it opens only while the server is registered, answers and is the profile's
+     * (a download's server may be none of these). The cast and the directors are plain otherwise.
+     */
+    private val peopleOpen: Boolean get() = client != null && deps.serverUsable(route.serverId)
 
     /** [item]'s cast as it shows: actors without a name are skipped. */
     private fun castOf(item: MediaItem) = item.roles.orEmpty().filter { it.tag.isNotBlank() }
@@ -1366,6 +1381,7 @@ class MediaDetailStore(
         val shown = deps.watchState.apply(raw)
         val client = client
         val options = deps.cardOptions()
+        val people = peopleOpen
         val pager = selectedKey()?.let(pagers::get)
         val episodes = pager?.items?.let(deps.watchState::applyAll).orEmpty()
         val target = playTarget()
@@ -1431,11 +1447,11 @@ class MediaDetailStore(
                 )
             },
             cast = castOf(shown).map { role ->
-                CastUi(role.id, role.tag, role.role, art(role.thumbPath, ImageKind.SQUARE))
+                CastUi(role.id, role.tag, role.role, art(role.thumbPath, ImageKind.SQUARE), credit = role.takeIf { people })
             },
             extras = shownExtras().map { it.toCardUi(client, options) },
             related = related(),
-            info = infoRows(shown),
+            info = infoRows(shown, people),
             ready = fullyLoaded && !downloadPending && (!hasEpisodes || episodesArrived) && if (shown.kind == MediaKind.SHOW) extrasLoaded else supplementsLoaded,
             relatedPending = !supplementsLoaded,
             actionsReady = actionsArrived,
@@ -1605,11 +1621,19 @@ class MediaDetailStore(
         shown.durationMs?.takeIf { it > 0 && shown.kind != MediaKind.SHOW }?.let(::formatDurationTextual),
     )
 
-    private fun infoRows(shown: MediaItem): List<InfoRowUi> {
-        val directors = shown.directors.orEmpty()
+    /** The studio, the directors (names that open their pages while [people]) and the rating. */
+    private fun infoRows(shown: MediaItem, people: Boolean): List<InfoRowUi> {
+        val directors = shown.directors.orEmpty().filter { it.tag.isNotBlank() }
+        val links = if (people) directors.map { InfoLinkUi(it.tag, it) } else emptyList()
         return listOfNotNull(
             shown.studio?.takeIf { it.isNotBlank() }?.let { InfoRowUi(T.discover.studio, it) },
-            directors.takeIf { it.isNotEmpty() }?.let { InfoRowUi(if (it.size > 1) T.discover.directors else T.discover.director, it.joinToString(T.detail.listSeparator)) },
+            directors.takeIf { it.isNotEmpty() }?.let {
+                InfoRowUi(
+                    if (it.size > 1) T.discover.directors else T.discover.director,
+                    it.joinToString(T.detail.listSeparator) { director -> director.tag },
+                    links.takeIf { links.any { link -> !link.credit.id.isNullOrBlank() } }.orEmpty(),
+                )
+            },
             formatContentRating(shown.contentRating).takeIf { it.isNotEmpty() }?.let { InfoRowUi(T.libraries.filterCategories.contentRating, it) },
         )
     }

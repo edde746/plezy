@@ -119,7 +119,8 @@ val CardShape.aspectRatio: Float get() = aspect.toFloat()
  * Focusable and clickable as one element, with the focus ring on the artwork and, on TV, its growth; focus scrolls the
  * whole card into view, the text under the artwork too. [onClick] opens it
  * (a tap, a click, Select), [onLongClick] is its menu: a long press, a held Select, a right click or the Menu key
- * ([menuGestures]). Screen readers take that element alone: named by the title, its state the caption, the progress or
+ * ([menuGestures]). Screen readers take that element alone: named by its label ([MediaCardUi.label]: the title, an
+ * episode's caption too), its state the caption where the label hasn't it, the progress or
  * "watched", the unwatched count and the quality labels ([cardState]), then [position] (where it sits in a grid: "Row 2
  * of 5, column 3 of 4"); the text under it is hidden from them, and takes the card's tap, long press and right click
  * outside its links. Under a remote or a keyboard, the focused card's title scrolls when it is cut short ([CardLabel]).
@@ -140,7 +141,7 @@ fun PosterCard(
     val tv = dimens.focusGrows
     val focus = remember { mutableStateOf(false) }
     val state = remember(item, position) {
-        val cardState = item.cardState()
+        val cardState = item.cardState(if (item.captionInLabel) null else item.caption)
         when {
             cardState != null && position != null -> "$cardState, $position"
             cardState != null -> cardState
@@ -156,7 +157,7 @@ fun PosterCard(
                 .focusRing(corner)
                 .clip(corner)
                 .semantics {
-                    contentDescription = item.title
+                    contentDescription = item.label
                     if (state != null) stateDescription = state
                 }
                 .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier)
@@ -576,10 +577,10 @@ private fun BlankLine(style: TextStyle, lines: Int, fraction: Float, bar: Dp) {
 }
 
 /**
- * The card's state as a screen reader says it after its title: its caption, how much is watched (or "watched"), the
+ * The card's state as a screen reader says it after its title: its [caption], how much is watched (or "watched"), the
  * unwatched count and the quality labels; null when there is none of these.
  */
-internal fun MediaCardUi.cardState(): String? {
+internal fun MediaCardUi.cardState(caption: String? = this.caption): String? {
     val progress = progress
     val unwatched = unwatchedLabel
     val hasWatchState = progress != null || watched
@@ -606,7 +607,9 @@ val LocalOpenRoute = staticCompositionLocalOf<((Route) -> Unit)?> { null }
 /**
  * [text] in at most [maxLines] lines (as many reserved) that opens [route]'s detail on a click or a tap ([LocalOpenRoute]):
  * the hand pointer and an underline on hover, announced as "View details". A long press is the item's ([onLongClick]:
- * its menu). Under a keyboard or a remote (or without a route) plain text: the card itself is what takes focus.
+ * its menu). Under a keyboard or a remote (or without a route) plain text: the card itself is what takes focus. A [stop]
+ * (a name in a detail's information, which no card holds) takes focus there itself and opens on Enter or Select; the
+ * caller's [modifier] rings it.
  */
 @Composable
 internal fun DetailLinkText(
@@ -618,9 +621,10 @@ internal fun DetailLinkText(
     maxLines: Int = 1,
     minLines: Int = maxLines,
     onLongClick: (() -> Unit)? = null,
+    stop: Boolean = false,
 ) {
     val open = LocalOpenRoute.current
-    if (route == null || open == null || isFocusVisible()) {
+    if (route == null || open == null || (!stop && isFocusVisible())) {
         Text(text, modifier, color = color, style = style, maxLines = maxLines, minLines = minLines, overflow = TextOverflow.Ellipsis)
         return
     }
@@ -630,7 +634,7 @@ internal fun DetailLinkText(
         text,
         modifier
             .pointerHoverIcon(PointerIcon.Hand)
-            .focusProperties { canFocus = false }
+            .focusProperties { canFocus = stop }
             .combinedClickable(hover, indication = null, onClickLabel = T.mediaMenu.viewDetails, onLongClick = onLongClick) { open(route) },
         color = color,
         style = if (hovered) style.copy(textDecoration = TextDecoration.Underline) else style,

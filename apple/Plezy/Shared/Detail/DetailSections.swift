@@ -1,5 +1,8 @@
 import SwiftUI
 import PlezyKit
+#if os(macOS)
+import AppKit
+#endif
 
 #if !os(tvOS)
 /// The top of the details on a phone, a tablet or the Mac: the title (its logo where it has one), an episode's own
@@ -549,7 +552,7 @@ struct DetailCastRow: View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
             DetailCastCard(
                 member: entry.element, width: dimens.cardWidth(.poster) * 0.8,
-                action: store.castRoute(index: Int32(entry.offset)).map { route in { navigate(route) } }
+                action: entry.element.credit.flatMap { store.personRoute(credit: $0) }.map { route in { navigate(route) } }
             )
             .accessibilityIdentifier("detail.cast.\(entry.offset)")
         }
@@ -1130,9 +1133,17 @@ struct DetailSectionLoad<Content: View>: View {
     }
 }
 
-/// The information: studio, directors and rating, each label muted beside its value.
+/// The information: studio, directors and rating, each label muted beside its value. On Apple TV one focus stop, so the
+/// page scrolls to it, unless not a `focusStop` (the TV detail page scrolls to it itself) or it holds names that open
+/// pages (`DetailInfoLinks`), which take focus instead.
 struct DetailInformation: View {
     let rows: [InfoRowUi]
+    var focusStop = true
+    var id = "detail.info"
+    /// A name's page (`MediaDetailStore.personRoute`, asked as a cast card asks it); nil: every name is plain.
+    var personRoute: ((MediaRole) -> RoutePerson?)?
+    /// The page's focus, which the names take as `<id>.<i>` (Apple TV), so focus comes back to the one opened.
+    var focus: FocusState<String?>.Binding?
 
     @Environment(\.formFactor) private var formFactor
 
@@ -1140,20 +1151,127 @@ struct DetailInformation: View {
         let tv = formFactor == .tv
         Grid(alignment: .topLeading, horizontalSpacing: tv ? 24 : 12, verticalSpacing: tv ? 12 : 6) {
             ForEach(rows, id: \.label) { row in
-                GridRow {
-                    Text(row.label).foregroundStyle(Palette.onSurfaceVariant)
-                    Text(row.value).foregroundStyle(Palette.onBackground).fixedSize(horizontal: false, vertical: true)
+                if row.links.isEmpty {
+                    GridRow {
+                        Text(row.label).foregroundStyle(Palette.onSurfaceVariant)
+                        Text(row.value).foregroundStyle(Palette.onBackground).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    // On Apple TV the names are pills, taller than a line: the label beside them at their middle.
+                    GridRow(alignment: tv ? .center : .top) {
+                        Text(row.label).foregroundStyle(Palette.onSurfaceVariant)
+                        DetailInfoLinks(links: row.links, id: id, routes: row.links.map { link in personRoute?(link.credit) }, focus: focus)
+                    }
+                    .accessibilityElement(children: .contain)
                 }
-                .accessibilityElement(children: .combine)
             }
         }
         .font(tv ? .callout : .subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        // One focus stop, so the page scrolls to it.
-        .focusable()
+        .informationStop(focusStop && rows.allSatisfy { row in row.links.allSatisfy { link in personRoute?(link.credit) == nil } })
         #endif
+        // Down from a rail lands on a name, however far it stands from the focused card.
+        .shelfFocusSection()
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail.info")
+        .accessibilityIdentifier(id)
     }
 }
+
+#if os(tvOS)
+private extension View {
+    /// One focus stop where `stop`; else focus goes only to what it holds (`focusable(false)` would keep it from that too).
+    @ViewBuilder
+    func informationStop(_ stop: Bool) -> some View {
+        if stop {
+            focusable()
+        } else {
+            self
+        }
+    }
+}
+#endif
+
+/// An information row's names (`InfoRowUi.links`), wrapping: each with a route a button that opens that person's page,
+/// the others plain. On Apple TV a pill, as every text button there; elsewhere plain text as a card's title link is
+/// (`CardLinkText`: underlined under the pointer, the link pointer on the Mac), list-separated, a stop for the keyboard
+/// and a button to VoiceOver. Each is `<id>.<i>`.
+private struct DetailInfoLinks: View {
+    let links: [InfoLinkUi]
+    let id: String
+    /// Each name's page, nil for a plain one.
+    let routes: [RoutePerson?]
+    let focus: FocusState<String?>.Binding?
+
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        #if os(tvOS)
+        FlowLayout(spacing: 12) {
+            ForEach(Array(links.enumerated()), id: \.offset) { index, link in
+                if let route = routes[index], let openRoute {
+                    let name = Button(link.text) { openRoute(route) }
+                        .pillButtonStyle()
+                        .accessibilityIdentifier("\(id).\(index)")
+                    if let focus {
+                        name.focused(focus, equals: "\(id).\(index)")
+                    } else {
+                        name
+                    }
+                } else {
+                    Text(link.text)
+                        .foregroundStyle(Palette.onBackground)
+                        .accessibilityIdentifier("\(id).\(index)")
+                }
+            }
+        }
+        #else
+        FlowLayout(spacing: 0, lineSpacing: 2) {
+            ForEach(Array(links.enumerated()), id: \.offset) { index, link in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Group {
+                        if let route = routes[index], let openRoute {
+                            InfoLinkButton(text: link.text) { openRoute(route) }
+                        } else {
+                            Text(link.text)
+                        }
+                    }
+                    .accessibilityIdentifier("\(id).\(index)")
+                    if index < links.count - 1 {
+                        Text(T.shared.detail.listSeparator)
+                    }
+                }
+                .foregroundStyle(Palette.onBackground)
+            }
+        }
+        #endif
+    }
+}
+
+#if !os(tvOS)
+/// A name that opens a page: plain text in a plain button, underlined while the pointer is over it (the link pointer on
+/// the Mac, the pointer's highlight on an iPad), as a card's title link (`CardLinkText`).
+private struct InfoLinkButton: View {
+    let text: String
+    let action: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text).underline(hovered).multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hovered = inside
+            #if os(macOS)
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            #endif
+        }
+        #if os(iOS)
+        .hoverEffect(.highlight)
+        #endif
+    }
+}
+#endif

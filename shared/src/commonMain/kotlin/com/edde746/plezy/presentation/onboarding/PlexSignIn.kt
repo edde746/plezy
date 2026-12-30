@@ -8,6 +8,7 @@ import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.plex.tv.PlexAuthService
+import com.edde746.plezy.plex.tv.PlexNoServerAddressException
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.PlexSignInResult
 import com.edde746.plezy.profiles.ProfileServices
@@ -72,6 +73,8 @@ class PlexPinFlow(
     private val scope: CoroutineScope,
     /** Called as each attempt starts. */
     private val onStart: () -> Unit = {},
+    /** Runs before anything is asked of plex.tv; throwing fails the attempt. */
+    private val beforeSignIn: suspend () -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(PlexPinUiState())
     private var service: PlexAuthService? = null
@@ -118,6 +121,7 @@ class PlexPinFlow(
             var inApp = false
             var qr = useQr
             val token = try {
+                beforeSignIn()
                 if (qr) {
                     showCode(svc)
                 } else {
@@ -187,6 +191,8 @@ class SignInStore(
     private val host: AccountsHost,
     recoveryRequired: Boolean,
     parentScope: CoroutineScope,
+    /** Back to the screen that opened the sign-in; null where it is the way in. */
+    val back: (() -> Unit)? = null,
 ) {
     private val scope = parentScope.childScope()
     private val mutableNotice = MutableStateFlow(if (recoveryRequired) T.auth.localDataRecoveryRequired else null)
@@ -197,7 +203,11 @@ class SignInStore(
     /** On TV the QR code is the first button and the browser hand-off the second (none on Apple TV). */
     val tv: Boolean get() = host.tv
 
-    val plex = PlexPinFlow(profiles.plexAuth, host, ::signIn, scope) { mutableNotice.value = null }
+    val plex = PlexPinFlow(
+        profiles.plexAuth, host, ::signIn, scope,
+        onStart = { mutableNotice.value = null },
+        beforeSignIn = profiles::checkWritable,
+    )
 
     /** The server form opened last: Back from it finds focus on its button. Null before one opened. */
     var opened: MediaBrowserDialect? = null
@@ -219,7 +229,7 @@ class SignInStore(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, e) { "Storing the Plex account failed" }
-            plex.fail(T.serverSelection.failedToLoadServers(localizedErrorReason(e)))
+            plex.fail(if (e is PlexNoServerAddressException) T.serverSelection.noServerAddress else T.serverSelection.failedToLoadServers(localizedErrorReason(e)))
             return
         }
         when (result) {
@@ -247,7 +257,7 @@ class AddPlexAccountStore(
 ) {
     private val scope = parentScope.childScope()
 
-    val plex = PlexPinFlow(profiles.plexAuth, host, ::register, scope)
+    val plex = PlexPinFlow(profiles.plexAuth, host, ::register, scope, beforeSignIn = profiles::checkWritable)
 
     fun close() = scope.cancel()
 
@@ -258,7 +268,7 @@ class AddPlexAccountStore(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, e) { "Registering the Plex account failed" }
-            plex.fail(T.addServer.failedToRegisterAccount(localizedErrorReason(e)))
+            plex.fail(if (e is PlexNoServerAddressException) T.serverSelection.noServerAddress else T.addServer.failedToRegisterAccount(localizedErrorReason(e)))
             return
         }
         val profileId = route.profileId

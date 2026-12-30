@@ -330,6 +330,50 @@ final class ExploreTests: PlezyUITestCase {
         require("detail.screen", timeout: 20, "the copy's own detail")
     }
 
+    /// While Seerr holds a title's details its page shows the title alone; the overview, the genres and the actions then
+    /// come in together, so an overview that showed before them never moves down under them.
+    func testTheDetailsComeInTogether() throws {
+        let fake = try XCTUnwrap(URLComponents(string: seerrUrl))
+        guard let proxy = ServerProxy(upstream: try XCTUnwrap(fake.url)) else { return fail("no proxy in front of the fake Seerr") }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(proxy.url)\(fake.path)"])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        proxy.hold(everyPathContaining: "/movie/")
+        activate(card("Maestro Movie"))
+        require("catalogDetail.screen", "Maestro Movie's detail")
+        if proxy.heldPath(within: 20) == nil { return fail("the page never asked for the title's details") }
+        let title = element("catalogDetail.title").exists(within: 10) ? element("catalogDetail.title") : element("catalogDetail.logo")
+        if !title.exists { return fail("the page shows no title while its details are held") }
+        let titleTop = title.frame.minY
+        shot("details held", settled: true)
+        for id in ["catalogDetail.overview", "catalogDetail.genres", "catalogDetail.meta", "catalogDetail.request", "catalogDetail.trailer"] {
+            XCTAssertFalse(element(id).exists, "\(id) shows before the details")
+        }
+        #if os(tvOS)
+        // The title holds focus meanwhile: Menu goes back to Explore, not out of the app.
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(element("catalogDetail.screen").waitForNonExistence(timeout: 10), "Menu on the held page leaves it")
+        require("explore.screen", timeout: 10, "Explore again after Menu on the held page")
+        // Opened again, still held: focus comes to the page once its actions do.
+        activate(card("Maestro Movie"))
+        require("catalogDetail.screen", "Maestro Movie's detail again")
+        if !title.exists(within: 10) { return fail("the page shows no title while its details are held again") }
+        proxy.release()
+        #else
+        proxy.release()
+        #endif
+        require("catalogDetail.request", timeout: 20, "the loaded details' Request")
+        require("catalogDetail.overview", timeout: 20, "the overview")
+        shot("details in", settled: true)
+        XCTAssertEqual(title.frame.minY, titleTop, accuracy: 2, "the title moved as the details came in")
+        #if os(tvOS)
+        let steps = LibrarySteps(test: self)
+        let actions = ["catalogDetail.watchlist", "catalogDetail.request", "catalogDetail.trailer"].map { element($0) }
+        XCTAssertTrue(waitUntil(5) { actions.contains { steps.hasFocus($0) } }, "focus on the first action once settled")
+        #endif
+    }
+
     /// A title whose overview runs past the screen shows three lines and More, which gives the rest: in place, and on
     /// Apple TV in a panel the remote scrolls to the text's end.
     func testALongOverviewReadsToItsEnd() throws {
@@ -343,8 +387,6 @@ final class ExploreTests: PlezyUITestCase {
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
-        // The card's own overview shows at once; the details' answer then adds the genres and the actions above it,
-        // moving More down: it is tapped once they are in.
         require("catalogDetail.request", timeout: 20, "the loaded details' Request")
         require("catalogDetail.overview", timeout: 20, "the overview")
         shot("catalog long overview")

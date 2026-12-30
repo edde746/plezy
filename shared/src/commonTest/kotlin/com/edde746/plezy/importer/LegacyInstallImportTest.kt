@@ -6,15 +6,21 @@ import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.db.Device_setting
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.importer.EarlierReleasePrefValue.BoolValue
+import com.edde746.plezy.importer.EarlierReleasePrefValue.LongValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.StringValue
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.get
+import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.settings.ViewMode
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -168,6 +174,33 @@ class LegacyInstallImportTest {
     }
 
     @Test
+    fun aLegacyServerWithAnEmptyNameIsKept() = runTest {
+        importPrefs(
+            prefs(
+                "plex_token" to "legacy-token-1", "client_identifier" to "client-1",
+                "servers_list" to legacyServer.replace(""""name":"Plex"""", """"name":"""""),
+            ),
+        )
+
+        assertEquals(listOf("Plex Media Server"), connections.list().single().plexAccount()!!.servers.map { it.name })
+    }
+
+    @Test
+    fun aLegacyServerWithoutConnectionsLeavesTheAccountReadable() = readsWithoutServers("[]")
+
+    @Test
+    fun aLegacyServerWithOnlyInvalidConnectionsLeavesTheAccountReadable() = readsWithoutServers("""[{"protocol":"https"}]""")
+
+    private fun readsWithoutServers(serverConnections: String) = runTest {
+        val server = """[{"name":"","clientIdentifier":"server-1","accessToken":"server-token","connections":$serverConnections}]"""
+        importPrefs(prefs("plex_token" to "legacy-token-1", "client_identifier" to "client-1", "servers_list" to server))
+
+        val account = connections.list().single().plexAccount()!!
+        assertEquals("legacy-token-1", account.accountToken)
+        assertEquals(emptyList(), account.servers)
+    }
+
+    @Test
     fun aLeftoverServerListIsDroppedOnceMigrated() = runTest {
         importPrefs(prefs("profile_migration_v1_done" to true, "servers_list" to legacyServer))
 
@@ -293,6 +326,38 @@ class LegacyInstallImportTest {
         assertEquals("plex.client-1", data.deviceSettings.value(EarlierReleaseImport.MARKER)?.unidentifiedPlexAccount)
         import.nameImportedPlexAccount(connections, online, plexTv("""{"uuid":"account-uuid-1","username":"edde"}"""))
         assertEquals("edde", label("plex.client-1"))
+    }
+}
+
+/** The player's fit of an earlier release, which kept it everywhere unless another scope was chosen. */
+class EarlierFitImportTest {
+    private val film = MediaItem(id = "film", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, libraryId = "1", serverId = "srv")
+
+    /** The fit [film] plays with once [stored] is imported. */
+    private suspend fun importedFit(vararg stored: Pair<String, EarlierReleasePrefValue>): VideoFit {
+        val data = testData(TestClock())
+        try {
+            val prefs = EarlierReleasePrefs(mapOf("player_scope_globals_reset" to BoolValue(true), *stored))
+            EarlierReleaseImport(data, MemorySecretStore()).importFound(EarlierRelease(prefs, EMPTY_EARLIER_RELEASE_SNAPSHOT, EarlierReleaseOutcome.IMPORTED))
+            return ScopedPlayerPrefs.resolve(data.deviceSettings, ScopedPlayerPrefs.boxFitMode, film)
+        } finally {
+            data.close()
+        }
+    }
+
+    @Test
+    fun aFitKeptEverywhereReachesAFilmOnlyWhereThatScopeWasChosen() = runTest {
+        val fill = "default_box_fit_mode" to LongValue(1)
+
+        assertEquals(VideoFit.CONTAIN, importedFit(fill))
+        assertEquals(VideoFit.COVER, importedFit(fill, "box_fit_scope" to StringValue("global")))
+    }
+
+    @Test
+    fun aFitKeptPerLibraryStays() = runTest {
+        val values = """{"box_fit_mode":{"library:srv:1":{"v":2,"t":1}}}"""
+
+        assertEquals(VideoFit.FILL, importedFit("box_fit_scope" to StringValue("library"), "scoped_player_pref_values" to StringValue(values)))
     }
 }
 

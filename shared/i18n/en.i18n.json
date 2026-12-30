@@ -753,6 +753,7 @@
     "favorited": "Favorited",
     "saved": "Saved",
     "notAvailable": "No match found",
+    "notLoaded": "Couldn't load rating",
     "noConnectedServices": "Connect a service in Settings to rate there."
   },
   "accessibility": {
@@ -1125,8 +1126,6 @@
       "onlyForced": "Only forced subtitles",
       "onlyNonForced": "Only non-forced subtitles"
     },
-    "displayMissingEpisodes": "Show missing episodes",
-    "displayMissingEpisodesDescription": "List episodes the server knows about but has no file for.",
     "hidePlayedInLatest": "Hide watched items in Latest",
     "hidePlayedInLatestDescription": "Leave items you have already watched out of the server's Latest rows.",
     "displayCollectionsView": "Show the Collections view",
@@ -1229,6 +1228,8 @@
     "analysisStarted": "Analysis started for \"${title}\"",
     "failedToAnalyze": "Failed to analyze library: ${error}",
     "noLibrariesFound": "No libraries found",
+    "sessionExpiredOne": "Sign in to ${name} again to see its libraries.",
+    "sessionExpiredMany": "Sign in to ${names} again to see their libraries.",
     "allLibrariesHidden": "All libraries are hidden",
     "hiddenLibrariesCount": "Hidden libraries (${count})",
     "thisLibraryIsEmpty": "This library is empty",
@@ -1303,6 +1304,7 @@
       "criticRating": "Critic Rating",
       "userRating": "User Rating",
       "datePlayed": "Date Played",
+      "dateViewed": "Date Viewed",
       "playCount": "Play Count",
       "productionYear": "Production Year",
       "runtime": "Runtime",
@@ -1370,7 +1372,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",
-    "failedToLoadServers": "Failed to load servers: ${error}"
+    "failedToLoadServers": "Failed to load servers: ${error}",
+    "noServerAddress": "Plex lists your server, but without an address Plezy can use. In Plex, check Remote Access and Custom server access URLs, then restart the server."
   },
   "hubDetail": {
     "title": "Title",
@@ -1386,7 +1389,8 @@
   },
   "startup": {
     "failedTitle": "Plezy could not start",
-    "windowFailed": "Plezy couldn't open its window. It needs a Wayland session on Linux, or a graphics card with Direct3D 12 on Windows.",
+    "windowFailedLinux": "Plezy couldn't open its window. It needs a Wayland session.",
+    "windowFailedWindows": "Plezy couldn't open its window. It needs a graphics card with Direct3D 12.",
     "failedBody": "Something went wrong during startup. The details below identify what failed.",
     "phaseLabel": "Step",
     "copyDetails": "Copy details",

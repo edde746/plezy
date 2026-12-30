@@ -755,6 +755,7 @@
     "favorited": "Ajouté aux favoris",
     "saved": "Enregistré",
     "notAvailable": "Aucune correspondance trouvée",
+    "notLoaded": "Impossible de charger la note",
     "noConnectedServices": "Connectez un service dans les paramètres pour pouvoir y attribuer une note."
   },
   "accessibility": {
@@ -1132,8 +1133,6 @@
       "onlyForced": "Sous-titres forcés uniquement",
       "onlyNonForced": "Sous-titres non forcés uniquement"
     },
-    "displayMissingEpisodes": "Afficher les épisodes manquants",
-    "displayMissingEpisodesDescription": "Répertorier les épisodes connus du serveur mais sans fichier.",
     "hidePlayedInLatest": "Masquer les éléments vus dans « Récemment ajouté »",
     "hidePlayedInLatestDescription": "Exclure les éléments déjà vus des lignes « Récemment ajouté » du serveur.",
     "displayCollectionsView": "Afficher la vue Collections",
@@ -1237,6 +1236,8 @@
     "analysisStarted": "Analyse lancée pour « ${title} »",
     "failedToAnalyze": "Échec de l’analyse de la bibliothèque : ${error}",
     "noLibrariesFound": "Aucune bibliothèque trouvée",
+    "sessionExpiredOne": "Reconnectez-vous à ${name} pour voir ses bibliothèques.",
+    "sessionExpiredMany": "Reconnectez-vous à ${names} pour voir leurs bibliothèques.",
     "allLibrariesHidden": "Toutes les bibliothèques sont masquées",
     "hiddenLibrariesCount": "Bibliothèques masquées (${count})",
     "thisLibraryIsEmpty": "Cette bibliothèque est vide",
@@ -1311,6 +1312,7 @@
       "criticRating": "Note critique",
       "userRating": "Note utilisateur",
       "datePlayed": "Date de lecture",
+      "dateViewed": "Date de visionnage",
       "playCount": "Lectures",
       "productionYear": "Année de production",
       "runtime": "Durée",
@@ -1382,7 +1384,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Aucun serveur trouvé pour ${username} (${email})",
-    "failedToLoadServers": "Échec du chargement des serveurs : ${error}"
+    "failedToLoadServers": "Échec du chargement des serveurs : ${error}",
+    "noServerAddress": "Plex liste votre serveur, mais sans adresse utilisable par Plezy. Dans Plex, vérifiez Accès à distance et Custom server access URLs, puis redémarrez le serveur."
   },
   "hubDetail": {
     "title": "Titre",
@@ -1398,7 +1401,8 @@
   },
   "startup": {
     "failedTitle": "Plezy n'a pas pu démarrer",
-    "windowFailed": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland sous Linux, ou une carte graphique compatible Direct3D 12 sous Windows.",
+    "windowFailedLinux": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une session Wayland.",
+    "windowFailedWindows": "Plezy n'a pas pu ouvrir sa fenêtre. Il nécessite une carte graphique compatible Direct3D 12.",
     "failedBody": "Une erreur s'est produite au démarrage. Les détails ci-dessous identifient la cause.",
     "phaseLabel": "Étape",
     "copyDetails": "Copier les détails",

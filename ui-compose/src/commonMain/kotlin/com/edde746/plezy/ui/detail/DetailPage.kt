@@ -307,7 +307,7 @@ private fun LazyListScope.sections(state: MediaDetailUiState, focus: FocusMemory
     if (state.cast.isNotEmpty()) item(key = "cast") { CastShelf(state.cast, focus, intents, Modifier.padding(top = LocalPlezyDimens.current.sectionSpacing)) }
     if (state.extras.isNotEmpty()) item(key = "extras") { ExtrasShelf(state.extras, focus, intents, Modifier.padding(top = LocalPlezyDimens.current.sectionSpacing)) }
     items(state.related, key = { "hub:${it.id}" }) { hub -> RelatedHub(hub, state.actions.more, focus, intents, Modifier.padding(top = LocalPlezyDimens.current.sectionSpacing)) }
-    if (state.info.isNotEmpty()) item(key = "info") { Information(state.info, section.padding(top = LocalPlezyDimens.current.sectionSpacing)) }
+    if (state.info.isNotEmpty()) item(key = "info") { Information(state.info, section.padding(top = LocalPlezyDimens.current.sectionSpacing), focus = focus, personRoute = intents.store::personRoute) }
 }
 
 /**
@@ -375,7 +375,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
                         ExtrasShelf(state.extras, focus, intents, Modifier.bleed(reach))
                         for (hub in state.related) RelatedHub(hub, state.actions.more, focus, intents, Modifier.bleed(reach))
                     }
-                    Information(state.info, Modifier.widthIn(max = textWidth))
+                    Information(state.info, Modifier.widthIn(max = textWidth), focus = focus, personRoute = intents.store::personRoute)
                 }
             }
         }

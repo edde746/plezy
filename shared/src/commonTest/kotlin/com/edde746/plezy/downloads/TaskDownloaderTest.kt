@@ -865,7 +865,6 @@ class TaskDownloaderTest {
         val task = task().copy(baseDirectory = BaseDirectory.ROOT, directory = "/media/card/Plezy")
 
         assertEquals(LocalPath.join("/media/card/Plezy", "film.mkv"), downloader.filePath(task))
-        assertEquals("/", downloader.baseDirectoryPath(BaseDirectory.ROOT))
     }
 }
 

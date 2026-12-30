@@ -30,6 +30,7 @@ import com.edde746.plezy.importer.EarlierReleasePrefValue.StringListValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.StringValue
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.plex.PlexServer
 import com.edde746.plezy.plex.tv.PlexUserIdentity
 import com.edde746.plezy.profiles.PLEX_HOME_PREFIX
 import com.edde746.plezy.profiles.PlexHomeUser
@@ -503,20 +504,16 @@ private suspend fun legacyPlexAccount(
     return StoredConnection(id, BackendKind.PLEX, config, now, now) to (user != null)
 }
 
-/** The servers of a legacy `servers_list`; none when any of them lacks its name, id, token or connections. */
+/** The servers of a legacy `servers_list`; none when any of them doesn't parse: the account wouldn't read with it. */
 private fun legacyServers(raw: String?): List<JsonObject> {
     if (raw.isNullOrEmpty()) return emptyList()
-    val servers = (jsonOrNull(raw) as? JsonArray)?.map { it as? JsonObject }
-    fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
-    val valid = servers?.all { server ->
-        server != null && listOf("name", "clientIdentifier", "accessToken").all { !server.text(it).isNullOrEmpty() } &&
-            server["connections"] is JsonArray
-    } == true
-    if (!valid) {
-        Log.w(TAG) { "the legacy server list doesn't read: the migrated account starts without servers" }
-        return emptyList()
+    return try {
+        val servers = (jsonOrNull(raw) as? JsonArray)?.map { it as? JsonObject }
+        requireNotNull(servers) { "not a list" }.map { server -> requireNotNull(server) { "not an object" }.also(PlexServer::fromJson) }
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG) { "the legacy server list doesn't read (${e.message}): the migrated account starts without servers" }
+        emptyList()
     }
-    return servers.orEmpty().filterNotNull()
 }
 
 /** Chooses the Plex Home profile of the account [accountId], caching the legacy Home users for it first. */

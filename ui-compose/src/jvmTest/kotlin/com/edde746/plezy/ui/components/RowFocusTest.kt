@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -22,12 +24,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.libraries.GenreTileUi
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.libraries.GenreTile
 import com.edde746.plezy.ui.theme.Oled
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * On TV a focused row of a list (a setting, a sheet's option) shows focus by its fill alone: it turns the primary fill
@@ -72,6 +77,32 @@ class RowFocusTest {
         runOnIdle { option.requestFocus() }
         // 12 dp corners: (1, 3) dp lies outside them, but inside the shape grown by the TV scale.
         assertFilledInPlace("English", cornerX = 1f, cornerY = 3f)
+    }
+
+    /** A genre tile's art covers any fill, so its focus is the ring posters take, past its edge. */
+    @Test
+    fun aFocusedGenreTileTakesThePostersRing() = runComposeUiTest {
+        val tile = FocusRequester()
+        setContent {
+            PlezyTheme {
+                Box(Modifier.size(1280.dp, 720.dp).background(Color.Black)) {
+                    AdaptiveLayout(FormFactor.TV) {
+                        CompositionLocalProvider(LocalContentColor provides Color.White) {
+                            Box(Modifier.padding(48.dp).width(200.dp)) {
+                                GenreTile(GenreTileUi("Drama", "drama", art = null, accentRgb = 0x2060C0), Modifier.focusRequester(tile)) {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        runOnIdle { tile.requestFocus() }
+        waitForIdle()
+        val pixels = onRoot().captureToImage().toPixelMap()
+        // The middle of the tile's left edge, at 48 dp, and the ring's reach beside it.
+        val y = (104 * density.density).toInt()
+        val beside = (30 * density.density).toInt() until (48 * density.density).toInt()
+        assertTrue(beside.any { pixels[it, y] == Color.White }, "the focus ring beside the focused tile")
     }
 
     /**

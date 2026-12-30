@@ -33,10 +33,8 @@ import kotlinx.io.readByteArray
 
 /** Fribb rows by a library item's external ids ([FribbIndex.lookup]). */
 internal fun interface FribbLookup {
-    /** The rows are there to look in; `false` when they couldn't be loaded, and every lookup answers empty. */
-    val available: Boolean get() = true
-
-    suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow>
+    /** The rows of those ids; `null` when the rows couldn't be loaded, so nothing could be looked up. */
+    suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow>?
 }
 
 /** Anime-Lists episode and season matching ([AnimeListsIndex]). */
@@ -99,10 +97,8 @@ internal class AnimeMappings(
 
     private val file = Path(directory, FILE_NAME)
 
-    override val available: Boolean get() = index != null
-
-    override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> =
-        indexes().fribb.lookup(movie, anidb, tvdb, tmdb, imdb)
+    override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow>? =
+        indexes().takeUnless { it.isEmpty }?.fribb?.lookup(movie, anidb, tvdb, tmdb, imdb)
 
     override suspend fun lookupEpisode(tvdbId: Int?, tmdbId: Int?, season: Int?, episode: Int?): AnimeEpisodeMatch? =
         indexes().animeLists.lookupEpisode(tvdbId, tmdbId, season, episode)

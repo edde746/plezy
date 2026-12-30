@@ -1108,8 +1108,9 @@ private struct ScrubBar: View {
     }
 
     /// The bar, and where its bubble goes; `raised` (the Mac's pointer over it) thickens the bar, scrubbing more so.
-    /// While the video plays the played part moves on at each frame between the store's reports
-    /// (`TimelineState.progressNow`).
+    /// While the video plays the played part moves on between the store's reports (`TimelineState.progressNow`), a
+    /// point at a time: over a film a point is seconds apart, and a frame at each refresh in between would draw the same
+    /// bar again.
     private func track(raised: Bool) -> some View {
         let scrub = timeline.scrub
         #if os(macOS)
@@ -1119,7 +1120,8 @@ private struct ScrubBar: View {
         #endif
         return GeometryReader { proxy in
             let width = proxy.size.width
-            TimelineView(.animation(paused: timeline.motion == nil)) { _ in
+            let point = timeline.motion.map { timeline.durationSeconds / max(Double(width), 1) / $0.speed }
+            TimelineView(.animation(minimumInterval: point, paused: timeline.motion == nil)) { _ in
                 let progress = Double(scrub?.progress ?? timeline.progressNow())
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Palette.onVideo.opacity(0.25))

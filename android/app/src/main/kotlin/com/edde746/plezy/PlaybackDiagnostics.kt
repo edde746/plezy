@@ -18,6 +18,9 @@ class PlaybackDiagnostics(context: Context) {
     private var normalization = false
     private var downmix = false
     private var last: Snapshot? = null
+
+    /** The state [last] was made of. */
+    private var seen: EngineState? = null
     private var playing = false
 
     /** A file opens: the last playback's values go, and the engine is this one. */
@@ -25,6 +28,7 @@ class PlaybackDiagnostics(context: Context) {
     fun opened() {
         playing = true
         last = null
+        seen = null
         write { clearPlayback().putString(KEY_UI_STATE, UI_PLAYER).putString(KEY_PLAYER, PLAYER_MPV) }
     }
 
@@ -40,6 +44,10 @@ class PlaybackDiagnostics(context: Context) {
     @Synchronized
     fun update(state: EngineState) {
         if (!playing || !state.loaded) return
+        // The engine reports several times a second, nearly always another position alone.
+        val before = seen
+        if (before != null && state.audio == before.audio && state.hwdec == before.hwdec && state.audioPassthrough == before.audioPassthrough) return
+        seen = state
         record(Snapshot.of(state, normalization, downmix))
     }
 
@@ -48,6 +56,7 @@ class PlaybackDiagnostics(context: Context) {
     fun released() {
         playing = false
         last = null
+        seen = null
         write { clearPlayback().putString(KEY_UI_STATE, UI_PLAYER_DISPOSED) }
     }
 

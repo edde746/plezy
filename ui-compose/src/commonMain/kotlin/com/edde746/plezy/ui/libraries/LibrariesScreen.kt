@@ -4,6 +4,7 @@ import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -61,6 +62,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import dev.edde746.focus.focusRing
+import dev.edde746.focus.overlayOpener
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -356,7 +360,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         when (state.load) {
             LibrariesLoad.LOADING -> LoadingState()
             LibrariesLoad.ERROR -> ErrorState(state.error ?: T.errors.unableToLoad(T.libraries.title), onRetry = store::refresh)
-            LibrariesLoad.NO_LIBRARIES -> EmptyState(T.libraries.noLibrariesFound, icon = PlezyIcons.VideoLibrary)
+            LibrariesLoad.NO_LIBRARIES -> EmptyState(state.noLibraries, icon = PlezyIcons.VideoLibrary)
             LibrariesLoad.ALL_HIDDEN -> EmptyState(T.libraries.allLibrariesHidden, icon = PlezyIcons.VisibilityOff) {
                 PlezyButton(T.libraries.manageLibraries, onClick = manage, icon = PlezyIcons.Edit)
             }
@@ -932,7 +936,8 @@ private fun BrowseUiState.menuInputs() =
 
 /**
  * A phone's Browse options, one round chip of the filter icon (filled while filters narrow the grid, [filtersActive])
- * named Sort & Filter, opening one menu at it: Sort By (its submenu: the sort menu's rows, [SortMenu]), Grouping (its
+ * named Sort & Filter, opening one menu at it: Sort By (its submenu: the sort menu's rows, [SortMenu], the orders after a
+ * divider: the submenu is named Sort By), Grouping (its
  * submenu: the groupings, the shown one checked), each naming its pick under it, then the Filters (opening the filters
  * sheet, [onFilters]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
  * `libraries.options`, its entries `libraries.options.<sort|grouping|filters>`, their picks under them
@@ -960,7 +965,7 @@ private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean
                 if (state.showsSort) {
                     val menu = state.sortMenu
                     val rows = menu.rows.mapIndexed { index, row ->
-                        ItemMenuEntry(row.label, row.name, selected = row.selected, icon = row.icon?.vector) { browse.pickSort(index) }
+                        ItemMenuEntry(row.label, row.name, selected = row.selected, icon = row.icon?.vector, startsGroup = !row.heading.isNullOrEmpty()) { browse.pickSort(index) }
                     }
                     add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = menu.shown?.title, children = rows))
                 }
@@ -1530,15 +1535,21 @@ private val GENRE_TILE_WIDTH = 160.dp
 /** A folder row's Play and Shuffle. */
 private val FolderButton = 36.dp
 
-/** A genre: its art under its accent colour, its name over it. */
+/** A genre: its art under its accent colour, its name over it. Focus looks as a poster's. */
 @Composable
-private fun GenreTile(genre: GenreTileUi, modifier: Modifier, onClick: () -> Unit) {
+internal fun GenreTile(genre: GenreTileUi, modifier: Modifier, onClick: () -> Unit) {
     val accent = Color(0xFF000000 or genre.accentRgb.toLong())
-    PlezySurface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f).layoutProbe("libraries.genre.${genre.title}"),
-        color = accent,
-        contentColor = Color.White,
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .layoutProbe("libraries.genre.${genre.title}")
+            .focusRing(shape)
+            .clip(shape)
+            .background(accent)
+            .overlayOpener()
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         genre.art?.let { RemoteImage(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }

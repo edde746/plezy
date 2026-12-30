@@ -68,7 +68,6 @@ enum class AccountPreferenceKey(val valueKind: AccountPreferenceValueKind) {
 
     /** MediaBrowser only; Plex keeps its twin in a per-device blob that is never written. */
     AUTO_PLAY_NEXT_EPISODE(AccountPreferenceValueKind.BOOLEAN),
-    DISPLAY_MISSING_EPISODES(AccountPreferenceValueKind.BOOLEAN),
     HIDE_PLAYED_IN_LATEST(AccountPreferenceValueKind.BOOLEAN),
     DISPLAY_COLLECTIONS_VIEW(AccountPreferenceValueKind.BOOLEAN),
     WATCHED_INDICATOR(AccountPreferenceValueKind.WATCHED_INDICATOR),
@@ -149,7 +148,6 @@ data class AccountPreferences(
     val rememberAudioSelections: Boolean? = null,
     val rememberSubtitleSelections: Boolean? = null,
     val autoPlayNextEpisode: Boolean? = null,
-    val displayMissingEpisodes: Boolean? = null,
     val hidePlayedInLatest: Boolean? = null,
     val displayCollectionsView: Boolean? = null,
     val watchedIndicator: WatchedIndicatorScope? = null,
@@ -173,7 +171,6 @@ data class AccountPreferences(
         AccountPreferenceKey.REMEMBER_AUDIO_SELECTIONS -> rememberAudioSelections
         AccountPreferenceKey.REMEMBER_SUBTITLE_SELECTIONS -> rememberSubtitleSelections
         AccountPreferenceKey.AUTO_PLAY_NEXT_EPISODE -> autoPlayNextEpisode
-        AccountPreferenceKey.DISPLAY_MISSING_EPISODES -> displayMissingEpisodes
         AccountPreferenceKey.HIDE_PLAYED_IN_LATEST -> hidePlayedInLatest
         AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW -> displayCollectionsView
         AccountPreferenceKey.WATCHED_INDICATOR -> watchedIndicator
@@ -301,7 +298,6 @@ data class AccountPreferencesCapabilities(
                 AccountPreferenceKey.SUBTITLE_MODE,
                 AccountPreferenceKey.REMEMBER_AUDIO_SELECTIONS,
                 AccountPreferenceKey.REMEMBER_SUBTITLE_SELECTIONS,
-                AccountPreferenceKey.DISPLAY_MISSING_EPISODES,
                 AccountPreferenceKey.HIDE_PLAYED_IN_LATEST,
                 AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW,
                 AccountPreferenceKey.REWATCHING_IN_NEXT_UP,
@@ -316,7 +312,6 @@ data class AccountPreferencesCapabilities(
                 AccountPreferenceKey.AUTO_SELECT_AUDIO,
                 AccountPreferenceKey.PREFERRED_SUBTITLE_LANGUAGE,
                 AccountPreferenceKey.SUBTITLE_MODE,
-                AccountPreferenceKey.DISPLAY_MISSING_EPISODES,
                 AccountPreferenceKey.HIDE_PLAYED_IN_LATEST,
                 AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW,
             ),

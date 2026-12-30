@@ -584,6 +584,7 @@ private fun BoxScope.PlayerOverlays(
             }
             PlayerTopBar(
                 state = state,
+                timeline = timeline,
                 buttons = focus.menuButtons,
                 onCommand = onCommand,
                 onReach = { topReach = it },

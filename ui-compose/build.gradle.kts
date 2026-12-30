@@ -45,6 +45,8 @@ kotlin {
             api(libs.navigation3.ui)
             // D-pad, remote and keyboard focus (kmp-kit's compose-focus).
             implementation(libs.edde746.compose.focus)
+            // The app in view or not (the player's clock).
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
             // Posters and backgrounds through the app's HttpClient (AppGraph.http).
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)

@@ -75,8 +75,8 @@ data class ConfirmToggle(val title: String, val description: String, val checked
 
 /**
  * The profile picker ([Route.ProfilePicker]): [loading] until the profiles are read, then the tiles (empty: No profiles
- * available) and Add profile. [switching] covers it with "Switching profile…" once the switch is past its PIN.
- * [message] is a snackbar to show once ([ProfilePickerStore.messageShown]); [confirm] a dialog.
+ * available) and Add profile. [message] is a snackbar to show once ([ProfilePickerStore.messageShown]); [confirm] a
+ * dialog.
  */
 data class ProfilePickerUiState(
     val required: Boolean,
@@ -84,7 +84,6 @@ data class ProfilePickerUiState(
     val manage: Boolean = false,
     val loading: Boolean = true,
     val tiles: List<ProfileTileUi> = emptyList(),
-    val switching: Boolean = false,
     val message: String? = null,
     val confirm: ConfirmUi? = null,
     /** The link that switches to a profile ("Show profile link"), as a QR code and text; null while none shows. */
@@ -108,7 +107,8 @@ data class ProfileLinkUi(val url: String, val hint: String = T.deepLinks.profile
 /**
  * The profile picker. A tap switches (a PIN asked through [pins]); a required pick can't be left except by leaving
  * the app. Manage and Delete of another PIN-protected local profile ask its PIN first; Sign out removes a Plex account
- * with its Home users. Every action is off while switching and in a required pick.
+ * with its Home users. Every action is off while its switch runs (the app's cover,
+ * [com.edde746.plezy.app.ProfileSession.covered], shows it) and in a required pick.
  */
 class ProfilePickerStore(
     private val route: Route.ProfilePicker,
@@ -125,11 +125,11 @@ class ProfilePickerStore(
     private var pendingConfirm: (suspend (toggled: Boolean) -> Unit)? = null
     private var byId: Map<String, Profile> = emptyMap()
     private var storedById: Map<String, StoredConnection> = emptyMap()
-    private val selecting = MutableStateFlow(false)
+    private var selecting = false
 
     /**
      * The tiles' order as a switch began, kept once it succeeds: the profile switched to, now the one used last, would
-     * otherwise jump to the front under "Switching profile…" before the picker closes.
+     * otherwise jump to the front before the picker closes.
      */
     private var switchOrder: List<String>? = null
 
@@ -142,28 +142,29 @@ class ProfilePickerStore(
                 profiles.active,
                 profiles.hydrated,
                 combine(connections.observe(), bindings.observeAll(), profiles.plexHomeUsers, ::Triple),
-                profileSwitchBusy(selecting, profiles, pins),
-            ) { all, active, hydrated, (stored, rows, homeUsers), switching ->
+            ) { all, active, hydrated, (stored, rows, homeUsers) ->
                 byId = all.associateBy { it.id }
-                val tiles = all.map { tile(it, active, stored, rows, homeUsers) }
-                Triple(!hydrated, tiles, switching)
-            }.collect { (loading, tiles, switching) ->
+                !hydrated to all.map { tile(it, active, stored, rows, homeUsers) }
+            }.collect { (loading, tiles) ->
                 val ordered = switchOrder?.let { ids -> tiles.sortedBy { tile -> ids.indexOf(tile.id).takeIf { it >= 0 } ?: ids.size } } ?: tiles
-                mutableState.value = mutableState.value.copy(loading = loading, tiles = ordered, switching = switching)
+                mutableState.value = mutableState.value.copy(loading = loading, tiles = ordered)
             }
         }
     }
 
-    /** Switches to profile [id]; on success the picker closes (a required pick enters the app, the picker busy until then). */
+    /** Switches to profile [id]; on success the picker closes (a required pick enters the app). */
     fun select(id: String) {
         val profile = byId[id] ?: return
-        if (selecting.value || (profile.id == profiles.active.value?.id && !route.required)) return
-        selecting.value = true
+        if (selecting || (profile.id == profiles.active.value?.id && !route.required)) return
+        selecting = true
         switchOrder = mutableState.value.tiles.map { it.id }
         scope.launch {
             try {
                 val result = try {
-                    profiles.switchProfile(profile, pins::ask)
+                    // The picker closes under the switch's cover, so it isn't seen again on its way out.
+                    profiles.switchProfile(profile, pins::ask, beforeSwitch = {}) { result ->
+                        if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -174,16 +175,15 @@ class ProfilePickerStore(
                 mutableState.value = mutableState.value.copy(
                     message = profileSwitchFailure(result, profile),
                 )
-                if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
             } finally {
-                selecting.value = false
+                selecting = false
             }
         }
     }
 
     fun act(id: String, action: ProfileAction) {
         val profile = byId[id] ?: return
-        if (mutableState.value.switching || route.required) return
+        if (selecting || route.required) return
         scope.launch {
             when (action) {
                 ProfileAction.MANAGE -> if (verifyForAction(profile)) host.open(Route.ProfileDetail(profile.id))
@@ -233,7 +233,7 @@ class ProfilePickerStore(
     }
 
     fun addProfile() {
-        if (!mutableState.value.switching) host.open(Route.AddProfile)
+        if (!selecting) host.open(Route.AddProfile)
     }
 
     /** Back: a required pick at the bottom leaves the app. */
@@ -400,6 +400,7 @@ internal fun profileSwitchFailure(result: ProfileSwitchResult, profile: Profile)
     ProfileSwitchResult.SWITCHED, ProfileSwitchResult.CANCELLED -> null
     ProfileSwitchResult.FAILED -> T.errors.failedToSwitchProfile(profile.displayName)
     ProfileSwitchResult.SIGN_IN_REJECTED -> T.errors.failedToSwitchProfileSignIn(profile.displayName)
+    ProfileSwitchResult.NO_SERVER_ADDRESS -> T.serverSelection.noServerAddress
 }
 
 /** After a removal: back to the sign-in when nothing is left, to the required picker when no profile could be made active. */
@@ -853,7 +854,15 @@ class EditConnectionStore(
 
     init {
         scope.launch {
-            val row = connections.get(route.connectionId) ?: return@launch
+            // The certain read: a token the keyring keeps back would be saved over as none.
+            val row = try {
+                connections.getCertain(route.connectionId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("EditConnection", e) { "Reading ${route.connectionId} failed" }
+                null
+            } ?: return@launch
             val conn = row.mediaBrowser() ?: return@launch
             stored = row
             mutableState.value = EditConnectionUiState(

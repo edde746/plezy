@@ -107,7 +107,7 @@ class SortChipTest {
 
     private companion object {
         val FIELDS = listOf(MediaSort("titleSort", "Title"), MediaSort("addedAt", "Date Added", defaultDirection = "desc"), MediaSort("rating", "Rating"))
-        // Two whole lines beside each chip at a phone's width with the test font.
-        const val LONG_TITLE = "Recently Added in TV"
+        // Two whole lines beside each chip at a phone's width, in the desktop's default font: Windows' is narrower.
+        val LONG_TITLE = if (System.getProperty("os.name").startsWith("Windows")) "Recently Added TV Shows" else "Recently Added in TV"
     }
 }

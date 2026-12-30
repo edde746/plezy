@@ -147,9 +147,11 @@ private struct TVTimeline: View {
 
     var body: some View {
         let now = timeline.state
-        // While the video plays the playhead moves on at each frame between the store's reports
-        // (`TimelineState.progressNow`), and the elapsed time under it with it.
-        TimelineView(.animation(paused: now.motion == nil)) { _ in
+        // While the video plays the playhead moves on between the store's reports (`TimelineState.progressNow`), a
+        // point at a time, and the elapsed time under it with it: over a film a point is seconds apart, and a frame at
+        // each refresh in between would draw the same bar again.
+        let point = now.motion.map { now.durationSeconds / max(Double(width), 1) / $0.speed }
+        TimelineView(.animation(minimumInterval: point, paused: now.motion == nil)) { _ in
             content(now)
         }
     }

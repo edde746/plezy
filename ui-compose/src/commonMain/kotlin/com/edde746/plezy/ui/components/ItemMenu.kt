@@ -279,7 +279,8 @@ private class IgnoreHeldSelectNode :
  * text (an addon's or a person's), which takes its direction from its first letter ([contentDirection]). [leading] (a
  * profile's avatar) takes the icon's place everywhere; [trailing] follows the label (a lock). An entry with [children]
  * is a submenu: picking it shows them in its place, under a row back to the menu it is in (on TV the sheet's title and
- * Back); [onClick] is not called. A [keepsOpen] entry (a switch's) leaves the menu open when picked. Not
+ * Back); [onClick] is not called. A child that [startsGroup] follows a divider there (a sort's orders after its
+ * directions). A [keepsOpen] entry (a switch's) leaves the menu open when picked. Not
  * [enabled], it takes no press. [widthOf]: the labels it can change to while the menu is open; its row holds the size
  * of the largest.
  */
@@ -295,6 +296,7 @@ class ItemMenuEntry(
     val leading: (@Composable () -> Unit)? = null,
     val trailing: (@Composable () -> Unit)? = null,
     val children: List<ItemMenuEntry> = emptyList(),
+    val startsGroup: Boolean = false,
     val keepsOpen: Boolean = false,
     val enabled: Boolean = true,
     val widthOf: List<String> = emptyList(),
@@ -544,9 +546,15 @@ private class MenuPages {
         var page = MenuPage(null, sections, probe)
         for (index in path) {
             val entry = page.sections.flatMap { it.entries }.getOrNull(index)?.takeIf { it.children.isNotEmpty() } ?: return MenuPage(null, sections, probe)
-            page = MenuPage(entry, listOf(ItemMenuSection(null, entry.children)), "${page.probe}.${entry.probe ?: index}")
+            page = MenuPage(entry, groups(entry.children), "${page.probe}.${entry.probe ?: index}")
         }
         return page
+    }
+
+    /** A submenu's [children] as sections, a new one at each child that [ItemMenuEntry.startsGroup]. */
+    private fun groups(children: List<ItemMenuEntry>): List<ItemMenuSection> {
+        val starts = children.indices.filter { it == 0 || children[it].startsGroup }
+        return starts.mapIndexed { at, start -> ItemMenuSection(null, children.subList(start, starts.getOrElse(at + 1) { children.size })) }
     }
 }
 
@@ -595,7 +603,7 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
         SideEffect { scope.invalidate() }
     }
     if (desktopApp && !expanded && !closing) return
-    if (hiddenByPicker()) return
+    if (hiddenByCover()) return
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -895,7 +903,9 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * when [selected]; [destructive] in the error colour while not focused. A screen reader hears a [choice] as a radio
  * button, selected or not; an action (an item's menu on TV) as a button, "selected" on the one in effect.
  * Not [enabled], it draws at 38 %. The [current] one of a list (the chapter playing, which its [leading] marks) is
- * bold and selected, without the check. [onLongClick] is the row's second action ([PlezySurface]'s, named
+ * bold and selected, without the check. [bold]: whether [label] is bold (a filter that is set); a row that can turn
+ * bold (not null) keeps the room of its bold label either way, so it never changes its height as it turns.
+ * [onLongClick] is the row's second action ([PlezySurface]'s, named
  * [onLongClickLabel]). [contentLabel], [contentDetail]: whether [label], [detail] is content text (an addon's or a
  * person's), which takes its direction from its first letter ([contentDirection]). On the desktop the row is a
  * pointer's ([DesktopMenuRow] high), as in its dropdowns.
@@ -914,6 +924,7 @@ fun SheetOption(
     contentDetail: Boolean = false,
     enabled: Boolean = true,
     current: Boolean = false,
+    bold: Boolean? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     badge: (@Composable () -> Unit)? = null,
@@ -945,8 +956,17 @@ fun SheetOption(
         ) {
             if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
-                val labelStyle = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
-                Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val plainStyle = MaterialTheme.typography.bodyLarge.let { if (contentLabel) it.contentDirection() else it }
+                val boldStyle = plainStyle.copy(fontWeight = FontWeight.SemiBold)
+                val labelStyle = if (current || bold == true) boldStyle else plainStyle
+                if (bold == null) {
+                    Text(label, style = labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        Text(label, style = labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(label, Modifier.alpha(0f).clearAndSetSemantics {}, style = boldStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (detail != null) {
                     val detailStyle = MaterialTheme.typography.bodySmall
                     Text(

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.movieCard
 import kotlin.test.Test
@@ -42,5 +43,15 @@ class PosterCardSemanticsTest {
         card.performSemanticsAction(SemanticsActions.OnClick)
         card.performSemanticsAction(SemanticsActions.OnLongClick)
         assertEquals(listOf("open", "menu"), pressed)
+    }
+
+    @Test
+    fun anEpisodeCardIsNamedByItsShowAndCaptionAndSaysTheCaptionOnce() = runComposeUiTest {
+        val item = movieCard("e1", "The Show").copy(caption = "S1 E4 · Pilot", captionInLabel = true, watched = true)
+        setContent { TvFrame { PosterCard(item, onClick = {}) } }
+
+        val card = onNodeWithContentDescription("The Show, S1 E4 · Pilot")
+        card.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, T.accessibility.mediaCardWatched))
+        onAllNodes(hasText("S1 E4 · Pilot", substring = true)).assertCountEquals(0)
     }
 }

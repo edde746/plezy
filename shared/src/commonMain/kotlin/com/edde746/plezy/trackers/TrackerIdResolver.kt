@@ -64,6 +64,12 @@ interface TrackerIdResolver {
      */
     suspend fun resolveForRating(item: MediaItem): RatingTarget?
 
+    /**
+     * The last resolution looked in the anime mapping datasets and couldn't load them: the item it resolved lacks its
+     * anime ids because they couldn't be looked up, not because it has none.
+     */
+    val lastLackedAnimeMappings: Boolean get() = false
+
     fun clearCache()
 }
 

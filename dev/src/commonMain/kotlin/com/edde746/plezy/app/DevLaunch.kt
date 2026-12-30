@@ -90,8 +90,8 @@ class DevLaunch private constructor(
      */
     val entry: DevEntry,
     /**
-     * `--dev-plex fixture|expired|<server url>`: plex.tv answered from recorded responses, or by an account owning the
-     * Plex Media Server at that URL ([httpClient]); the real plex.tv without it.
+     * `--dev-plex fixture|expired|no-address|[unnamed=]<server url>`: plex.tv answered from recorded responses, or by an
+     * account owning the Plex Media Server at that URL ([httpClient]); the real plex.tv without it.
      */
     val plex: DevPlex?,
     /**
@@ -200,6 +200,12 @@ class DevLaunch private constructor(
      * on any device or simulator.
      */
     val memoryMegabytes: Int? = null,
+    /**
+     * `--dev-second-profile <url>`: once signed in, a second local profile, "Second" (id `dev-second`), on the first
+     * server's user and a made-up Jellyfin server at this address ([addDevSecondProfile]); a listener there that never
+     * answers holds a switch to it.
+     */
+    val secondProfile: String? = null,
 ) {
     companion object {
         /**
@@ -247,6 +253,7 @@ class DevLaunch private constructor(
             var failDetail: DevDetailFailure? = null
             var failLibrary: DevLibraryFailure? = null
             var memoryMegabytes: Int? = null
+            var secondProfile: String? = null
             val given = linkedSetOf<String>()
             var i = 0
             while (i < args.size) {
@@ -301,6 +308,7 @@ class DevLaunch private constructor(
                     FAIL_DETAIL -> failDetail = read(name, value()) { v -> oneOf(DevDetailFailure.entries, v) }
                     FAIL_LIBRARY -> failLibrary = read(name, value()) { v -> oneOf(DevLibraryFailure.entries, v) }
                     MEMORY -> memoryMegabytes = read(name, value(), ::megabytes)
+                    SECOND_PROFILE -> secondProfile = read(name, value(), ::httpUrl)
                     else -> throw IllegalArgumentException("unknown option $name")
                 }
             }
@@ -318,11 +326,13 @@ class DevLaunch private constructor(
             require(unsyncedWatch == 0 || servers.isNotEmpty()) { "$UNSYNCED_WATCH needs $SERVER: it queues marks for the first server" }
             require(!failingSyncRule || servers.isNotEmpty()) { "$FAILING_SYNC_RULE needs $SERVER: it makes a rule on the first server" }
             require(failLiveTv == null || liveHistory == null) { "$FAIL_LIVE_TV and $LIVE_HISTORY each replace the live TV source: pass one" }
+            require(secondProfile == null || servers.isNotEmpty()) { "$SECOND_PROFILE needs $SERVER: its profile shares the first server's user" }
             return DevLaunch(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
                 revokeToken, serverTasks, noAudio, failLiveTv, liveHistory, unsyncedWatch, failingSyncRule, failDetail, failLibrary, memoryMegabytes,
+                secondProfile,
             )
         }
 
@@ -450,6 +460,7 @@ class DevLaunch private constructor(
         private const val FAIL_DETAIL = "--dev-fail-detail"
         private const val FAIL_LIBRARY = "--dev-fail-library"
         private const val MEMORY = "--dev-memory"
+        private const val SECOND_PROFILE = "--dev-second-profile"
 
         /** The options that take no value. */
         private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO, FAILING_SYNC_RULE)

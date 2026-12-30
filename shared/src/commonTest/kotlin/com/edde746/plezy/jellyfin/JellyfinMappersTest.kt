@@ -5,6 +5,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.MediaStreamKind
 import kotlin.math.abs
 import kotlin.test.Test
@@ -33,7 +34,7 @@ class JellyfinMappersTest {
             {"Id":"abc123","Name":"Inception","OriginalTitle":"Inception","Type":"Movie","Overview":"Dream within a dream.",
              "Taglines":["Your mind is the scene of the crime."],"ProductionYear":2010,"PremiereDate":"2010-07-16T00:00:00.0000000Z",
              "OfficialRating":"PG-13","CommunityRating":8.8,"CriticRating":88,"Genres":["Action","Sci-Fi"],
-             "People":[{"Type":"Actor","Name":"Leo","Id":"p1","PrimaryImageTag":"tag1","Role":"Cobb"},{"Type":"Director","Name":"Christopher Nolan"}],
+             "People":[{"Type":"Actor","Name":"Leo","Id":"p1","PrimaryImageTag":"tag1","Role":"Cobb"},{"Type":"Director","Name":"Christopher Nolan","Id":"p2","Role":"Director","PrimaryImageTag":"tag2"}],
              "Studios":[{"Name":"Warner Bros"}],"ProductionLocations":["United States"],"RunTimeTicks":88800000000,
              "UserData":{"PlayCount":1,"PlaybackPositionTicks":30000000000,"Played":true,"LastPlayedDate":"2026-04-25T20:00:00.0000000Z"},
              "DateCreated":"2025-01-15T10:00:00.0000000Z","DateLastSaved":"2026-03-01T10:00:00.0000000Z",
@@ -59,7 +60,7 @@ class JellyfinMappersTest {
         // CriticRating is the 0–100 Tomatometer; the neutral scale is 0–10.
         assertEquals(listOf(8.8, 8.8), item.ratings?.map { it.value })
         assertEquals(listOf("Action", "Sci-Fi"), item.genres)
-        assertEquals(listOf("Christopher Nolan"), item.directors)
+        assertEquals(listOf(MediaRole("p2", "Christopher Nolan", thumbPath = "/Items/p2/Images/Primary?tag=tag2")), item.directors)
         assertEquals(listOf("United States"), item.countries)
         val role = item.roles!!.single()
         assertEquals("Leo", role.tag)

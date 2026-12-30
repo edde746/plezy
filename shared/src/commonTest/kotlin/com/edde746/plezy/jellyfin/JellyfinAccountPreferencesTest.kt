@@ -49,10 +49,10 @@ class JellyfinAccountPreferencesTest {
     }
 
     @Test
-    fun readMapsAllTenFieldsAndTreatsEmptyLanguageAsAbsent() = runTest {
+    fun readMapsEveryFieldAndTreatsEmptyLanguageAsAbsent() = runTest {
         val account = Account(
             """{"AudioLanguagePreference":"jpn","PlayDefaultAudioTrack":false,"SubtitleLanguagePreference":"","SubtitleMode":"Smart",
-               "RememberAudioSelections":1,"RememberSubtitleSelections":"false","EnableNextEpisodeAutoPlay":"1","DisplayMissingEpisodes":0,
+               "RememberAudioSelections":1,"RememberSubtitleSelections":"false","EnableNextEpisodeAutoPlay":"1",
                "HidePlayedInLatest":true,"DisplayCollectionsView":"0"}""",
             """{"enableRewatchingInNextUp":"true"}""",
         )
@@ -66,7 +66,6 @@ class JellyfinAccountPreferencesTest {
         assertEquals(true, prefs.rememberAudioSelections)
         assertEquals(false, prefs.rememberSubtitleSelections)
         assertEquals(true, prefs.autoPlayNextEpisode)
-        assertEquals(false, prefs.displayMissingEpisodes)
         assertEquals(true, prefs.hidePlayedInLatest)
         assertEquals(false, prefs.displayCollectionsView)
         assertEquals(true, prefs.rewatchingInNextUp)

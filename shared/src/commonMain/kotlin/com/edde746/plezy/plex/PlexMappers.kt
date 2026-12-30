@@ -134,7 +134,7 @@ object PlexMappers {
             userRating = json["userRating"].flexDouble(),
             ratings = plexRatingSources(json),
             genres = json.tagList("Genre"),
-            directors = json.tagList("Director"),
+            directors = directors(json),
             writers = json.tagList("Writer"),
             producers = json.tagList("Producer"),
             countries = json.tagList("Country"),
@@ -186,6 +186,11 @@ object PlexMappers {
             hasTag("Subformat", setOf("compilation")) -> DiscographyGroupKind.COMPILATIONS
             else -> DiscographyGroupKind.ALBUMS
         }
+    }
+
+    /** The `Director` tags as credits without a role; a bare string is a name without an id. */
+    private fun directors(json: JsonObject): List<MediaRole>? = (json["Director"] as? JsonArray)?.mapNotNull { entry ->
+        if (entry is JsonObject) role(entry)?.copy(role = null) else entry.stringOrNull()?.let { MediaRole(tag = it) }
     }
 
     /** A credit; null without a name. */

@@ -82,6 +82,7 @@ class FakePlexClient(
     private val onAnother: (FakePlexClient) -> Unit,
 ) : FakeMediaBackend(serverId, BackendKind.PLEX),
     PlexServerClient {
+    override var serverName: String? = "Server $serverId"
     var endpoints: List<String> = emptyList()
     var language: String? = null
     var plexTvUser: PlexTvUser? = null

@@ -143,15 +143,24 @@ import kotlinx.coroutines.launch
  * as it opened, or, when that control is gone, to the control nearest its place on its screen; never to the navigation.
  */
 internal class OverlayHost {
-    /** A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. */
-    class Entry(val open: () -> Boolean, val overPicker: Boolean, val content: @Composable () -> Unit)
+    /**
+     * A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. [overPicker]: it
+     * stays up over the profile picker ([pickerCovers]); [overCover]: over the app's [cover] (a PIN).
+     */
+    class Entry(val open: () -> Boolean, val overPicker: Boolean, val overCover: Boolean, val content: @Composable () -> Unit)
 
     val entries = mutableStateListOf<Entry>()
 
-    /** The newest dialog or sheet still open, the one on top; null: none covers the app. */
-    val covering: Entry? get() = entries.lastOrNull { it.open() && shows(it) }
+    /**
+     * What covers the whole app ([AppCover]), under the dialogs that show over it ([Entry.overCover]); the others are
+     * gone while it is up, unanswered, as under the picker.
+     */
+    var cover by mutableStateOf<Entry?>(null)
 
-    fun shows(entry: Entry): Boolean = !pickerCovers || entry.overPicker
+    /** The newest dialog or sheet still open, the one on top, else the [cover]; null: none covers the app. */
+    val covering: Entry? get() = entries.lastOrNull { it.open() && shows(it) } ?: cover
+
+    fun shows(entry: Entry): Boolean = (!pickerCovers || entry.overPicker) && (cover == null || entry.overCover)
 
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
@@ -164,7 +173,7 @@ internal class OverlayHost {
 
     /**
      * The profile picker covers the app: the dialogs, sheets and menus that aren't its own are gone until a profile is
-     * picked ([hiddenByPicker]), unanswered, as closing one can be an answer (a cancelled download's deletes it).
+     * picked ([hiddenByCover]), unanswered, as closing one can be an answer (a cancelled download's deletes it).
      */
     var pickerCovers by mutableStateOf(false)
 
@@ -177,9 +186,18 @@ internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
 /** The profile picker's own UI, and what isn't any profile's (a cast's pairing question): its dialogs stay up over the picker. */
 internal val LocalOverPicker = staticCompositionLocalOf { false }
 
-/** The profile picker covers the menu composed here, which a window of its own would draw over it ([OverlayHost.pickerCovers]). */
+/** A PIN asked: its dialog shows over the app's cover ([AppCover]), which keeps every other dialog away. */
+internal val LocalOverCover = staticCompositionLocalOf { false }
+
+/**
+ * The profile picker ([OverlayHost.pickerCovers]) or the app's cover ([OverlayHost.cover]) covers the menu composed
+ * here, which a window of its own would draw over it.
+ */
 @Composable
-internal fun hiddenByPicker(): Boolean = LocalOverlayHost.current?.pickerCovers == true && !LocalOverPicker.current
+internal fun hiddenByCover(): Boolean {
+    val host = LocalOverlayHost.current ?: return false
+    return host.pickerCovers && !LocalOverPicker.current || host.cover != null && !LocalOverCover.current
+}
 
 /**
  * [content] with its dialogs and sheets drawn over all of it, newest on top, and the [TopOverlay]s over those. Placed
@@ -200,12 +218,16 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
                 .pointerInput(host) { mouseBackButton { host.mouseBack?.invoke() } },
             overlays = {
                 val covering = host.covering
+                host.cover?.let { cover ->
+                    key(cover) { Box(if (cover === covering) Modifier else Modifier.clearAndSetSemantics { }) { cover.content() } }
+                }
                 for (entry in host.entries) {
                     if (host.shows(entry)) key(entry) {
                         Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
-                for (top in host.tops) key(top) { top() }
+                // The screens' messages over their sheets: theirs, so not over the app's cover.
+                if (host.cover == null) for (top in host.tops) key(top) { top() }
             },
         ) { content() }
     }
@@ -242,11 +264,50 @@ private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (
     val current = rememberUpdatedState(overlay)
     val colors = rememberUpdatedState(LocalPlezyColors.current)
     val overPicker = LocalOverPicker.current
+    val overCover = LocalOverCover.current
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        val entry = OverlayHost.Entry(open, overPicker) { ColorsTheme(colors.value) { current.value(pass.value) } }
+        val entry = OverlayHost.Entry(open, overPicker, overCover) { ColorsTheme(colors.value) { current.value(pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
+    }
+}
+
+/**
+ * Covers the whole app, opaque, with [content] in its middle, while this is composed: the dialogs, sheets and menus
+ * under it are gone meanwhile, unanswered, but for those asked over it ([LocalOverCover]: a PIN), which show on top.
+ * Nothing under it takes a touch, a key (the D-pad, a controller's, Escape), Back or focus, nor reaches a screen reader:
+ * it holds focus and takes them all.
+ */
+@Composable
+internal fun AppCover(probe: String, content: @Composable () -> Unit) {
+    val host = checkNotNull(LocalOverlayHost.current) { "The app's cover needs the overlay host" }
+    val hold = remember { FocusRequester() }
+    val layer = rememberFocusLayerState(modal = true, initialFocus = hold)
+    val current = rememberUpdatedState(content)
+    val colors = rememberUpdatedState(LocalPlezyColors.current)
+    DisposableEffect(host) {
+        val entry = OverlayHost.Entry({ true }, overPicker = true, overCover = true) {
+            ColorsTheme(colors.value) {
+                // Under the system bars too, where the screens under it reach.
+                Box(Modifier.fillMaxSize().beyond(WindowInsets.appArea).background(PlezyColors.Background))
+                FocusLayer(layer) {
+                    SystemBackHandler {}
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+                            .focusRequester(hold)
+                            .focusable()
+                            .onKeyEvent { true }
+                            .layoutProbe(probe, reportsFocus = false),
+                        contentAlignment = Alignment.Center,
+                    ) { current.value() }
+                }
+            }
+        }
+        host.cover = entry
+        onDispose { if (host.cover === entry) host.cover = null }
     }
 }
 

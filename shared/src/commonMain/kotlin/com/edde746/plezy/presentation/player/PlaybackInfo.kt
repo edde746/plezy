@@ -276,10 +276,13 @@ internal object PlaybackInfo {
     private fun decoder(hwdec: String): String =
         if (hwdec.isBlank() || hwdec == "no") T.player.info.softwareDecoder else T.player.info.hardwareDecoder(CodecNames.hardwareDecoder(hwdec))
 
-    /** "3 (decoder 1)": frames the output dropped, then the decoder's. */
+    /**
+     * "3 (decoder 1)": frames the output dropped, then the decoder's. "— (decoder 1)" where the output can't tell which
+     * frames the display missed (Android 11 and older).
+     */
     private fun droppedFrames(stats: PlaybackStats): String {
-        val output = stats.droppedFrames ?: return UNKNOWN
-        return T.player.info.droppedFramesValue(output.toString(), (stats.decoderDroppedFrames ?: 0).toString())
+        if (stats.droppedFrames == null && stats.decoderDroppedFrames == null) return UNKNOWN
+        return T.player.info.droppedFramesValue(stats.droppedFrames?.toString() ?: UNKNOWN, (stats.decoderDroppedFrames ?: 0).toString())
     }
 
     /** "+12 ms", "−3 ms", "0 ms": the A/V sync correction so far, in whole milliseconds. */

@@ -127,7 +127,6 @@ struct HomeUserMenu: View {
         }
         .modifier(ChipStyle())
         .menuIndicator(.hidden)
-        .disabled(state.switching)
         .accessibilityLabel(name)
         .accessibilityIdentifier("home.userMenu")
     }
@@ -201,7 +200,7 @@ struct ServerTasksButton: View {
                     panel().toast(app.serverTasks.state.message, id: "home.serverTasks.message", isError: true) { store.messageShown() }
                 }
                 #else
-                chip.popover(isPresented: open, arrowEdge: .bottom, content: panel)
+                chip.statePresentation(open) { base, shown in base.popover(isPresented: shown, arrowEdge: .bottom, content: panel) }
                 #endif
             }
         }

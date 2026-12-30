@@ -748,6 +748,7 @@
     "favorited": "已收藏",
     "saved": "已保存",
     "notAvailable": "未找到匹配项",
+    "notLoaded": "无法加载评分",
     "noConnectedServices": "在设置中连接服务，即可在此评分。"
   },
   "accessibility": {
@@ -1114,8 +1115,6 @@
       "onlyForced": "仅强制字幕",
       "onlyNonForced": "仅非强制字幕"
     },
-    "displayMissingEpisodes": "显示缺失单集",
-    "displayMissingEpisodesDescription": "列出服务器知道但没有对应文件的单集。",
     "hidePlayedInLatest": "在“最新”中隐藏已观看项目",
     "hidePlayedInLatestDescription": "将你已经看过的项目从服务器的“最新”列表中移除。",
     "displayCollectionsView": "显示合集视图",
@@ -1217,6 +1216,8 @@
     "analysisStarted": "已开始分析“${title}”",
     "failedToAnalyze": "无法分析媒体库：${error}",
     "noLibrariesFound": "未找到媒体库",
+    "sessionExpiredOne": "请重新登录 ${name}，以查看其媒体库。",
+    "sessionExpiredMany": "请重新登录 ${names}，以查看它们的媒体库。",
     "allLibrariesHidden": "所有媒体库已隐藏",
     "hiddenLibrariesCount": "已隐藏的媒体库 (${count})",
     "thisLibraryIsEmpty": "此媒体库为空",
@@ -1291,6 +1292,7 @@
       "criticRating": "影评人评分",
       "userRating": "用户评分",
       "datePlayed": "播放日期",
+      "dateViewed": "观看日期",
       "playCount": "播放次数",
       "productionYear": "制作年份",
       "runtime": "时长",
@@ -1356,7 +1358,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",
-    "failedToLoadServers": "无法加载服务器：${error}"
+    "failedToLoadServers": "无法加载服务器：${error}",
+    "noServerAddress": "Plex 列出了你的服务器，但没有 Plezy 可用的地址。请在 Plex 中检查“远程访问”和“Custom server access URLs”，然后重启服务器。"
   },
   "hubDetail": {
     "title": "标题",
@@ -1372,7 +1375,8 @@
   },
   "startup": {
     "failedTitle": "Plezy 无法启动",
-    "windowFailed": "Plezy 无法打开其窗口。在 Linux 上需要 Wayland 会话，在 Windows 上则需要支持 Direct3D 12 的显卡。",
+    "windowFailedLinux": "Plezy 无法打开其窗口。需要 Wayland 会话。",
+    "windowFailedWindows": "Plezy 无法打开其窗口。需要支持 Direct3D 12 的显卡。",
     "failedBody": "启动过程中出现问题。以下详情指出了失败的原因。",
     "phaseLabel": "步骤",
     "copyDetails": "复制详情",

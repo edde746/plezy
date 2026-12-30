@@ -61,7 +61,8 @@ import kotlinx.coroutines.launch
  * confirms; [onReset] starts the app again when it's done, and a failure says so here.
  *
  * When the earlier releases' data couldn't be imported for good, it offers to start without that data after Retry
- * ([onSkipImport]), once the user confirms.
+ * ([onSkipImport]), once the user confirms. When the stored sign-ins couldn't be read, it offers the sign-in
+ * ([onSignInAgain]) after Retry.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Suppress("DEPRECATION")
@@ -71,6 +72,7 @@ fun StartupFailureScreen(
     onRetry: () -> Unit,
     onReset: (suspend () -> Unit)? = null,
     onSkipImport: (() -> Unit)? = null,
+    onSignInAgain: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     val retry = remember { FocusRequester() }
@@ -133,6 +135,12 @@ fun StartupFailureScreen(
                         enabled = !resetting,
                     )
                     if (fault == DataFault.NEWER) resetButton()
+                    if (onSignInAgain != null) {
+                        PlezyButton(
+                            T.connections.signInAgain, onSignInAgain, Modifier.layoutProbe("startup.signInAgain"),
+                            icon = PlezyIcons.ArrowForward,
+                        )
+                    }
                     if (onSkipImport != null) {
                         PlezyButton(
                             T.startup.skipImport, { confirmingSkip = true }, Modifier.layoutProbe("startup.skipImport"),

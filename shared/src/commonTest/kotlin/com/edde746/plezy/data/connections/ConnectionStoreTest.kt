@@ -5,6 +5,7 @@ import com.edde746.plezy.data.testData
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
+import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
 import kotlinx.coroutines.flow.first
@@ -108,10 +109,23 @@ class ConnectionStoreTest {
     fun aPlexAccountWhoseServerLacksARequiredFieldIsLeftOutBesideAValidSibling() = runTest {
         store.upsert(jellyfin("good"))
         val valid = plex("p")
-        val nameless = JsonObject((valid.config["servers"] as JsonArray).single().jsonObject - "name")
-        store.upsert(valid.copy(id = "nameless", config = JsonObject(valid.config + ("servers" to JsonArray(listOf(nameless))))))
+        val broken = JsonObject((valid.config["servers"] as JsonArray).single().jsonObject - "connections")
+        store.upsert(valid.copy(id = "broken", config = JsonObject(valid.config + ("servers" to JsonArray(listOf(broken))))))
         assertEquals(listOf("good"), store.list().map { it.id })
-        assertNull(store.get("nameless"))
+        assertNull(store.get("broken"))
+    }
+
+    @Test
+    fun storedPlexServersWithoutANameReadEachUnderItsOwnId() = runTest {
+        val valid = plex("p")
+        val server = (valid.config["servers"] as JsonArray).single().jsonObject
+        val first = JsonObject(server + ("name" to JsonPrimitive("")))
+        val second = JsonObject(server - "name" + ("clientIdentifier" to JsonPrimitive("server-2")))
+        store.upsert(valid.copy(config = JsonObject(valid.config + ("servers" to JsonArray(listOf(first, second))))))
+
+        val names = mapOf("server-p" to "Plex Media Server", "server-2" to "Plex Media Server")
+        assertEquals(names, store.get("p")!!.plexAccount()!!.servers.associate { it.clientIdentifier to it.name })
+        assertEquals(names, store.observeSummaries().first().single().serverNames)
     }
 
     @Test

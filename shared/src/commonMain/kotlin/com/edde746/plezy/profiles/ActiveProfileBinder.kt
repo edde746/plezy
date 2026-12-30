@@ -1,5 +1,6 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
@@ -11,6 +12,7 @@ import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.plex.tv.PlexHomeSwitchResult
 import com.edde746.plezy.plex.tv.PlexHomeSwitchStatus
+import com.edde746.plezy.plex.tv.PlexNoServerAddressException
 import com.edde746.plezy.plex.tv.switchPlexHomeUserWithPin
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.Connectivity
@@ -41,12 +43,13 @@ import kotlin.time.Duration.Companion.seconds
  * before the binder's first bind, while the servers aren't the profile's yet); then [succeeded] tells whether the
  * profile got what it needs (a local profile without connections succeeds with no servers). A failed bind is
  * [connectivityOnlyFailure] when the profile expected servers, reached none, and none refused it: offline, not
- * signed out.
+ * signed out; and [noServerAddress] when plex.tv listed servers of the profile, none with a usable address.
  */
 data class ProfileBindState(
     val binding: Boolean = false,
     val succeeded: Boolean = true,
     val connectivityOnlyFailure: Boolean = false,
+    val noServerAddress: Boolean = false,
     val bound: Boolean = false,
     /** The last bind connected nothing: the servers wait for the profile picker. */
     val awaitsPick: Boolean = false,
@@ -103,6 +106,7 @@ class ActiveProfileBinder(
     // The profile whose last bind failed: a passive change never retries it, as that could ask for a PIN unprompted.
     private var lastFailedProfileId: String? = null
     private var lastFailureConnectivityOnly = false
+    private var lastFailureNoServerAddress = false
     private var awaitsPick = false
     private var pendingRebind = false
     private var pendingSameIdRebind = false
@@ -240,8 +244,8 @@ class ActiveProfileBinder(
 
     private fun markBindingFinished(success: Boolean) {
         state.value = ProfileBindState(
-            binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly, bound = true, awaitsPick = awaitsPick,
-            profileId = bindingProfileId,
+            binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly,
+            noServerAddress = !success && lastFailureNoServerAddress, bound = true, awaitsPick = awaitsPick, profileId = bindingProfileId,
         )
     }
 
@@ -278,6 +282,7 @@ class ActiveProfileBinder(
         plexBindTokens.clear()
         var success = false
         lastFailureConnectivityOnly = false
+        lastFailureNoServerAddress = false
         awaitsPick = false
         var attemptedProfileId: String? = null
         var swept = false
@@ -301,7 +306,7 @@ class ActiveProfileBinder(
             }
             hasTriedBind = true
             Log.i(TAG) { "Binding ${profile.displayName} (${profile.id})" }
-            val alreadyOnline = manager.registeredServerIds.filterTo(HashSet(), manager::isServerOnline)
+            val bind = manager.beginBind()
             val joinRows = bindings.listForProfile(profile.id)
             val connectionsById = connections.list().associateBy { it.id }
             if (!isCurrentBind(profile.id, generation)) return false
@@ -340,7 +345,7 @@ class ActiveProfileBinder(
                 }
             }
 
-            if (visible.isEmpty()) manager.awaitFirstConnect(expected)
+            if (visible.isEmpty()) manager.awaitFirstConnect(expected, bind)
             if (!isCurrentBind(profile.id, generation)) return false
 
             // Read before the sweep: removing a server forgets its refusal.
@@ -351,8 +356,8 @@ class ActiveProfileBinder(
                 manager.removeServer(serverId)
             }
             swept = true
-            // One whose connect outlasted its own bind may have come online while the others were still at theirs.
-            expected.filterTo(visible) { it !in alreadyOnline && it in manager.registeredServerIds && it !in refused && manager.isServerOnline(it) }
+            // One whose attempt outlasted its own bind may have answered while the others were still at theirs.
+            manager.answeredServerIds(expected, bind).filterTo(visible) { it in manager.registeredServerIds }
             manager.setServerOrder(expected.toList())
             servers.setExpectedVisibleServerIds(expected)
             servers.setVisibleServerIds(visible)
@@ -360,7 +365,10 @@ class ActiveProfileBinder(
             // by these very probes.
             manager.retryOfflinePlexServers()
             success = (profile is LocalProfile && !localWithRows) || visible.isNotEmpty()
-            if (!success) lastFailureConnectivityOnly = expected.isNotEmpty() && expected.none { it in refused }
+            if (!success) {
+                lastFailureConnectivityOnly = expected.isNotEmpty() && expected.none { it in refused }
+                lastFailureNoServerAddress = results.any { it.noServerAddress }
+            }
             if (success) hasBoundOnce = true
         } catch (e: CancellationException) {
             throw e
@@ -511,6 +519,7 @@ class ActiveProfileBinder(
             visible = results.flatMapTo(HashSet()) { it.visible },
             expected = expected + results.flatMap { it.expected },
             discovered = results.fold(emptyMap()) { all, result -> all + result.discovered },
+            noServerAddress = results.any { it.noServerAddress },
         )
     }
 
@@ -645,15 +654,16 @@ class ActiveProfileBinder(
                 }
                 FetchStatus.TRANSIENT_FAILURE -> {
                     Log.w(TAG, outcome.error) { "plex.tv couldn't be reached for $profileLabel: using the stored servers" }
+                    val noServerAddress = outcome.error is PlexNoServerAddressException
                     if (optimistic != null) {
                         if (optimistic.visible.isNotEmpty()) markUsed?.invoke()
-                        return optimistic
+                        return optimistic.copy(noServerAddress = noServerAddress)
                     }
                     val compatible = cachedServersCompatibleWith(account, token, profileLabel)
                     val result = connectFromServers(account, user, compatible, profileLabel, profileId)
                     if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
                     if (result.visible.isNotEmpty()) markUsed?.invoke()
-                    return result
+                    return result.copy(noServerAddress = noServerAddress)
                 }
                 FetchStatus.CANCELLED -> return BindResult.EMPTY
                 FetchStatus.FAILURE -> {
@@ -808,11 +818,11 @@ class ActiveProfileBinder(
     }
 
     private suspend fun bindMediaBrowser(connection: JellyfinConnection, profileId: String, generation: Int): BindResult {
-        val online = manager.addMediaBrowserConnection(connection)
+        val health = manager.addMediaBrowserConnection(connection)
         val serverId = connection.serverId
         if (!isCurrentBind(profileId, generation)) return BindResult(emptySet(), setOf(serverId))
         // A refusing server stays visible, so its banner shows instead of the server vanishing.
-        if (online || serverId in manager.refusedServerIds) return BindResult.visible(setOf(serverId))
+        if (health != null && health != HealthStatus.OFFLINE) return BindResult.visible(setOf(serverId))
         return BindResult(emptySet(), setOf(serverId))
     }
 
@@ -842,6 +852,8 @@ class ActiveProfileBinder(
         val expected: Set<ServerId>,
         // Fresh server lists by Plex account id, from this bind's plex.tv answers.
         val discovered: Map<String, Set<ServerId>> = emptyMap(),
+        // plex.tv listed servers, none with a usable address.
+        val noServerAddress: Boolean = false,
     ) {
         companion object {
             val EMPTY = BindResult(emptySet(), emptySet())

@@ -604,7 +604,7 @@ private final class BackgroundWatch: NSObject {
     private func sample() {
         guard let store else { return }
         let state = store.state.value
-        let position = store.timeline.value.positionSeconds
+        let position = store.playhead.value.positionSeconds
         if from == nil { from = position }
         to = position
         samples += 1

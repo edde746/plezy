@@ -882,14 +882,14 @@ final class HomeLibrariesTests: PlezyUITestCase {
 
         XCUIRemote.shared.press(.right)
         XCUIRemote.shared.press(.right)
-        guard waitUntil(3, { focusedCard(within: 1)?.label == "Second Show" }), let episode = focusedCard(within: 1)?.identifier else {
+        guard waitUntil(3, { focusedCard(within: 1)?.label.hasPrefix("Second Show, ") == true }), let episode = focusedCard(within: 1)?.identifier else {
             return fail("Right doesn't reach Second Show's card: \(continueWatching())")
         }
         try records.set("Pilot", seconds: 0, played: true, ago: -120)
         backToTheFront()
         let replaced = waitUntil(30) {
             guard let focused = focusedCard(within: 1) else { return false }
-            return !element(episode).exists && focused.label == "Second Show" && focused.identifier != episode
+            return !element(episode).exists && focused.label.hasPrefix("Second Show, ") && focused.identifier != episode
         }
         shot("continue watching replaced")
         if !replaced { fail("focus didn't move to the show's next episode as the watched one left: \(continueWatching())") }
@@ -941,12 +941,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
     #endif
 
-    /// Continue Watching's card titles, left to right.
+    /// Continue Watching's card titles, left to right: an episode card's label goes on with its caption.
     private func continueWatching() -> [String] {
         let cards = element("hub.continue_watching").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")).allElementsBoundByIndex
         var seen = Set<String>()
-        return cards.filter { seen.insert($0.identifier).inserted }.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+        return cards.filter { seen.insert($0.identifier).inserted }.sorted { $0.frame.minX < $1.frame.minX }
+            .map { $0.label.components(separatedBy: ", ").first ?? $0.label }
     }
 
     #if os(tvOS)

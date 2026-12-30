@@ -486,6 +486,16 @@ class PlaybackInfoTest {
     }
 
     @Test
+    fun anOutputThatCantCountItsDropsLeavesTheDecodersCount() {
+        fun dropped(output: Long?, decoder: Long?) =
+            sections(EngineState(loaded = true, stats = PlaybackStats(droppedFrames = output, decoderDroppedFrames = decoder)))
+                .row(InfoSectionId.PERFORMANCE, "Dropped frames")
+        assertEquals("— (decoder 1)", dropped(output = null, decoder = 1))
+        assertEquals("— (decoder 0)", dropped(output = null, decoder = 0))
+        assertEquals("—", dropped(output = null, decoder = null))
+    }
+
+    @Test
     fun theRenderRateAndTheAvSyncAreMpvsOwnMeasures() {
         fun performance(properties: Map<String, String>) = mpv(properties).single { it.id == InfoSectionId.PERFORMANCE }.rows.take(2).map { it.value }
         assertEquals(listOf("23.98", "−12 ms"), performance(mapOf("estimated-vf-fps" to "23.976", "total-avsync-change" to "-0.012")))

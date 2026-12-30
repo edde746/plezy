@@ -293,7 +293,10 @@ fun libraryFilterValues(libraries: List<DownloadedLibrary>, serverNameOf: (Strin
  */
 data class DownloadsLibrarySection(val key: String, val title: String, val subtitle: String?, val items: List<MediaItem>)
 
-/** [items] in library sections by title (then key); [serverNameOf] names a server when an item doesn't. */
+/**
+ * [items] in library sections by title (then key); [serverNameOf] names a server as it is called now, the item's own
+ * name for it (from when it was downloaded) one that is gone.
+ */
 fun bucketDownloadsByLibrary(items: List<MediaItem>, serverNameOf: (String) -> String?): List<DownloadsLibrarySection> {
     val buckets = LinkedHashMap<String, MutableList<MediaItem>>()
     for (item in items) buckets.getOrPut(downloadLibraryFilterValue(item.serverId, item.libraryId)) { mutableListOf() } += item
@@ -301,7 +304,7 @@ fun bucketDownloadsByLibrary(items: List<MediaItem>, serverNameOf: (String) -> S
     return buckets.map { (key, bucket) ->
         val first = bucket.first()
         val libraryTitle = bucket.firstNotNullOfOrNull { it.libraryTitle }
-        val serverName = first.serverId?.let { first.serverName ?: serverNameOf(it) }
+        val serverName = first.serverId?.let { serverNameOf(it) ?: first.serverName }
         DownloadsLibrarySection(
             key = key,
             title = libraryTitle ?: serverName ?: T.downloads.unknownLibrary,

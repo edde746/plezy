@@ -328,7 +328,9 @@ object AppSettings {
     val defaultVideoZoom = double("default_video_zoom", 1.0, R_E, VIDEO_ZOOM_RANGE, clamp = true)
     val playbackSpeedScope = setting("playback_speed_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
     val shaderPresetScope = setting("shader_preset_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
-    val boxFitScope = setting("box_fit_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
+
+    /** Per title: a fill that suits one film crops the next, whose picture has another shape. */
+    val boxFitScope = setting("box_fit_scope", PlayerSettingScope.TITLE, PlayerSettingScope.serializer(), R_E)
 
     /** Zoom was the session's only before it could be kept, hence [PlayerSettingScope.OFF]. */
     val videoZoomScope = setting("video_zoom_scope", PlayerSettingScope.OFF, PlayerSettingScope.serializer(), R_E)

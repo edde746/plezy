@@ -15,6 +15,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomPlayerType
 import com.edde746.plezy.settings.ExternalPlayerChoice
 import com.edde746.plezy.settings.GridSpacing
+import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.StartupSection
 import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.settings.ContinueWatchingAction
@@ -40,8 +41,9 @@ import kotlin.time.Duration.Companion.seconds
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
  * `force_skip_marker_fallback`, `download_on_wifi_only`) take
  * `true` or `false`, the Buffer Size (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
- * player's fit (`default_box_fit_mode`), audio channels (`audio_channel_limit`), Dolby Vision conversion
- * (`dv_conversion_mode`) and the default quality (`default_quality_preset`) a value by name (`default_box_fit_mode=cover`,
+ * player's fit (`default_box_fit_mode`, every title's with `box_fit_scope=global`), audio channels
+ * (`audio_channel_limit`), Dolby Vision conversion (`dv_conversion_mode`) and the default quality
+ * (`default_quality_preset`) a value by name (`default_box_fit_mode=cover`,
  * `audio_channel_limit=stereo`, `dv_conversion_mode=hevc_strip`, `default_quality_preset=p720_4mbps`), the subtitle style
  * (`subtitle_*`, `sub_ass_override`) a value of the setting: a
  * whole number within its range, `true` or `false`, a colour as `#RRGGBB` or a choice by name
@@ -80,9 +82,9 @@ sealed interface DevSetting {
     }
 
     /**
-     * A subtitle style setting (`subtitle_*`), a player choice (`default_box_fit_mode`, `audio_channel_limit`), the
-     * watch-together relay (`watch_party_relay_url`) or the external player (`selected_external_player`), [stored] as
-     * [value] gives it.
+     * A subtitle style setting (`subtitle_*`), a player choice (`default_box_fit_mode`, `box_fit_scope`,
+     * `audio_channel_limit`), the watch-together relay (`watch_party_relay_url`) or the external player
+     * (`selected_external_player`), [stored] as [value] gives it.
      */
     data class Value<T>(val setting: DeviceSetting<T>, val stored: T, override val value: String) : DevSetting {
         override val key: String get() = setting.key
@@ -246,7 +248,7 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
 )
 
 private val DEV_VALUE_KEYS: List<String> = listOf(
-    AppSettings.defaultBoxFitMode, AppSettings.audioChannelLimit, AppSettings.audioPassthrough,
+    AppSettings.defaultBoxFitMode, AppSettings.boxFitScope, AppSettings.audioChannelLimit, AppSettings.audioPassthrough,
     AppSettings.subtitleFontSize, AppSettings.subtitleTextColor, AppSettings.subtitleBorderSize, AppSettings.subtitleBorderColor,
     AppSettings.subtitleBackgroundColor, AppSettings.subtitleBackgroundOpacity, AppSettings.hdrSubtitleBrightness, AppSettings.subtitleBold, AppSettings.subtitleItalic,
     AppSettings.subAssOverride, AppSettings.subtitlePosition, AppSettings.subtitleUseMargins, AppSettings.deinterlaceMode,
@@ -289,6 +291,7 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
     )
     return when (key) {
         AppSettings.defaultBoxFitMode.key -> named(AppSettings.defaultBoxFitMode, VideoFit.entries)
+        AppSettings.boxFitScope.key -> named(AppSettings.boxFitScope, PlayerSettingScope.entries)
         AppSettings.audioChannelLimit.key -> named(AppSettings.audioChannelLimit, AudioChannels.entries)
         AppSettings.dvConversionMode.key -> named(AppSettings.dvConversionMode, DolbyVisionConversion.entries)
         AppSettings.defaultQualityPreset.key -> named(AppSettings.defaultQualityPreset, TranscodeQualityPreset.entries)

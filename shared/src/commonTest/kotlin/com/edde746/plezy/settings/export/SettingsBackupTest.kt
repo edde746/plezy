@@ -583,6 +583,19 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun aChosenAspectRatioScopeAndItsFitsTravelInTheFile() = runTest {
+        val fits = """{"box_fit_mode":{"title:srv:m1":{"v":1,"t":5}}}"""
+        seed("box_fit_scope" to str("global"), "default_box_fit_mode" to "1", "scoped_player_pref_values" to fits)
+        val bytes = backup.export("alice", "1.2.3", "linux", Instant.fromEpochMilliseconds(0))
+        clear()
+
+        assertEquals(ImportResult(3, 0), backup.import(bytes, "alice"))
+        assertEquals(str("global"), stored("box_fit_scope"))
+        assertEquals("1", stored("default_box_fit_mode"))
+        assertEquals(fits, stored("scoped_player_pref_values"))
+    }
+
+    @Test
     fun aFileFromThisBuildImportsWhatItExported() = runTest {
         seed("enable_hdr" to "true")
         val bytes = backup.export("alice", "1.2.3", "linux", Instant.fromEpochMilliseconds(0))

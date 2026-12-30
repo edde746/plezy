@@ -116,6 +116,9 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     /** The profile the app has active, the screen's own while null. */
     var activeProfile: String? = null
 
+    /** The servers whose sign-in expired. */
+    val expired = MutableStateFlow<List<String>>(emptyList())
+
     fun screen(profileId: String? = null, playback: LibraryPlayback? = null) = LibrariesScreenStore(
         libraries = libraries,
         hidden = hidden,
@@ -144,6 +147,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         playback = playback,
         menu = null,
         canAdminister = { it.serverId in admins },
+        sessionExpired = expired,
         notify = { text, isError -> notices += text to isError },
         parentScope = test.backgroundScope,
     )
@@ -212,6 +216,22 @@ class LibrariesScreenStoreTest {
         screen.selectLibrary(shows.globalKey)
         settle()
         assertEquals(shows.globalKey, screen.state.value.selected?.globalKey, "a hidden library opened from the rail stays")
+    }
+
+    @Test
+    fun withoutALibraryTheScreenNamesTheServersWhoseSignInExpired() = runTest {
+        val h = Harness(this, emptyList()).start()
+        val screen = h.screen()
+        settle()
+        assertEquals(T.libraries.noLibrariesFound, screen.state.value.noLibraries)
+
+        h.expired.value = listOf("Living Room")
+        settle()
+        assertEquals(LibrariesLoad.NO_LIBRARIES, screen.state.value.load)
+        assertEquals(T.libraries.sessionExpiredOne("Living Room"), screen.state.value.noLibraries)
+        h.expired.value = listOf("Living Room", "Den")
+        settle()
+        assertEquals(T.libraries.sessionExpiredMany("Living Room, Den"), screen.state.value.noLibraries)
     }
 
     @Test

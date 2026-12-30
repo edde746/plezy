@@ -1,7 +1,6 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.backend.TranscodeQualityPreset
-import com.edde746.plezy.format.clockTime
 import com.edde746.plezy.format.formatBitrate
 import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.format.formatDurationTextual
@@ -10,7 +9,6 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.displayText
-import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.QueueEntry
@@ -73,13 +71,13 @@ internal object PlayerStates {
      * window (0 at its start); [scrub]'s preview while the viewer scrubs. At the edge the bar is full and the label is
      * LIVE; behind it the label says how far (`LIVE · −0:40`). Its [TimelineState.position] is the clock time the shown
      * position went out live, at [nowMillis] on the wall clock: the edge's is now, a position behind it is that much
-     * earlier ([clockTime], on a 24-hour clock when [use24HourClock]).
+     * earlier, as [clock] writes the time of an epoch millisecond.
      */
-    fun rewindTimeline(position: Double, window: LiveWindow, scrub: ScrubState?, nowMillis: Long, use24HourClock: Boolean): TimelineState {
+    fun rewindTimeline(position: Double, window: LiveWindow, scrub: ScrubState?, nowMillis: Long, clock: (Long) -> String): TimelineState {
         val behind = (window.windowSeconds - position).coerceAtLeast(0.0)
         val atEdge = window.atEdge(behind)
         return TimelineState(
-            position = airedAt(behind, nowMillis, use24HourClock),
+            position = clock(airedAt(behind, nowMillis)),
             duration = formatTimecode(window.windowSeconds),
             remaining = "",
             positionLabel = if (atEdge) T.player.live.atEdge else T.player.live.behind(formatTimecode(behind)),
@@ -95,19 +93,18 @@ internal object PlayerStates {
         )
     }
 
-    /** A scrub's [preview] in a live window [windowSeconds] long: the clock time it went out live, at [nowMillis]. */
-    fun rewindScrub(preview: Double, origin: Double, windowSeconds: Double, nowMillis: Long, use24HourClock: Boolean): ScrubState = ScrubState(
+    /** A scrub's [preview] in a live window [windowSeconds] long: the clock time it went out live, at [nowMillis], as [clock] writes it. */
+    fun rewindScrub(preview: Double, origin: Double, windowSeconds: Double, nowMillis: Long, clock: (Long) -> String): ScrubState = ScrubState(
         seconds = preview,
         progress = fraction(preview, windowSeconds),
-        position = airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis, use24HourClock),
+        position = clock(airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis)),
         offset = PlayerText.offset(preview - origin),
         chapter = null,
         offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
-    /** The local clock time ("21:43", "9:43 PM") [behindSeconds] before [nowMillis]: when that point went out live. */
-    private fun airedAt(behindSeconds: Double, nowMillis: Long, use24HourClock: Boolean): String =
-        clockTime((nowMillis - (behindSeconds * 1000).roundToLong()).floorDiv(1000L), use24HourClock)
+    /** The epoch millisecond [behindSeconds] before [nowMillis]: when that point went out live. */
+    private fun airedAt(behindSeconds: Double, nowMillis: Long): Long = nowMillis - (behindSeconds * 1000).roundToLong()
 
     /** Chapter starts as fractions of [duration], for the seek bar's marks. */
     fun chapterMarks(chapters: List<Chapter>, duration: Double): List<Float> =
@@ -371,17 +368,17 @@ internal object PlayerStates {
      * shown never disagree; without one (a download played offline, a live channel) the session's own lookup decides
      * ([SessionInfo.hasPreviousEpisode], [SessionInfo.nextEpisode]). Both off where this device may not change what
      * plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the session takes no other item then, so
-     * neither looks live while it would do nothing. Previous, on, restarts what plays once [positionSeconds] is past the
-     * first seconds ([shouldRestartBeforePreviousItem]), never live. Null for a video alone.
+     * neither looks live while it would do nothing. Previous, on, restarts what plays once it is past its first
+     * seconds ([pastStart]), never live. Null for a video alone.
      */
-    fun episodeButtons(info: SessionInfo, canChange: Boolean, positionSeconds: Double): EpisodeButtons? {
+    fun episodeButtons(info: SessionInfo, canChange: Boolean, pastStart: Boolean): EpisodeButtons? {
         val current = info.queue.indexOfFirst { it.current }
         if (!info.episode && !info.live && current < 0) return null
         if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         val before = if (current < 0) info.hasPreviousEpisode else current > 0
         val next = if (current < 0) info.nextEpisode != null else current < info.queue.lastIndex
         // Past the first seconds Previous restarts what plays, with or without an entry before it.
-        val restarts = !info.live && shouldRestartBeforePreviousItem(positionSeconds)
+        val restarts = !info.live && pastStart
         return EpisodeButtons(previous = before || restarts, next = next, previousRestarts = restarts, episode = info.episode)
     }
 

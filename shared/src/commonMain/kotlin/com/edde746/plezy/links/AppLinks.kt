@@ -70,7 +70,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         isOffline: () -> Boolean,
         plexCatalog: () -> CatalogSource?,
         beforeSwitch: suspend () -> Unit,
-        screensFor: suspend (profileId: String) -> Unit,
+        screensFor: suspend (profileId: String) -> Boolean,
         entered: () -> Boolean,
         picking: () -> Boolean,
         picked: suspend () -> Unit,
@@ -85,6 +85,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
             override val picking: Boolean get() = picking()
             override val profiles: List<Profile> get() = profiles.profiles.value
             override val activeProfileId: String? get() = profiles.active.value?.id
+            override val offline: Boolean get() = isOffline()
 
             override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
                 // Only a choice made in the picker, its PIN typed over it, closes it: not one from before the return.
@@ -93,11 +94,13 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                     // In the picker a wrong PIN ends the link; the viewer goes on there.
                     if (incorrect && inPicker) null else profiles.pinPrompt?.invoke(target, incorrect)?.also { inPicker = this.picking }
                 }
-                val result = profiles.switchProfile(profile, prompt) {
-                    if (profile.id != activeProfileId) beforeSwitch()
-                }
-                if (result == ProfileSwitchResult.SWITCHED && inPicker) picked()
-                return result
+                return profiles.switchProfile(
+                    profile,
+                    prompt,
+                    beforeSwitch = { if (profile.id != activeProfileId) beforeSwitch() },
+                    // Under the switch's cover, so the picker isn't seen again on its way out.
+                    afterSwitch = { result -> if (result == ProfileSwitchResult.SWITCHED && inPicker) picked() },
+                )
             }
 
             override val switchCommitted: Boolean get() = profiles.switching.value
@@ -117,7 +120,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                 if (profileId != null && session?.profileId == profileId) return@collect
                 session?.let(queue::detach)
                 session = profileId?.takeIf { !profiles.bindState.value.unsettled }?.let { id ->
-                    LinkSession(id) { link ->
+                    LinkSession(id) { link, waitsForServer ->
                         val store = servers.store
                         val plex = plexCatalog()
                         val resolver = PlayLinkResolver(
@@ -137,7 +140,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                                 downloadedItem = { serverId: ServerId, itemId: String -> downloads.metadata(buildGlobalKey(serverId, itemId)) },
                                 resolvePlexHash = if (plex == null) null else { target -> plex.resolveItemIds(target.kind, target.ids)?.plex },
                             ),
-                            serverWait = if (isOffline()) Duration.ZERO else PlayLinkResolver.SERVER_WAIT,
+                            serverWait = if (waitsForServer) PlayLinkResolver.SERVER_WAIT else Duration.ZERO,
                         )
                         launch(link, resolver)
                     }

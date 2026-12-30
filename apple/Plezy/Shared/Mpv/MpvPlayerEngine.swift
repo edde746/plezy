@@ -126,9 +126,12 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var subtitleMargins = ""
     /// The picture's place on the surface as mpv last reported it (`osd-dimensions`).
     private var pictureFrame = SubtitleFrame.companion.SCREEN
-    /// mpv's `volume-max`, the `max_volume` setting the playback started with (`MpvStartup.volumeMax`): mpv refuses a
-    /// volume above it (`setVolume`).
-    private let volumeMax: Double
+    /// mpv's `volume-max`, which `setVolume` keeps within (mpv refuses a volume above it): the `max_volume` setting the
+    /// playback started with (`MpvStartup.volumeMax`), or a line of the user's mpv.conf that mpv took over it; nil until
+    /// mpv answers with it (`create`). On `queue`.
+    private var volumeMax: Double?
+    /// The volume the player asked for before `volumeMax` came, set in place of the opening one once it does. On `queue`.
+    private var requestedVolume: Double?
     /// The user's mpv.conf (`MpvUserConfig`): mpv reads it after the engine's own options; it wins over the app's later
     /// writes (`setAppProperty`).
     private let userConfig: MpvUserConfig
@@ -220,7 +223,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         )
         let startup = Startup(settings: settings)
         userConfig = MpvStartup.shared.userConfig(settings: settings)
-        volumeMax = userConfig.get(name: "volume-max").flatMap { Double($0) } ?? startup.volumeMax
         #if !os(macOS)
         surface.onOutputRangeChange = { [weak self] in
             guard let self else { return }
@@ -287,7 +289,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 request: request, streamBufferCap: MpvLoad.shared.MAX_STREAM_BUFFER_BYTES, uncachedRoots: uncachedRoots,
                 cacheForced: userConfig.get(name: "cache") == "yes"
             ),
-            headerFields: MpvLoad.shared.headerFields(headers: request.headers)
+            headerFields: request.headers.isEmpty ? nil : MpvLoad.shared.headerFields(headers: request.headers)
         )
         queue.async { [self] in
             guard !released else { return }
@@ -307,11 +309,16 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             // file opens (`complete`); one it refuses refuses the load (`refuse`), and nothing opens, but for a playback
             // default (`MpvLoad.refusalFailsLoad`), whose refusal is only logged.
             setValues(file, load: id)
-            core.setProperty("http-header-fields", file.headerFields) { [self] error in
+            let headersSet: (MpvError?) -> Void = { [self] error in
                 if let error { return answer(error, load: id) }
                 // The load's last value is in, and mpv refused none before it: the load hasn't failed, nor was it stopped.
                 guard id == lifecycle.state.loadId, lifecycle.state.error == nil, id != stoppedLoad else { return }
                 open(load: id, file: file)
+            }
+            if let headerFields = file.headerFields {
+                core.setProperty("http-header-fields", headerFields, completion: headersSet)
+            } else {
+                core.command(MpvLoad.shared.CLEAR_HEADERS, completion: headersSet)
             }
             publish()
         }
@@ -586,9 +593,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     }
 
     func setVolume(volume: Double) {
-        // mpv rejects a volume above `volume-max` instead of clamping it.
-        let clamped = min(max(volume, 0), volumeMax)
-        queue.async { [self] in setProperty("volume", clamped) }
+        queue.async { [self] in
+            guard let volumeMax else {
+                requestedVolume = volume
+                return
+            }
+            // mpv rejects a volume above `volume-max` instead of clamping it.
+            setProperty("volume", min(max(volume, 0), volumeMax))
+        }
     }
 
     func setMuted(muted: Bool) {
@@ -854,6 +866,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             setAppProperty("audio-device", device)
         }
         #endif
+        // The volume's top before the user's mpv.conf, whose line mpv takes over it.
+        setProperty("volume-max", String(startup.volumeMax))
         // The user's mpv.conf after the engine's own values; every later app write yields to it (`setAppProperty`).
         // iOS' and tvOS' libmpv has no Lua, so no conditional profiles: mpv refuses `load-auto-profiles` there, and a
         // profile with a `profile-cond` never applies.
@@ -866,9 +880,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 if let error { log.error("mpv.conf \(name): \(error.description)") }
             }
         }
-        // The volume's top and the opening volume come last, after every other startup value (`MpvStartup`'s order).
-        setAppProperty("volume-max", String(volumeMax))
-        setProperty("volume", min(startup.volume, volumeMax))
+        // The opening volume comes last, after every other startup value (`MpvStartup`'s order), within the top as mpv
+        // took it; a volume the player asked for meanwhile goes in its place.
+        core.getProperty("volume-max", format: .double) { [self] result in
+            let top = (try? result.get())?.double ?? startup.volumeMax
+            volumeMax = top
+            setProperty("volume", min(max(requestedVolume ?? startup.volume, 0), top))
+            requestedVolume = nil
+        }
     }
 
     /// Platform output options (`MpvAppleOutput`) and the app's, after the ones every engine sets
@@ -992,7 +1011,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         guard !released, let file = openedFile, lifecycle.reload(reload: reload) else { return }
         let load = lifecycle.state.loadId
         setValues(file)
-        setProperty("http-header-fields", file.headerFields)
+        if let headerFields = file.headerFields {
+            setProperty("http-header-fields", headerFields)
+        } else {
+            command(MpvLoad.shared.CLEAR_HEADERS)
+        }
         core.loadfile([file.url, "replace"]) { [self] result in
             switch result {
             case let .success(entry): entries.issued(loadId: load, entry: entry)
@@ -1404,12 +1427,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
 }
 
-/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`).
+/// A load's file as mpv gets it (`MpvPlayerEngine.load`): its URL and its values as mpv's properties (`MpvLoad`);
+/// `headerFields` nil without headers: mpv's list is emptied then (`MpvLoad.CLEAR_HEADERS`), since mpv reads an empty
+/// value as one blank header line, which ends every request's headers before a URL's user:password.
 private struct LoadFile {
     let url: String
     let decodingOptions: [String: String]
     let fileProperties: [String: String]
-    let headerFields: String
+    let headerFields: String?
 }
 
 /// A stats reading under way (`MpvPlayerEngine.readStats`): the answers so far and what it still waits for.

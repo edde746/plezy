@@ -62,6 +62,9 @@ interface PlexServerClient : MediaBackend {
     /** The endpoint requests go to now. */
     val baseUrl: String
 
+    /** The name plex.tv lists the server under now: a rename reaches the client that is kept. */
+    override var serverName: String?
+
     /** The server token requests carry. */
     val token: String?
 

@@ -251,6 +251,15 @@ class DeviceSettingsRepository internal constructor(private val db: Db) {
         db.write { updateSetting(setting, change) }
     }
 
+    /** Stores [value] and resets the settings [resets] names for the value stored before, in one transaction. */
+    internal suspend fun <T> set(setting: DeviceSetting<T>, value: T, resets: (before: T) -> List<DeviceSetting<*>>) {
+        db.write {
+            val before = readSetting(setting)
+            writeSetting(setting, value)
+            resets(before).forEach { q.deviceSettingQueries.delete(it.key) }
+        }
+    }
+
     suspend fun reset(setting: DeviceSetting<*>) {
         db.write { q.deviceSettingQueries.delete(setting.key) }
     }

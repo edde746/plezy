@@ -5,6 +5,7 @@ import com.edde746.plezy.crash.StartupMark
 import com.edde746.plezy.crash.StartupMarks
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.crash.osDescription
+import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.isPassingStorageError
 import com.edde746.plezy.data.isStorageFullError
 import com.edde746.plezy.data.recovery.DatabaseRecovery
@@ -46,7 +47,8 @@ sealed interface RootScreen {
 
     /**
      * The start failed: the database couldn't open or migrate, the data Plezy's earlier releases left on this device
-     * couldn't be imported, or the stored settings couldn't be read or the app built over them. The startup failure
+     * couldn't be imported, the stored settings couldn't be read or the app built over them, or the stored sign-ins
+     * couldn't be read (a locked keyring). The startup failure
      * screen shows [record] (already kept for the crash reporter and the Logs screen) and its Retry
      * ([RootSession.retry]) starts again. [canSkipImport]: the import failed, over nothing that passes by itself, so the
      * screen offers to start without that data ([RootSession.startWithoutEarlierRelease]). After a failed import the app doesn't start until an import succeeds: nothing
@@ -76,7 +78,9 @@ sealed interface RootScreen {
  * stored settings are upgraded ([SettingsMigrations.applyStartupMigrations]). A database that can't open shows
  * [RootScreen.Failed]; so does a failed import, until a [retry] or a later start imports, or the user chooses to start
  * without that data ([startWithoutEarlierRelease]). A failed upgrade goes to the graph's failure boundary; the app starts without it and the next start tries
- * again. Any other failure until the app is built (a stored setting that can't be read) shows [RootScreen.Failed] too.
+ * again. Any other failure until the app is built (a stored setting that can't be read) shows [RootScreen.Failed] too,
+ * and so do sign-ins a locked keyring keeps: without them the app would greet a signed-in device with the sign-in,
+ * whose new token replaces the one stored.
  *
  * @param startup the start the platform began before the bootstrap: the splash draws its status line, and it is done
  *   once the database is open.
@@ -144,25 +148,47 @@ class RootSession(
         start(skipImport = true)
     }
 
-    private fun start(skipImport: Boolean = false) {
+    /**
+     * The startup failure screen's Sign in again, where the stored sign-ins couldn't be read
+     * ([StartupPhase.CREDENTIALS]), as with a keyring gone for good: the app starts at the sign-in, whose Back returns to
+     * that screen. Nothing stored changes before a sign-in; one to a stored server replaces its token.
+     */
+    fun signInAgain() {
+        val failed = mutableScreen.value as? RootScreen.Failed
+        if (closed || failed?.record?.phase != StartupPhase.CREDENTIALS) return
+        mutableScreen.value = RootScreen.Starting
+        start(signInAgain = failed.record)
+    }
+
+    private fun start(skipImport: Boolean = false, signInAgain: StartupFailureRecord? = null) {
         scope.launch(preparation) {
             val import = EarlierReleaseImport(graph.data, graph.secrets, graph.filesDirectory)
-            val (session, lost) = prepare(import, skipImport) ?: return@launch
+            val (session, lost) = prepare(import, skipImport, checkSignIns = signInAgain == null) ?: return@launch
             withContext(main) {
                 // The links handed over while the app was built, oldest first, ahead of its profiles' start looking
                 // for a profile one names.
                 launchLinks.forEach(session.links::open)
-                launchLinks.clear()
                 app = session
                 var recoveryRequired = false
                 val entry = try {
-                    session.profiles.bootRoute().also { entry ->
+                    session.profiles.bootRoute().let { route -> if (signInAgain != null) BootRoute.SIGN_IN else route }.also { entry ->
+                        // Never the sign-in over sign-ins a keyring locked since the start read them.
+                        if (entry == BootRoute.SIGN_IN && signInAgain == null) session.servers.connections.checkReadable()
                         // Until an account is signed in again: after that the loss is behind the user.
                         recoveryRequired = lost && entry == BootRoute.SIGN_IN && session.servers.connections.list().isEmpty()
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // Where the keyring can lock, the sign-in could replace a token it keeps: the start fails instead,
+                    // unless the user asked for the sign-in.
+                    if (graph.secrets.lockable && signInAgain == null) {
+                        Log.e(TAG, e) { "loading the connections or profiles failed" }
+                        session.abandon()
+                        app = null
+                        fail(StartupFailureRecord.of(e, graph.buildLabel, osDescription(), StartupPhase.CREDENTIALS))
+                        return@withContext
+                    }
                     // Never left on the splash: a failure loading the connections or profiles goes to the sign-in.
                     Log.e(TAG, e) { "loading the connections or profiles failed; going to the sign-in" }
                     BootRoute.SIGN_IN
@@ -187,12 +213,21 @@ class RootSession(
                     // time (read at once), else, the first time, once they answer.
                     session.awaitShellDecided()
                 }
-                session.onboarding.enter(entry, recoveryRequired)
+                session.onboarding.enter(entry, recoveryRequired, leaveSignIn = signInAgain?.let { failure -> { leave(session, failure) } })
                 session.primed = true
+                launchLinks.clear()
                 mutableScreen.value = RootScreen.Main(session, entry, recoveryRequired)
                 StartupMarks.mark(StartupMark.MAIN_SCREEN)
             }
         }
+    }
+
+    /** Back from the sign-in [signInAgain] opened: its app goes, and [failure]'s screen shows again. */
+    private fun leave(session: AppSession, failure: StartupFailureRecord) {
+        if (closed || app !== session) return
+        app = null
+        mutableScreen.value = RootScreen.Failed(failure)
+        session.abandon()
     }
 
     /** The app [prepare] built, and whether this device's data was lost (accounts gone though the app had been used). */
@@ -202,7 +237,7 @@ class RootSession(
      * The start until the app exists: the database opened, the earlier releases' data imported, the settings upgraded,
      * the stored language applied, then the app built. Null when the start failed ([RootScreen.Failed] shows).
      */
-    private suspend fun prepare(earlierRelease: EarlierReleaseImport, skipImport: Boolean): Prepared? {
+    private suspend fun prepare(earlierRelease: EarlierReleaseImport, skipImport: Boolean, checkSignIns: Boolean): Prepared? {
         try {
             openLocalDataWithDownloadRecovery(
                 openDatabase = { graph.data.also { it.open() } },
@@ -275,6 +310,9 @@ class RootSession(
             // On the main thread, which the interface language belongs to.
             phase = StartupPhase.LOCALE
             withContext(main) { applyInterfaceLanguage(locale) }
+            phase = StartupPhase.CREDENTIALS
+            // Before anything of the app's runs over them.
+            if (checkSignIns) ConnectionStore(graph.data, graph.secrets).checkReadable()
             phase = StartupPhase.APP
             val app = AppSession(graph, platform, initialSettings = initialSettings, supporterCached = supporterCached)
             app.primed = false

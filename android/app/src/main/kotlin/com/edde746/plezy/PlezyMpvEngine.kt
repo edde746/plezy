@@ -4,6 +4,7 @@ import android.content.Context
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.playback.mpv.MpvLog
 import com.edde746.plezy.playback.mpv.MpvStartup
+import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.AudioChannels
 import dev.edde746.mpv.engine.AudioState
 import dev.edde746.mpv.engine.PlayerEngine
@@ -88,6 +89,10 @@ class PlezyMpvEngine private constructor(
             this.subtitleFonts = subtitleFonts
             osdRenderScale = settings.subtitleRenderResolution.androidRenderScale
             hdrOutput = settings.hdr
+            // The route's formats before the first file opens its audio; the output's plans follow the route after.
+            // Normalization and the stereo limit need decoded audio, and the player applies them only after the load.
+            audioPassthrough = AppSettings.audioPassthroughOn(settings.audioPassthrough, isTv = tv) &&
+                !settings.audioNormalization && settings.audioChannels != AudioChannels.STEREO
             dolbyVisionOutput = !settings.disableDolbyVision
             dolbyVisionConversion = settings.dvConversionMode.engine
             hdrToSdr = HdrToSdr.entries.first { it.mpv == settings.hdrSdrConversion.wire }

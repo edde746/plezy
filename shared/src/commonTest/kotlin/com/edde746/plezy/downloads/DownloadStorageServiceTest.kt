@@ -336,7 +336,9 @@ class DownloadStorageServiceTest {
         val file = join(storage.getDownloadsDirectory(), "srv", "1", "video.mkv")
         writeFile(file)
 
-        assertEquals(file, storage.writtenPath(join(container("11111111-2222-3333-4444-555555555555"), "downloads", "srv", "1", "video.mkv")))
+        val earlier = join(container("11111111-2222-3333-4444-555555555555"), "downloads", "srv", "1", "video.mkv")
+        // Only iOS moves an app's container, and `/` separates there: Windows keeps such a path as it was written.
+        assertEquals(if (SystemPathSeparator == '/') file else earlier, storage.writtenPath(earlier))
         val card = join(root.path("Application", "card", "Documents"), "downloads", "srv", "1", "video.mkv")
         assertEquals(card, storage.writtenPath(card))
     }

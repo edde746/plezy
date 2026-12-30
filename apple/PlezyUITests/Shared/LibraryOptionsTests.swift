@@ -625,8 +625,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Shows")
         steps.openFilterMenu("libraries.grouping")
         steps.pickOption("libraries.grouping", label: "Episodes")
-        // An episode's card is named by its show: Maestro Show's six episodes, where its show was one card.
-        let shows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Show'"))
+        // An episode's card is named by its show and its caption: Maestro Show's six episodes, where its show was one card.
+        let shows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label BEGINSWITH 'Maestro Show, '"))
         XCTAssertTrue(waitUntil(30) { shows.count > 1 }, "the Shows library's episodes")
         let episode = shows.element(boundBy: 0)
         shot("shows by episodes", settled: true)

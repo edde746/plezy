@@ -74,7 +74,6 @@ object PlexAccountPreferences {
                 AccountPreferenceKey.REMEMBER_AUDIO_SELECTIONS,
                 AccountPreferenceKey.REMEMBER_SUBTITLE_SELECTIONS,
                 AccountPreferenceKey.AUTO_PLAY_NEXT_EPISODE,
-                AccountPreferenceKey.DISPLAY_MISSING_EPISODES,
                 AccountPreferenceKey.HIDE_PLAYED_IN_LATEST,
                 AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW,
                 AccountPreferenceKey.REWATCHING_IN_NEXT_UP,

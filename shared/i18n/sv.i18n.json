@@ -753,6 +753,7 @@
     "favorited": "Tillagd i favoriter",
     "saved": "Sparat",
     "notAvailable": "Ingen matchning hittades",
+    "notLoaded": "Det gick inte att läsa in betyget",
     "noConnectedServices": "Anslut en tjänst i Inställningar för att betygsätta där."
   },
   "accessibility": {
@@ -1125,8 +1126,6 @@
       "onlyForced": "Endast forcerade undertexter",
       "onlyNonForced": "Endast icke-forcerade undertexter"
     },
-    "displayMissingEpisodes": "Visa saknade avsnitt",
-    "displayMissingEpisodesDescription": "Lista avsnitt som servern känner till men som saknar fil.",
     "hidePlayedInLatest": "Dölj sedda objekt i Senaste",
     "hidePlayedInLatestDescription": "Lämna objekt du redan har sett utanför serverns Senaste-rader.",
     "displayCollectionsView": "Visa vyn Samlingar",
@@ -1229,6 +1228,8 @@
     "analysisStarted": "Analysen har startat för \"${title}\"",
     "failedToAnalyze": "Det gick inte att analysera biblioteket: ${error}",
     "noLibrariesFound": "Inga bibliotek hittades",
+    "sessionExpiredOne": "Logga in på ${name} igen för att se dess bibliotek.",
+    "sessionExpiredMany": "Logga in på ${names} igen för att se deras bibliotek.",
     "allLibrariesHidden": "Alla bibliotek är dolda",
     "hiddenLibrariesCount": "Dolda bibliotek (${count})",
     "thisLibraryIsEmpty": "Detta bibliotek är tomt",
@@ -1303,6 +1304,7 @@
       "criticRating": "Kritikerbetyg",
       "userRating": "Användarbetyg",
       "datePlayed": "Speldatum",
+      "dateViewed": "Sedd",
       "playCount": "Antal spelningar",
       "productionYear": "Produktionsår",
       "runtime": "Speltid",
@@ -1372,7 +1374,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Inga servrar hittades för ${username} (${email})",
-    "failedToLoadServers": "Det gick inte att läsa in servrar: ${error}"
+    "failedToLoadServers": "Det gick inte att läsa in servrar: ${error}",
+    "noServerAddress": "Plex listar din server, men utan en adress som Plezy kan använda. Kontrollera Fjärråtkomst och Custom server access URLs i Plex och starta sedan om servern."
   },
   "hubDetail": {
     "title": "Titel",
@@ -1388,7 +1391,8 @@
   },
   "startup": {
     "failedTitle": "Plezy kunde inte starta",
-    "windowFailed": "Plezy kunde inte öppna sitt fönster. Det kräver en Wayland-session på Linux eller ett grafikkort med Direct3D 12 på Windows.",
+    "windowFailedLinux": "Plezy kunde inte öppna sitt fönster. Det kräver en Wayland-session.",
+    "windowFailedWindows": "Plezy kunde inte öppna sitt fönster. Det kräver ett grafikkort med Direct3D 12.",
     "failedBody": "Något gick fel under starten. Detaljerna nedan visar vad som misslyckades.",
     "phaseLabel": "Steg",
     "copyDetails": "Kopiera detaljer",

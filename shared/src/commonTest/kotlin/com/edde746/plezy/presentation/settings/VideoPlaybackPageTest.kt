@@ -80,7 +80,21 @@ class VideoPlaybackPageTest {
     }
 
     @Test
-    fun enteringALibraryOrTitleScopeResetsTheGlobalValueAndLeavingItKeepsIt() = runTest {
+    fun theAspectRatioIsRememberedPerTitleUntilAnotherScopeIsChosenAndAgainAfterAReset() = runTest {
+        val (fixture, page) = playback()
+        assertEquals(T.settings.playerScopeTitle, page.rowOf<SettingChoiceRow>(Pb.BOX_FIT_SCOPE).valueLabel)
+
+        page.store.choose(Pb.BOX_FIT_SCOPE, PlayerSettingScope.GLOBAL.name)
+        runCurrent()
+        assertEquals(T.settings.playerScopeGlobal, page.rowOf<SettingChoiceRow>(Pb.BOX_FIT_SCOPE).valueLabel)
+
+        fixture.data.settingsBackup.resetAll()
+        runCurrent()
+        assertEquals(T.settings.playerScopeTitle, page.rowOf<SettingChoiceRow>(Pb.BOX_FIT_SCOPE).valueLabel)
+    }
+
+    @Test
+    fun enteringOrLeavingALibraryOrTitleScopeResetsTheGlobalValue() = runTest {
         val (fixture, page) = playback()
         val settings = fixture.data.deviceSettings
         settings.set(AppSettings.defaultPlaybackSpeed, 1.5)
@@ -93,10 +107,10 @@ class VideoPlaybackPageTest {
         settings.set(AppSettings.defaultPlaybackSpeed, 1.25)
         page.store.choose(Pb.PLAYBACK_SPEED_SCOPE, PlayerSettingScope.LIBRARY.name)
         runCurrent()
-        assertEquals(1.25, settings.value(AppSettings.defaultPlaybackSpeed), "keyed to keyed keeps the fallback")
+        assertEquals(1.25, settings.value(AppSettings.defaultPlaybackSpeed), "keyed to keyed keeps it")
         page.store.choose(Pb.PLAYBACK_SPEED_SCOPE, PlayerSettingScope.GLOBAL.name)
         runCurrent()
-        assertEquals(1.25, settings.value(AppSettings.defaultPlaybackSpeed))
+        assertEquals(1.0, settings.value(AppSettings.defaultPlaybackSpeed))
     }
 
     @Test

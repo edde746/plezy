@@ -136,7 +136,6 @@ internal class AccountPreferencesPage(
             ),
         )
         val library = listOfNotNull(
-            toggleRow(AccountPreferenceKey.DISPLAY_MISSING_EPISODES, T.accountPreferences.displayMissingEpisodes, T.accountPreferences.displayMissingEpisodesDescription, SettingIcon.VIEW_LIST),
             toggleRow(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST, T.accountPreferences.hidePlayedInLatest, T.accountPreferences.hidePlayedInLatestDescription, SettingIcon.VISIBILITY),
             toggleRow(AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW, T.accountPreferences.displayCollectionsView, T.accountPreferences.displayCollectionsViewDescription, SettingIcon.LAYERS),
             toggleRow(AccountPreferenceKey.REWATCHING_IN_NEXT_UP, T.accountPreferences.rewatchingInNextUp, T.accountPreferences.rewatchingInNextUpDescription, SettingIcon.REPLAY),

@@ -37,10 +37,13 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRole
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
+import com.edde746.plezy.ui.components.LocalOpenRoute
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.menu.MediaMenuHost
 import com.edde746.plezy.ui.menu.MenuAnchor
@@ -214,6 +217,115 @@ class DetailTvFocusTest {
         mainClock.autoAdvance = true
         press(Key.Back)
         assertEquals(Route.Home, fixture.navigator.current)
+    }
+
+    /**
+     * Each director with a page is a stop under the cast, Left and Right between them past one without; Select opens
+     * their titles, and Back comes back to them.
+     */
+    @Test
+    fun eachDirectorOpensTheirTitlesAndBackComesBackToThem() = runComposeUiTest {
+        val directors = listOf(MediaRole("d1", "Denis Villeneuve"), MediaRole(null, "Nobody"), MediaRole("d2", "Jane Doe"))
+        val fixture = DetailFixture.movie(tv = true, directors = directors)
+        setContent {
+            val stack by fixture.navigator.backStack.collectAsState()
+            CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides { fixture.navigator.navigate(it) }) {
+                TvFrame(onView = { stack.last() == fixture.route }) {
+                    val saved = rememberSaveableStateHolder()
+                    if (stack.last() == fixture.route) {
+                        saved.SaveableStateProvider("detail") {
+                            val state by fixture.store.state.collectAsState()
+                            DetailContent(state, fixture.intents)
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(listOf("detail.extra.0", "detail.cast.0", "detail.info.0"), walk(Key.DirectionDown, 3))
+        assertEquals(listOf("detail.info.2", "detail.info.2"), walk(Key.DirectionRight, 2))
+        assertEquals(listOf("detail.info.0", "detail.info.0"), walk(Key.DirectionLeft, 2))
+        press(Key.DirectionDown)
+        assertEquals("detail.info.0", probe.focused)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d2", "Jane Doe"), fixture.navigator.current)
+
+        runOnIdle { fixture.navigator.back() }
+        waitForIdle()
+        assertEquals("detail.info.2", probe.focused)
+    }
+
+    /**
+     * While the server can't be used, the cast and the director open nothing, and Down and Up still pass the cast and the
+     * information; once the server is back they open their pages again. The server going or coming while the information
+     * has focus leaves the focus there.
+     */
+    @Test
+    fun withoutItsServerTheCastAndTheDirectorOpenNothingAndFocusStillPassesThem() = runComposeUiTest {
+        val fixture = DetailFixture.movie(tv = true, directors = listOf(MediaRole("d1", "Denis Villeneuve")))
+        fixture.serverUsable.value = false
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides { fixture.navigator.navigate(it) }) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    DetailContent(state, fixture.intents)
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(listOf("detail.extra.0", "detail.cast.0", "detail.info"), walk(Key.DirectionDown, 3))
+        assertEquals(listOf("detail.cast.0", "detail.extra.0"), walk(Key.DirectionUp, 2))
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(fixture.route, fixture.navigator.current, "the cast card opened nothing")
+
+        runOnIdle { fixture.serverUsable.value = true }
+        waitForIdle()
+        assertEquals(listOf("detail.info.0"), walk(Key.DirectionDown, 1))
+        press(Key.DirectionCenter)
+        assertEquals(Route.Person(ServerId(DetailFixture.SERVER), "d1", "Denis Villeneuve"), fixture.navigator.current)
+        runOnIdle { fixture.navigator.back() }
+        waitForIdle()
+        assertEquals("detail.info.0", probe.focused)
+
+        runOnIdle { fixture.serverUsable.value = false }
+        waitForIdle()
+        assertEquals("detail.info", probe.focused, "focus stays on the information")
+        runOnIdle { fixture.serverUsable.value = true }
+        waitForIdle()
+        assertEquals("detail.info.0", probe.focused, "focus goes back to the name")
+
+        assertEquals(listOf("detail.cast.0"), walk(Key.DirectionUp, 1))
+        press(Key.DirectionCenter)
+        assertTrue(fixture.navigator.current is Route.Person, "the cast card opened ${fixture.navigator.current}")
+    }
+
+    /** Down from any card of the rail above the information, however far along it, lands on the first director. */
+    @Test
+    fun downFromAnyCardOfTheLastRailLandsOnTheFirstDirector() {
+        val cast = List(8) { MediaRole(id = "p$it", tag = "Actor Number $it", role = "Part $it") }
+        val similar = List(12) { DetailFixture.item("m$it", MediaKind.MOVIE, "Movie $it") }
+        val hub = MediaHub("similar", "More Like This", "movie", similar, serverId = DetailFixture.SERVER)
+        val directors = listOf(MediaRole("d1", "Denis Villeneuve"), MediaRole("d2", "Jane Doe"))
+        // The cast is the last rail where there is one, else the related hub.
+        for (rail in listOf(DetailFixture.movie(tv = true, directors = directors, cast = cast), DetailFixture.movie(tv = true, directors = directors, cast = emptyList(), related = listOf(hub)))) {
+            for (card in listOf(0, 3, 7)) runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalLayoutProbe provides probe, LocalOpenRoute provides {}) {
+                        TvFrame {
+                            val state by rail.store.state.collectAsState()
+                            DetailContent(state, rail.intents)
+                        }
+                    }
+                }
+                waitForIdle()
+                walk(Key.DirectionDown, 2)
+                walk(Key.DirectionRight, card)
+                press(Key.DirectionDown)
+                assertEquals("detail.info.0", probe.focused, "Down from card $card")
+            }
+        }
     }
 
     /** Back from a related hub's View All grid gives focus back to the hub's View All card. */

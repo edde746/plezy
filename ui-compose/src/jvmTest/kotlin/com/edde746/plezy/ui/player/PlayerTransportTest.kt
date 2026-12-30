@@ -123,15 +123,24 @@ class PlayerTransportTest {
         }
     }
 
-    /** The time left and the clock time the video ends show together in the timeline row, on every form factor. */
+    /**
+     * The time left and the clock time the video ends show together in the timeline row; on TV the time left alone, as
+     * the top bar says when it ends.
+     */
     @Test
     fun theTimelineSaysWhenTheVideoEnds() {
         val timeline = MutableStateFlow(testTimeline.copy(endsAt = "Ends at 21:43", finishClock = "21:43"))
-        for (formFactor in listOf(FormFactor.DESKTOP, FormFactor.TV, FormFactor.HANDHELD)) {
+        for (formFactor in listOf(FormFactor.DESKTOP, FormFactor.HANDHELD)) {
             runComposeUiTest {
                 player(formFactor, timeline = timeline) { testPlayerState() }
                 onNodeWithText("${testTimeline.remaining} · 21:43").assertExists()
+                onNodeWithText("Ends at 21:43").assertDoesNotExist()
             }
+        }
+        runComposeUiTest {
+            tvPlayer(timeline = timeline) { testPlayerState() }
+            onNodeWithText(testTimeline.remaining).assertExists()
+            onNodeWithText("Ends at 21:43").assertExists()
         }
     }
 

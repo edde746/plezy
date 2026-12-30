@@ -757,6 +757,7 @@
     "favorited": "Добавлено в избранное",
     "saved": "Сохранено",
     "notAvailable": "Совпадений не найдено",
+    "notLoaded": "Не удалось загрузить оценку",
     "noConnectedServices": "Подключите сервис в настройках, чтобы выставлять оценки в нём."
   },
   "accessibility": {
@@ -1141,8 +1142,6 @@
       "onlyForced": "Только принудительные субтитры",
       "onlyNonForced": "Только непринудительные субтитры"
     },
-    "displayMissingEpisodes": "Показывать отсутствующие эпизоды",
-    "displayMissingEpisodesDescription": "Перечислять эпизоды, которые знает сервер, но для которых нет файлов.",
     "hidePlayedInLatest": "Скрывать просмотренное в «Недавно добавленном»",
     "hidePlayedInLatestDescription": "Исключать уже просмотренные материалы из рядов «Недавно добавленное» сервера.",
     "displayCollectionsView": "Показывать раздел «Коллекции»",
@@ -1247,6 +1246,8 @@
     "analysisStarted": "Анализ начат для \"${title}\"",
     "failedToAnalyze": "Не удалось проанализировать библиотеку: ${error}",
     "noLibrariesFound": "Библиотеки не найдены",
+    "sessionExpiredOne": "Войдите в ${name} снова, чтобы увидеть его библиотеки.",
+    "sessionExpiredMany": "Войдите в ${names} снова, чтобы увидеть их библиотеки.",
     "allLibrariesHidden": "Все библиотеки скрыты",
     "hiddenLibrariesCount": "Скрытые библиотеки (${count})",
     "thisLibraryIsEmpty": "Эта библиотека пуста",
@@ -1321,6 +1322,7 @@
       "criticRating": "Оценка критиков",
       "userRating": "Пользовательская оценка",
       "datePlayed": "Дата просмотра",
+      "dateViewed": "Дата последнего просмотра",
       "playCount": "Количество просмотров",
       "productionYear": "Год производства",
       "runtime": "Длительность",
@@ -1392,7 +1394,8 @@
   },
   "serverSelection": {
     "noServersFoundForAccount": "Серверы не найдены для ${username} (${email})",
-    "failedToLoadServers": "Не удалось загрузить серверы: ${error}"
+    "failedToLoadServers": "Не удалось загрузить серверы: ${error}",
+    "noServerAddress": "Plex показывает ваш сервер, но без адреса, который может использовать Plezy. В Plex проверьте Удаленный доступ и Custom server access URLs, затем перезапустите сервер."
   },
   "hubDetail": {
     "title": "Название",
@@ -1408,7 +1411,8 @@
   },
   "startup": {
     "failedTitle": "Plezy не удалось запустить",
-    "windowFailed": "Plezy не удалось открыть окно. Для работы нужна сессия Wayland в Linux или видеокарта с Direct3D 12 в Windows.",
+    "windowFailedLinux": "Plezy не удалось открыть окно. Для работы нужна сессия Wayland.",
+    "windowFailedWindows": "Plezy не удалось открыть окно. Для работы нужна видеокарта с Direct3D 12.",
     "failedBody": "Во время запуска что-то пошло не так. Сведения ниже показывают, что именно не удалось.",
     "phaseLabel": "Шаг",
     "copyDetails": "Копировать сведения",

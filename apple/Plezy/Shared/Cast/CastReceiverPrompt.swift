@@ -5,14 +5,16 @@ extension View {
     /// The receiver's pairing question (`CastReceiverUiState.prompt`) over everything while it waits, the player
     /// included: on iPhone, iPad and Apple TV in a window of its own above the app's (`CastPromptWindow`), so the
     /// player's cover and any sheet stay under it (Apple TV: in the docked side panel, `TrailingPanel`); on the Mac a
-    /// sheet over the window, the player's overlay under it. Back (the remote's Menu, Escape) refuses.
-    func castReceiverPrompt(_ cast: CastModel) -> some View {
+    /// sheet over the window, the player's overlay under it. Back (the remote's Menu, Escape) refuses. While `held` (a
+    /// profile switch's cover) it is away, unanswered, and shows again after.
+    func castReceiverPrompt(_ cast: CastModel, held: Bool) -> some View {
+        let prompt = held ? nil : cast.receiverState.state.prompt
         #if os(macOS)
-        appSheet(item: cast.receiverState.state.prompt, id: "cast.prompt.panel", size: .progress, onDismiss: cast.receiver.refuse) { prompt in
+        return appSheet(item: prompt, id: "cast.prompt.panel", size: .progress, onDismiss: cast.receiver.refuse) { prompt in
             CastPromptCard(prompt: prompt, receiver: cast.receiver)
         }
         #else
-        onChange(of: cast.receiverState.state.prompt, initial: true) { _, prompt in
+        return onChange(of: prompt, initial: true) { _, prompt in
             CastPromptWindow.shared.show(prompt, receiver: cast.receiver)
         }
         #endif

@@ -67,7 +67,7 @@ struct FlowLayout: Layout {
         for row in arrange(width: bounds.width, subviews: subviews) {
             var x = alignment == .center ? bounds.minX + (bounds.width - row.width) / 2 : bounds.minX
             for index in row.indices {
-                let size = Self.size(of: subviews[index])
+                let size = Self.size(of: subviews[index], limit: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -81,9 +81,9 @@ struct FlowLayout: Layout {
         var height: CGFloat = 0
     }
 
-    /// `subview`'s own width, and its height at that width.
-    private static func size(of subview: LayoutSubview) -> CGSize {
-        let width = subview.sizeThatFits(.unspecified).width
+    /// `subview`'s own width, at most the line's `limit` (a longer one wraps inside), and its height at that width.
+    private static func size(of subview: LayoutSubview, limit: CGFloat) -> CGSize {
+        let width = min(subview.sizeThatFits(.unspecified).width, limit)
         return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
     }
 
@@ -91,7 +91,7 @@ struct FlowLayout: Layout {
         var rows: [Row] = []
         var row = Row()
         for index in subviews.indices {
-            let size = Self.size(of: subviews[index])
+            let size = Self.size(of: subviews[index], limit: width)
             let needed = row.indices.isEmpty ? size.width : row.width + spacing + size.width
             if needed > width, !row.indices.isEmpty {
                 rows.append(row)

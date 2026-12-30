@@ -17,6 +17,7 @@ import com.edde746.plezy.model.AccountPreferencesSource
 import com.edde746.plezy.plex.PLEX_PRODUCT
 import com.edde746.plezy.plex.PlexHome
 import com.edde746.plezy.plex.PlexServer
+import com.edde746.plezy.plex.PlexServerFormatException
 import com.edde746.plezy.plex.flexInt
 import com.edde746.plezy.plex.parsePlexSwitchAuthToken
 import com.edde746.plezy.plex.stringOrNull
@@ -35,6 +36,9 @@ data class PlexPin(val id: Int, val code: String)
 
 /** plex.tv listed servers but none of them parsed. */
 class PlexServerParsingException(message: String) : Exception(message)
+
+/** plex.tv listed servers but none of them parsed, at least one only for want of a usable connection. */
+class PlexNoServerAddressException(message: String) : Exception(message)
 
 /**
  * plex.tv's account API (v2): PIN sign-in, token checks, the account's servers and Home users, Home user switches and
@@ -157,8 +161,9 @@ class PlexAuthService(
 
     /**
      * The account's servers (`/resources`, `provides == "server"`). A server that doesn't parse is skipped; when every
-     * listed server is malformed, [PlexServerParsingException]. No servers at all is an empty list; the product and
-     * role of each device plex.tv listed instead are logged.
+     * listed server is malformed, [PlexNoServerAddressException] if one of them lacks only a usable connection, else
+     * [PlexServerParsingException]. No servers at all is an empty list; the product and role of each device plex.tv
+     * listed instead are logged.
      */
     suspend fun fetchServers(authToken: String): List<PlexServer> {
         val response = getClientsApi("/resources?includeHttps=1&includeRelay=1&includeIPv6=1", authToken)
@@ -170,14 +175,17 @@ class PlexAuthService(
         if (listed.isEmpty() && devices.isNotEmpty()) {
             Log.w(TAG) { "plex.tv listed no server: ${devices.joinToString { "${it["product"].stringOrNull()} (${it["provides"].stringOrNull()})" }}" }
         }
+        var noAddress = false
         for (resource in listed) {
             try {
                 servers += PlexServer.fromJson(resource)
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, e) { "Skipping a malformed Plex server" }
+            } catch (e: PlexServerFormatException) {
+                Log.w(TAG) { "Skipping a malformed Plex server: ${e.message}" }
+                if (e.lacksOnlyConnections) noAddress = true
             }
         }
         if (servers.isEmpty() && listed.isNotEmpty()) {
+            if (noAddress) throw PlexNoServerAddressException("No valid servers found. At least one of ${listed.size} server(s) lacks only a usable address.")
             throw PlexServerParsingException("No valid servers found. All ${listed.size} server(s) have malformed data.")
         }
         return servers

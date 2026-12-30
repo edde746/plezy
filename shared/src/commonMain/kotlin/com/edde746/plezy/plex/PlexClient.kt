@@ -163,7 +163,7 @@ class PlexClient internal constructor(
     config: PlexConfig,
     override val serverId: ServerId,
     val profileScopeId: PlexProfileScopeId,
-    override val serverName: String?,
+    @Volatile override var serverName: String?,
     internal val httpClient: HttpClient,
     override val cache: PlexApiCache,
     internal val environment: PlexClientEnvironment = PlexClientEnvironment(),
@@ -548,7 +548,8 @@ class PlexClient internal constructor(
 
     override suspend fun fetchItems(ids: List<String>): List<MediaItem> = onRequests { fetchItemsImpl(ids) }
 
-    override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
+    override suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck =
+        onRequests { fetchItemWithOnDeckImpl(id, backgroundRefresh) }
 
     override suspend fun fetchExtras(id: String): List<MediaItem> = onRequests { fetchExtrasImpl(id) }
 

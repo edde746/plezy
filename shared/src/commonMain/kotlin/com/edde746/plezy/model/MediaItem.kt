@@ -67,7 +67,8 @@ data class MediaItem(
     val ratings: List<MediaRatingSource>? = null,
     val isFavorite: Boolean? = null,
     val genres: List<String>? = null,
-    val directors: List<String>? = null,
+    /** Credits like [roles]', without [MediaRole.role]: the id opens the director's titles. */
+    val directors: List<MediaRole>? = null,
     val writers: List<String>? = null,
     val producers: List<String>? = null,
     val countries: List<String>? = null,

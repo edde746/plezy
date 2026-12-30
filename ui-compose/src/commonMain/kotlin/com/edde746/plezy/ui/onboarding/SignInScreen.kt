@@ -90,7 +90,10 @@ import com.edde746.plezy.ui.theme.PlezyColors
 fun SignInScreen(store: SignInStore, modifier: Modifier = Modifier) {
     val pin by store.plex.state.collectAsState()
     val notice by store.notice.collectAsState()
-    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }, tint = PlezyColors.Brand) {
+    PlexPinPage(
+        T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), onBack = store.back,
+        header = { PlezyLogo(72.dp) }, tint = PlezyColors.Brand,
+    ) {
         WelcomeButtons(pin, store.plex, store.tv, store.opened, store::connect)
         notice?.let { InlineError(it, Modifier.layoutProbe("signin.notice")) }
     }

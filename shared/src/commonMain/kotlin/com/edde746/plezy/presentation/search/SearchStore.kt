@@ -558,10 +558,15 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     }
 }
 
-/** Where selecting [item] goes: a collection's grid, a season its show's detail at it, else its detail seeded with [item]. */
+/**
+ * Where selecting [item] goes: a collection's grid, an artist or an album its music screen, a season its show's detail
+ * at it, else its detail seeded with [item].
+ */
 internal fun itemRoute(item: MediaItem, server: ServerId): Route {
     return when (item.kind) {
         MediaKind.COLLECTION -> Route.CollectionDetail(server, item.id)
+        MediaKind.ARTIST -> Route.MusicArtist(server.value, item.id)
+        MediaKind.ALBUM -> Route.MusicAlbum(server.value, item.id)
         MediaKind.SEASON -> seasonRoute(server, item)
         else -> Route.MediaDetail(server, item.id).seeded(item)
     }
