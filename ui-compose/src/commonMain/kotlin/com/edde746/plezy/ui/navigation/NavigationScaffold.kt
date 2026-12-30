@@ -812,7 +812,7 @@ private fun Rail(
     val dense by remember(window, roomy) { derivedStateOf { window.value.height < roomy } }
     val spacing = if (dense || keyboard) RailSpacing.DENSE else RailSpacing.ROOMY
     Column(
-        Modifier.width(RailWidth).fillMaxHeight().padding(vertical = spacing.margin).onFocusChanged { nav.focused = it.hasFocus }.focusEntry(nav.entry.takeIf { selected != null }).backToScreen(nav),
+        Modifier.width(RailWidth).fillMaxHeight().padding(vertical = spacing.margin).onFocusChanged { nav.focused = it.hasFocus }.then(EnteredSideways).focusEntry(nav.entry.takeIf { selected != null }).backToScreen(nav),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // As tall as the footer, so the group sits in the middle of the rail.
@@ -979,6 +979,7 @@ private fun TvSideNavigation(
                     open = it.hasFocus
                     nav.focused = it.hasFocus
                 }
+                .then(EnteredSideways)
                 .focusEntry(nav.entry.takeIf { selected != null })
                 .backToScreen(nav),
         ) {
@@ -1008,6 +1009,15 @@ private fun TvSideNavigation(
         }
     }
 }
+
+/**
+ * The rail and the TV column are entered sideways, never by Up or Down from the screen beside them, whose focus then
+ * stays. They are as tall as the window but for their margins, so a control at the window's foot reaches below them and
+ * one at its top above them, and Compose's search for the nearest element up or down finds them there.
+ */
+private val EnteredSideways = Modifier.focusProperties {
+    onEnter = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() }
+}.focusGroup()
 
 /**
  * The screen's place as a focus group whose last focused element [backToScreen] returns to: kept as it leaves, by the
