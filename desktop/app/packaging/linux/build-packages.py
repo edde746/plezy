@@ -59,8 +59,8 @@ DEPENDS = {
     ],
     "pacman": [
         GLIBC_DEPENDS["pacman"],
-        "alsa-lib", "dbus", "fontconfig", "freetype2", "fribidi", "gcc-libs", "glib2", "gnutls", "harfbuzz", "lcms2",
-        "libdrm", "libglvnd", "libpipewire", "libpulse", "libsecret", "libva", "libx11",
+        "alsa-lib", "dbus", "fontconfig", "freetype2", "fribidi", "glib2", "gnutls", "harfbuzz", "lcms2",
+        "libdrm", "libgcc", "libglvnd", "libpipewire", "libpulse", "libsecret", "libstdc++", "libva", "libx11",
         "libxkbcommon", "mesa", "wayland", "zlib",
     ],
 }
