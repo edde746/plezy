@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Zeigt die Anzahl nicht gesehener Episoden bei Serien und Staffeln an",
     "showWatchedIndicators": "Gesehen-Markierungen anzeigen",
     "showWatchedIndicatorsDescription": "Zeigt ein Häkchen bei gesehenen Filmen, Serien und Episoden an",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Episodennummer auf Karten anzeigen",
     "showEpisodeNumberOnCardsDescription": "Staffel- und Episodennummer auf Episodenkarten anzeigen",
     "showSeasonPostersOnTabs": "Staffelposter auf Tabs anzeigen",

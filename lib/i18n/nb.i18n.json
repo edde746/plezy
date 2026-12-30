@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Vis antall usette episoder på serier og sesonger",
     "showWatchedIndicators": "Vis sett-indikatorer",
     "showWatchedIndicatorsDescription": "Vis et hakemerke på sette filmer, serier og episoder",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Vis episodenummer på kort",
     "showEpisodeNumberOnCardsDescription": "Vis sesong- og episodenummer på episodekort",
     "showSeasonPostersOnTabs": "Vis sesongplakater på faner",

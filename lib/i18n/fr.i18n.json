@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Afficher le nombre d’épisodes non vus pour les séries et les saisons",
     "showWatchedIndicators": "Afficher les indicateurs de visionnage",
     "showWatchedIndicatorsDescription": "Afficher une coche sur les films, séries et épisodes déjà vus",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Afficher le numéro de l’épisode sur les cartes",
     "showEpisodeNumberOnCardsDescription": "Afficher les numéros de saison et d’épisode sur les cartes d’épisode",
     "showSeasonPostersOnTabs": "Afficher les affiches de saison sur les onglets",

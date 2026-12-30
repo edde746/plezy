@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "番組とシーズンに未視聴エピソード数を表示",
     "showWatchedIndicators": "視聴済みマークを表示",
     "showWatchedIndicatorsDescription": "視聴済みの映画、番組、エピソードにチェックマークを表示します",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "カードにエピソード番号を表示",
     "showEpisodeNumberOnCardsDescription": "エピソードカードにシーズン番号とエピソード番号を表示します",
     "showSeasonPostersOnTabs": "タブにシーズンポスターを表示",

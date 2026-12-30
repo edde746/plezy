@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Wyświetl liczbę nieobejrzanych odcinków w serialach i sezonach",
     "showWatchedIndicators": "Pokaż wskaźniki obejrzenia",
     "showWatchedIndicatorsDescription": "Wyświetlaj znacznik na obejrzanych filmach, serialach i odcinkach",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Pokaż numer odcinka na kartach",
     "showEpisodeNumberOnCardsDescription": "Pokazuj numer sezonu i odcinka na kartach odcinków",
     "showSeasonPostersOnTabs": "Pokaż plakaty sezonów na zakładkach",

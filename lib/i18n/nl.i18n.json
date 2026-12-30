@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Toon aantal ongekeken afleveringen bij series en seizoenen",
     "showWatchedIndicators": "Bekeken-markeringen tonen",
     "showWatchedIndicatorsDescription": "Toon een vinkje op bekeken films, series en afleveringen",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Afleveringsnummer op kaarten tonen",
     "showEpisodeNumberOnCardsDescription": "Toon seizoen- en afleveringsnummer op afleveringskaarten",
     "showSeasonPostersOnTabs": "Toon seizoensposters op tabbladen",

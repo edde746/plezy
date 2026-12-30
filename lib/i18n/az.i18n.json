@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Seriallarda və mövsümlərdə baxılmamış seriya sayını göstər",
     "showWatchedIndicators": "Baxılmış göstəriciləri göstər",
     "showWatchedIndicatorsDescription": "Baxılmış kinolarda, seriallarda və seriyalarda quşçuq göstər",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Kartlarda seriya nömrəsini göstər",
     "showEpisodeNumberOnCardsDescription": "Seriya kartlarında mövsüm və seriya nömrəsini göstər",
     "showSeasonPostersOnTabs": "Mərhələlərdə mövsüm posterlərini göstər",

@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Mostrar el número de episodios no vistos en series y temporadas",
     "showWatchedIndicators": "Mostrar indicadores de visto",
     "showWatchedIndicatorsDescription": "Mostrar una marca de verificación en películas, series y episodios vistos",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Mostrar número de episodio en las tarjetas",
     "showEpisodeNumberOnCardsDescription": "Mostrar temporada y episodio en tarjetas de episodio",
     "showSeasonPostersOnTabs": "Mostrar pósters de temporada en las pestañas",

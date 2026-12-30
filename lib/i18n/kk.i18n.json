@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Сериалдар мен маусымдарда көрілмеген бөлімдер санын көрсету",
     "showWatchedIndicators": "Көрілген белгілерді көрсету",
     "showWatchedIndicatorsDescription": "Көрілген фильмдерде, сериалдарда және бөлімдерде құсбелгіні көрсету",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Карточкаларда бөлім нөмірін көрсету",
     "showEpisodeNumberOnCardsDescription": "Бөлім карточкаларында маусым мен бөлім нөмірін көрсету",
     "showSeasonPostersOnTabs": "Қойындыларда маусым постерлерін көрсету",
