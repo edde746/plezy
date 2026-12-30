@@ -138,6 +138,7 @@ import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.fadeStops
 import dev.edde746.focus.focusEntry
+import dev.edde746.focus.focusHomeGroup
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.strings.T
@@ -312,7 +313,8 @@ fun NavigationScaffold(
             Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
                 CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side) { content() }
             }
-            bottomAccessory()
+            // An accessory that goes with focus in it (the music stopped) gives it back to the screen's element it came from.
+            Box(Modifier.focusHomeGroup(nav::back).focusGroup()) { bottomAccessory() }
             // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
             if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier)
         }
