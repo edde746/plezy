@@ -209,6 +209,7 @@ mixin _JellyfinClientInternals on MediaServerCacheMixin {
   static const _embyWithheldRowFields = [
     'ProductionYear',
     'OfficialRating',
+    'CommunityRating',
     'PremiereDate',
     'DateCreated',
     'UserDataLastPlayedDate',

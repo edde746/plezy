@@ -169,7 +169,8 @@ void main() {
         'Limit': '300',
         // Emby withholds these from list rows unless asked, so the hub field set
         // is widened for it and only for it.
-        'Fields': 'Overview,DateCreated,ProductionYear,OfficialRating,PremiereDate,UserDataLastPlayedDate',
+        'Fields':
+            'Overview,DateCreated,ProductionYear,OfficialRating,CommunityRating,PremiereDate,UserDataLastPlayedDate',
         'MediaTypes': 'Video',
         'Recursive': 'true',
         'EnableTotalRecordCount': 'false',
@@ -242,13 +243,17 @@ void main() {
       final embyFields = embyRequests.requests.last.url.queryParameters['Fields']!.split(',');
       final jellyfinFields = jellyfinRequests.requests.last.url.queryParameters['Fields']!.split(',');
 
-      expect(embyFields, containsAll(<String>['ProductionYear', 'OfficialRating', 'PremiereDate', 'DateCreated']));
+      expect(
+        embyFields,
+        containsAll(<String>['ProductionYear', 'OfficialRating', 'CommunityRating', 'PremiereDate', 'DateCreated']),
+      );
       // Jellyfin gates DateCreated behind ItemFields too, so the base set —
       // not the Emby widening — must carry it or addedAt is null on every row.
       expect(jellyfinFields, contains('DateCreated'));
       // Jellyfin's request string must not gain them.
       expect(jellyfinFields, isNot(contains('ProductionYear')));
       expect(jellyfinFields, isNot(contains('OfficialRating')));
+      expect(jellyfinFields, isNot(contains('CommunityRating')));
       // Everything the base set already carried survives on both.
       expect(embyFields, containsAll(jellyfinFields));
       // No duplicate entries when the base set already names one of them.
@@ -267,7 +272,14 @@ void main() {
       expect(fields.where((field) => field == 'PremiereDate').length, 1, reason: 'duplicated PremiereDate: $fields');
       expect(
         fields,
-        containsAll(<String>['UserData', 'PremiereDate', 'ProductionYear', 'OfficialRating', 'DateCreated']),
+        containsAll(<String>[
+          'UserData',
+          'PremiereDate',
+          'ProductionYear',
+          'OfficialRating',
+          'CommunityRating',
+          'DateCreated',
+        ]),
       );
     });
 

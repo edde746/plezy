@@ -9,6 +9,7 @@ import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/widgets/media_card.dart';
 import 'package:plezy/widgets/media_progress_bar.dart';
+import 'package:plezy/widgets/setting_tile.dart';
 
 import '../test_helpers/media_items.dart';
 import '../test_helpers/prefs.dart';
@@ -203,5 +204,57 @@ void main() {
 
     await SettingsExportService.applyImportMap(export, prefs, currentUserUuid: 'u1');
     expect(settings.read(SettingsService.showRatingsOnCards), isTrue);
+  });
+
+  testWidgets('toggling SettingSwitchTile updates an offstage IndexedStack MediaCard live', (tester) async {
+    await SettingsService.instance.write(SettingsService.showRatingsOnCards, true);
+    final movie = testMediaItem(title: 'Robot Dreams', rating: 7.6);
+    var activeTab = 0;
+    late StateSetter setTab;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: monoTheme(MonoPalette.dark),
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            setTab = setState;
+            return Scaffold(
+              body: IndexedStack(
+                index: activeTab,
+                children: [
+                  Center(
+                    child: SizedBox(
+                      width: 150,
+                      height: 260,
+                      child: MediaCard(item: movie, viewModeOverride: ViewMode.grid, isOffline: true),
+                    ),
+                  ),
+                  SettingSwitchTile(
+                    pref: SettingsService.showRatingsOnCards,
+                    icon: Icons.star,
+                    title: 'Show Ratings on Cards',
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('poster-rating-overlay')), findsOneWidget);
+
+    // Switch to settings tab, toggle off, switch back to home tab.
+    setTab(() => activeTab = 1);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+
+    expect(SettingsService.instance.read(SettingsService.showRatingsOnCards), isFalse);
+
+    setTab(() => activeTab = 0);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('poster-rating-overlay')), findsNothing);
   });
 }
