@@ -1,4 +1,5 @@
 import '../i18n/strings.g.dart';
+import '../utils/html_text.dart';
 import '../utils/json_utils.dart';
 import '../media/ids.dart';
 
@@ -96,7 +97,7 @@ class LiveTvProgram {
       ratingKey: json['ratingKey'] as String?,
       guid: json['guid'] as String?,
       title: json['title'] as String? ?? t.liveTv.unknownProgram,
-      summary: json['summary'] as String?,
+      summary: htmlToPlainText(json['summary'] as String?),
       type: json['type'] as String?,
       year: flexibleInt(json['year']),
       beginsAt: pickInt('beginsAt'),

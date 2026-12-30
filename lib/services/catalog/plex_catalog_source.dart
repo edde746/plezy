@@ -4,6 +4,7 @@ import '../../models/catalog/catalog_cast_member.dart';
 import '../../models/catalog/catalog_item.dart';
 import '../../models/catalog/catalog_metadata.dart';
 import '../../utils/external_ids.dart';
+import '../../utils/html_text.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/country_codes.dart';
 import '../../utils/json_utils.dart';
@@ -359,9 +360,9 @@ class PlexCatalogSource with CatalogWatchlistMachinery implements CatalogSource,
   );
 
   static String? _overviewFor(Map<String, dynamic> metadata) {
-    var overview = _nonEmptyString(metadata['summary']);
+    var overview = htmlToPlainText(_nonEmptyString(metadata['summary']));
     for (final summary in flexibleMapList(metadata['Summary'])) {
-      final candidate = _nonEmptyString(summary['tag'] ?? summary['summary']);
+      final candidate = htmlToPlainText(_nonEmptyString(summary['tag'] ?? summary['summary']));
       if (candidate != null && (overview == null || candidate.length > overview.length)) {
         overview = candidate;
       }

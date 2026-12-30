@@ -12,6 +12,7 @@ import '../media/media_stream.dart';
 import '../media/media_version.dart';
 import '../i18n/strings.g.dart';
 import '../utils/jellyfin_time.dart';
+import '../utils/html_text.dart';
 import '../utils/json_utils.dart';
 import '../utils/resolution_label.dart';
 import 'file_info_parser.dart';
@@ -220,7 +221,7 @@ class JellyfinMappers {
       guid: id,
       title: item['Name'] as String?,
       titleSort: item['SortName'] as String?,
-      summary: item['Overview'] as String?,
+      summary: htmlToPlainText(item['Overview'] as String?),
       tagline: _firstString(item['Taglines']),
       // Music: a compilation track's own performer(s) go into originalTitle
       // (matching Plex's convention) so MediaItem.trackArtistTitle can prefer
@@ -449,7 +450,7 @@ class JellyfinMappers {
   /// reads it: `PremiereDate` is the birth date, `EndDate` the death date,
   /// and the first `ProductionLocations` entry the birthplace.
   static MediaPersonDetails personDetails(Map<String, dynamic> item) => MediaPersonDetails(
-    biography: firstNonBlank([item['Overview'] as String?]),
+    biography: htmlToPlainText(item['Overview'] as String?),
     birthDate: MediaPersonDetails.parseDate(item['PremiereDate']),
     deathDate: MediaPersonDetails.parseDate(item['EndDate']),
     birthPlace: firstNonBlank([_firstString(item['ProductionLocations'])]),

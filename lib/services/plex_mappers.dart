@@ -35,6 +35,7 @@ import '../media/media_stream.dart';
 import '../media/media_version.dart';
 import '../utils/app_logger.dart';
 import '../utils/global_key_utils.dart';
+import '../utils/html_text.dart';
 import '../utils/json_utils.dart';
 import 'file_info_parser.dart';
 import 'plex_constants.dart';
@@ -1069,7 +1070,10 @@ class PlexMappers {
   }
 
   /// Map a parsed [PlexMetadataDto] into a [PlexMediaItem].
-  static PlexMediaItem mediaItem(PlexMetadataDto dto) {
+  ///
+  /// Set [normalizeSummary] to false for the metadata editor, which needs the
+  /// server's original markup to round-trip a summary edit unchanged.
+  static PlexMediaItem mediaItem(PlexMetadataDto dto, {bool normalizeSummary = true}) {
     final kind = MediaKind.fromString(dto.type);
     return PlexMediaItem(
       id: dto.ratingKey,
@@ -1077,7 +1081,7 @@ class PlexMappers {
       guid: dto.guid,
       title: dto.title,
       titleSort: dto.titleSort,
-      summary: dto.summary,
+      summary: normalizeSummary ? htmlToPlainText(dto.summary) : dto.summary,
       tagline: dto.tagline,
       originalTitle: dto.originalTitle,
       editionTitle: dto.editionTitle,
@@ -1190,7 +1194,7 @@ class PlexMappers {
   static MediaPersonDetails personDetails(Map<String, dynamic>? json) {
     if (json == null) return MediaPersonDetails.empty;
     return MediaPersonDetails(
-      biography: _stringOrNull(json['summary']),
+      biography: htmlToPlainText(_stringOrNull(json['summary'])),
       birthDate: MediaPersonDetails.parseDate(json['bornAt']),
       deathDate: MediaPersonDetails.parseDate(json['diedAt']),
       birthPlace: _stringOrNull(json['birthPlace']),
@@ -1298,7 +1302,7 @@ class PlexMappers {
       id: dto.ratingKey,
       backend: MediaBackend.plex,
       title: dto.title,
-      summary: dto.summary,
+      summary: htmlToPlainText(dto.summary),
       guid: dto.guid,
       smart: dto.smart,
       playlistType: dto.playlistType,

@@ -201,7 +201,7 @@ mixin _JellyfinPlaylistMethods on _JellyfinClientInternals {
       id: id,
       backend: dialect.backend,
       title: json['Name'] as String? ?? t.playlists.playlist,
-      summary: json['Overview'] as String?,
+      summary: htmlToPlainText(json['Overview'] as String?),
       smart: false,
       playlistType: (json['MediaType'] as String?)?.toLowerCase() ?? labelType,
       leafCount: json['ChildCount'] as int?,

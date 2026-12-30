@@ -1,4 +1,5 @@
 import '../../utils/json_utils.dart';
+import '../../utils/html_text.dart';
 import '../../utils/trailer_urls.dart';
 
 typedef AnilistNextAiringEpisode = ({int? episode, int airingAt, int? timeUntilAiring});
@@ -228,21 +229,7 @@ class AnilistMedia {
   bool get isMovie => format == 'MOVIE';
 
   /// Convert AniList's small HTML subset to plain display text.
-  static String? stripHtml(String? value) {
-    if (value == null || value.isEmpty) return null;
-    final plain = value
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]+>'), '')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&apos;', "'")
-        .trim();
-    return plain.isEmpty ? null : plain;
-  }
+  static String? stripHtml(String? value) => htmlToPlainText(value);
 
   static String? _nonEmpty(String? value) {
     final trimmed = value?.trim();

@@ -1,5 +1,6 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import '../../utils/html_text.dart';
 import '../../utils/json_utils.dart';
 
 part 'plex_match_result.g.dart';
@@ -34,7 +35,8 @@ class PlexMatchResult {
     this.matched = false,
   });
 
-  factory PlexMatchResult.fromJson(Map<String, dynamic> json) => _$PlexMatchResultFromJson(json);
+  factory PlexMatchResult.fromJson(Map<String, dynamic> json) =>
+      _$PlexMatchResultFromJson({...json, 'summary': htmlToPlainText(readStringField(json, 'summary') as String?)});
 
   Map<String, dynamic> toJson() => _$PlexMatchResultToJson(this);
 }

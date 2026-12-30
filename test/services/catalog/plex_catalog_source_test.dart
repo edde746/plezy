@@ -23,13 +23,14 @@ Map<String, Object?> _metadata({
   String title = 'Inception',
   String imdb = 'tt1375666',
   int tmdb = 27205,
+  String summary = 'A dream within a dream.',
 }) => {
   'ratingKey': ratingKey,
   'guid': 'plex://$type/$ratingKey',
   'type': type,
   'title': title,
   'year': 2010,
-  'summary': 'A dream within a dream.',
+  'summary': summary,
   'duration': 8880000,
   'rating': 8.7,
   'contentRating': 'PG-13',
@@ -101,6 +102,29 @@ void main() {
       expect(item.ids.imdb, 'tt1375666');
       expect(item.ids.tmdb, 27205);
       expect(item.genres, ['Science Fiction']);
+    });
+
+    test('renders HTML line breaks in an overview as newlines', () async {
+      final source = PlexCatalogSource(
+        PlexDiscoverClient(
+          _session,
+          httpClient: MockClient(
+            (_) async => jsonResponse({
+              'MediaContainer': {
+                'offset': 0,
+                'size': 1,
+                'totalSize': 1,
+                'Metadata': [_metadata(summary: 'First<br>second<br/>third<br />fourth')],
+              },
+            }),
+          ),
+        ),
+      );
+      addTearDown(source.dispose);
+
+      final page = await source.fetchRow(CatalogRowId.watchlist);
+
+      expect(page.items.single.overview, 'First\nsecond\nthird\nfourth');
     });
 
     test('sends the current app language so Discover localizes metadata', () async {

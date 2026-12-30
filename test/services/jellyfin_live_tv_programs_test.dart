@@ -98,6 +98,21 @@ void main() {
     expect(programs[3].recordingRuleKey, isNull);
   });
 
+  test('programs render HTML line breaks in Overview as newlines', () async {
+    final client = testJellyfinClient(
+      handler: (_) async => jsonResponse({
+        'Items': [
+          {'Id': 'p-html', 'Name': 'HTML program', 'Overview': 'First<br>second<br/>third<br />fourth'},
+        ],
+      }),
+    );
+    addTearDown(client.close);
+
+    final programs = await client.fetchLiveTvPrograms();
+
+    expect(programs.single.summary, 'First\nsecond\nthird\nfourth');
+  });
+
   // #2656: both dialects build program dtos from the requested field list
   // alone, so an unrequested Overview never arrives and the details sheet
   // has no description.

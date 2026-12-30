@@ -3525,7 +3525,7 @@ class PlexClient
       librarySectionID: _librarySectionIdFromJson(metadataJson) ?? _librarySectionIdFromJson(container),
       librarySectionTitle: _librarySectionTitleFromJson(metadataJson) ?? _librarySectionTitleFromJson(container),
     );
-    return PlexMappers.mediaItem(metadata);
+    return PlexMappers.mediaItem(metadata, normalizeSummary: false);
   }
 
   @override

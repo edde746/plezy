@@ -335,6 +335,17 @@ void main() {
       expect(item.serverName, _serverName);
     });
 
+    test('renders HTML line breaks in a summary as newlines', () {
+      final item = _mediaItemFromJson({
+        'ratingKey': 'html-summary',
+        'type': 'movie',
+        'title': 'HTML summary',
+        'summary': 'First<br>second<br/>third<br />fourth',
+      });
+
+      expect(item.summary, 'First\nsecond\nthird\nfourth');
+    });
+
     test('a section listing yields the scalar pair alone', () {
       // Plex sends no `Rating[]` outside /library/metadata/{id}, and no query
       // parameter adds it, so listing-backed cards get one or two scores.
@@ -906,6 +917,16 @@ void main() {
       expect(p.serverName, _serverName);
     });
 
+    test('renders HTML line breaks in a playlist summary as newlines', () {
+      final p = _mediaPlaylistFromJson({
+        'ratingKey': 'html-playlist',
+        'title': 'HTML playlist',
+        'summary': 'First<br>second<br/>third<br />fourth',
+      });
+
+      expect(p.summary, 'First\nsecond\nthird\nfourth');
+    });
+
     test('smart playlist preserves the smart flag', () {
       final json = {
         'ratingKey': '888',
@@ -961,6 +982,14 @@ void main() {
       expect(dto.viewCount, 3);
       expect(dto.serverId, isNull);
       expect(dto.serverName, isNull);
+    });
+  });
+
+  group('PlexMappers.personDetails', () {
+    test('renders HTML line breaks in a biography as newlines', () {
+      final details = PlexMappers.personDetails({'summary': 'First<br>second<br/>third<br />fourth'});
+
+      expect(details.biography, 'First\nsecond\nthird\nfourth');
     });
   });
 

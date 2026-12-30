@@ -95,7 +95,7 @@ mixin _JellyfinLiveTvMethods on _JellyfinClientInternals {
       // feeds it to /LiveTv/Timers/Defaults?programId=.
       guid: id,
       title: json['Name'] as String? ?? t.liveTv.unknownProgram,
-      summary: json['Overview'] as String?,
+      summary: htmlToPlainText(json['Overview'] as String?),
       type: 'episode',
       year: (json['ProductionYear'] as num?)?.toInt(),
       beginsAt: jellyfinIsoToEpochSeconds(json['StartDate'] as String?),

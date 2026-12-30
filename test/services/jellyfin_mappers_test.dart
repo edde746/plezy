@@ -118,6 +118,16 @@ void main() {
       expect(item.mediaVersions!.single.parts.single.id, 'mediasource_7330');
     });
 
+    test('renders HTML line breaks in Overview as newlines', () {
+      final item = JellyfinMappers.mediaItem(
+        {'Id': 'html-overview', 'Type': 'Movie', 'Overview': 'First<br>second<br/>third<br />fourth'},
+        serverId: ServerId(_serverId),
+        absolutizer: null,
+      )!;
+
+      expect(item.summary, 'First\nsecond\nthird\nfourth');
+    });
+
     test('divides the Tomatometer rather than range-sniffing it', () {
       // A CriticRating of 9 means 9%, not 9.0/10 — folding by magnitude would
       // silently promote a rotten score to fresh.
@@ -599,6 +609,14 @@ void main() {
 
       expect(item.libraryId, isNull);
       expect(item.libraryTitle, isNull);
+    });
+  });
+
+  group('JellyfinMappers.personDetails', () {
+    test('renders HTML line breaks in a biography as newlines', () {
+      final details = JellyfinMappers.personDetails({'Overview': 'First<br>second<br/>third<br />fourth'});
+
+      expect(details.biography, 'First\nsecond\nthird\nfourth');
     });
   });
 
