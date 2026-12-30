@@ -3,6 +3,7 @@ package com.edde746.plezy.app
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
@@ -16,7 +17,10 @@ import com.edde746.plezy.profiles.computePinHash
 import com.edde746.plezy.profiles.jellyfin
 import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
@@ -362,6 +366,63 @@ class AppLinksTest {
         app.close()
     }
 
+    /**
+     * A search link that waited for the only server, now back but not saying yet whether it has Live TV, as the app was
+     * left and opened again: the profile picker shows over it, and the server has answered since.
+     */
+    private suspend fun TestScope.searchUnderPicker(
+        down: MutableStateFlow<Boolean>,
+        requests: MutableList<String> = mutableListOf(),
+    ): Pair<AppSession, Route.ProfilePicker> {
+        val liveTv = CompletableDeferred<Unit>()
+        val server = JellyfinTestServer(handler = { request ->
+            requests += request.url.toString()
+            if (request.path == "/LiveTv/Channels") liveTv.await()
+            if (down.value) FakeResponse(503) else answer(request.path)
+        })
+        val (app, _) = appOn(server, "a" to listOf(server.connection()), "b" to listOf(server.connection()), active = "b", formFactor = FormFactor.HANDHELD)
+        app.graph.data.deviceSettings.set(AppSettings.requireProfileSelectionOnOpen, true)
+        app.links.open("plezy://search?query=dune")
+        advanceTimeBy(3.seconds)
+        down.value = false
+        advanceTimeBy(11.seconds)
+        app.graph.setForeground(false)
+        runCurrent()
+        app.graph.setForeground(true)
+        runCurrent()
+        liveTv.complete(Unit)
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        return app to app.navigator.backStack.value.last() as Route.ProfilePicker
+    }
+
+    @Test
+    fun `a search link still waiting as the app returns waits for the profile pick`() = runTest {
+        val requests = mutableListOf<String>()
+        val (app, picker) = searchUnderPicker(MutableStateFlow(true), requests)
+        assertFalse(Route.Search in app.navigator.backStack.value)
+        assertFalse(requests.any { it.contains("searchTerm=", ignoreCase = true) }, "nothing is searched before the pick")
+
+        app.onboarding.profileChosen(picker)
+        assertEquals("dune", app.searched())
+        app.close()
+    }
+
+    @Test
+    fun `a search link whose server is gone by the profile pick says so`() = runTest {
+        val down = MutableStateFlow(true)
+        val (app, picker) = searchUnderPicker(down)
+        down.value = true
+        app.servers.manager.checkServerHealth()
+        runCurrent()
+
+        app.onboarding.profileChosen(picker)
+        runCurrent()
+        assertEquals(T.deepLinks.serverUnavailable, app.links.message.value)
+        assertFalse(Route.Search in app.navigator.backStack.value)
+        app.close()
+    }
+
     @Test
     fun `a search link with no server to ask says so and leaves the video playing`() = runTest {
         val (app, _) = searchable { true }
@@ -385,6 +446,7 @@ class AppLinksTest {
         server: JellyfinTestServer,
         vararg profiles: Pair<String, List<com.edde746.plezy.jellyfin.JellyfinConnection>>,
         active: String,
+        formFactor: FormFactor = FormFactor.DESKTOP,
     ): Pair<AppSession, FakeAppPlatform> {
         val data = testData()
         val secrets = MemorySecretStore()
@@ -396,7 +458,7 @@ class AppLinksTest {
             }
         }
         ProfileIdentity(data).setActiveProfileId(active)
-        val platform = FakeAppPlatform()
+        val platform = FakeAppPlatform(formFactor = formFactor)
         val app = AppSession(testGraph(data, http = server.http, secrets = secrets), platform)
         app.graph.setForeground(true)
         app.profiles.bindState.first { !it.unsettled }

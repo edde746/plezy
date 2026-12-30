@@ -1853,9 +1853,11 @@ class AppSession(
             !now.offline && (now.decided || TopLevelDestination.SEARCH in shell.state.value.destinations) &&
                 (state.hasConnectedServers || state.authErrorServers.isNotEmpty())
         }
-        if (!ready.first() && withTimeoutOrNull(serverWait) { ready.first { it } } == null) {
-            return links.report(PlayLinkFailure.SERVER_UNAVAILABLE)
-        }
+        if (!ready.first()) withTimeoutOrNull(serverWait) { ready.first { it } }
+        // Not while the app is away, nor under the profile picker its return shows (up before [away] ends: both are read
+        // as they are now, not as combine pairs them).
+        combine(away, playbacks.heldForProfile) { _, _ -> !away.value && !playbacks.heldForProfile.value }.first { it }
+        if (!ready.first()) return links.report(PlayLinkFailure.SERVER_UNAVAILABLE)
         closePrompts()
         playbacks.stop()
         navigator.remove(Route.Player)
