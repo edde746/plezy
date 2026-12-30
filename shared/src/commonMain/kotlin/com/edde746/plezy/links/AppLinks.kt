@@ -132,11 +132,11 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                                 hasOnlineServers = { store.state.value.hasConnectedServers },
                                 serversChanged = store.state,
                                 findCatalogCopies = { target ->
-                                    servers.aggregation.findByExternalIdsAcrossServers(
+                                    servers.aggregation.findByExternalIdsAloneAcrossServers(
                                         target.ids,
                                         target.kind,
                                         store.state.value.expectedServerIds.toSet(),
-                                        plexGuid = target.plexGuid,
+                                        target.plexGuid,
                                     )
                                 },
                                 downloadedItem = { serverId: ServerId, itemId: String ->

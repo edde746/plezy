@@ -232,6 +232,13 @@ interface MediaBackend {
         season: ExternalSeasonRef? = null,
     ): List<MediaItem>?
 
+    /**
+     * The library movies or shows with one of [ids] where no title is known to search for (a link's), read from the
+     * library's own ids: the first found, with the copies read along with it. As [findByExternalIds], null when this
+     * backend can't run it; it can take seconds on a large library.
+     */
+    suspend fun findByExternalIdsAlone(ids: ExternalIds, kind: MediaKind): List<MediaItem>? = null
+
     /** An absolute image URL; `""` for a null or empty [path]. [cover] sizes to cover the box rather than fit it. */
     fun thumbnailUrl(path: String?, width: Int? = null, height: Int? = null, cover: Boolean = true): String
 

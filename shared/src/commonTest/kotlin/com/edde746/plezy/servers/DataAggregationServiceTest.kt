@@ -1015,6 +1015,66 @@ class DataAggregationServiceTest {
         assertEquals(ids("clientless"), result.unqueriedServerIds)
     }
 
+    /** A server that can't look a title up by its ids alone but reads its library for them, in [takes]. */
+    private fun reading(id: String, takes: Duration, found: Boolean = true) = FakeMediaBackend(id, BackendKind.JELLYFIN).apply {
+        byExternalIds = { _, _, _, _, _, _ -> null }
+        byExternalIdsAlone = {
+            delay(takes)
+            if (found) listOf(item(id, id)) else emptyList()
+        }
+    }
+
+    private suspend fun findAlone(vararg serverIds: String) =
+        service.findByExternalIdsAloneAcrossServers(ExternalIds(tmdb = 42), MediaKind.MOVIE, ids(*serverIds), plexGuid = "plex://movie/a")
+
+    @Test
+    fun `a title known by its ids alone is found on every server that answers soon after the first`() = runTest {
+        servers.register(FakeMediaBackend("plex").apply { byExternalIds = { _, _, _, _, guid, _ -> listOfNotNull(guid?.let { item("plex", "plex") }) } })
+        servers.register(reading("quick", 900.milliseconds))
+        servers.register(reading("slow", 60.seconds))
+
+        val result = findAlone("plex", "quick", "slow")
+
+        assertEquals(setOf("plex", "quick"), result.items.map { it.id }.toSet())
+        assertEquals(1.seconds.inWholeMilliseconds, testScheduler.currentTime, "the slow server holds nothing up")
+        assertEquals(ids("slow"), result.unqueriedServerIds)
+    }
+
+    @Test
+    fun `a server that stalls on the ids themselves does not hold up a title another has read`() = runTest {
+        servers.register(FakeMediaBackend("plex").apply { byExternalIds = { _, _, _, _, _, _ -> awaitCancellation() } })
+        servers.register(reading("quick", 500.milliseconds))
+
+        val result = findAlone("plex", "quick")
+
+        assertEquals(listOf("quick"), result.items.map { it.id })
+        assertEquals(1500, testScheduler.currentTime)
+        assertEquals(ids("plex"), result.unqueriedServerIds)
+    }
+
+    @Test
+    fun `a title known by its ids alone is waited for while no server has it`() = runTest {
+        servers.register(FakeMediaBackend("plex").apply { byExternalIds = { _, _, _, _, _, _ -> emptyList() } })
+        servers.register(reading("without", 1.seconds, found = false))
+        servers.register(reading("slow", 6.seconds))
+
+        val result = findAlone("plex", "without", "slow")
+
+        assertEquals(listOf("slow"), result.items.map { it.id })
+        assertEquals(ids("plex", "without", "slow"), result.succeededServerIds)
+    }
+
+    @Test
+    fun `a lookup by ids alone ends with its caller`() = runTest {
+        var ended = false
+        servers.register(reading("slow", 1.seconds).apply { byExternalIdsAlone = { try { awaitCancellation() } finally { ended = true } } })
+        val lookup = launch { findAlone("slow") }
+        runCurrent()
+        lookup.cancel()
+        runCurrent()
+        assertTrue(ended)
+    }
+
     @Test
     fun offlineExpectedServersAreUnqueriedAndRevealCopiesAfterRecovery() = runTest {
         val client = FakeMediaBackend("plex").apply {

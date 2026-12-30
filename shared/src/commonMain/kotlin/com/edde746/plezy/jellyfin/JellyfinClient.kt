@@ -245,6 +245,8 @@ class JellyfinClient(
     override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> = core.onRequests { externalIds.getAll(itemIds) }
     override suspend fun findByExternalIds(ids: ExternalIds, kind: MediaKind, titles: List<String>, year: Int?, plexGuid: String?, season: ExternalSeasonRef?): List<MediaItem>? =
         core.onRequests { search.findByExternalIds(ids, kind, titles, year, plexGuid, season) }
+    override suspend fun findByExternalIdsAlone(ids: ExternalIds, kind: MediaKind): List<MediaItem>? =
+        core.onRequests { search.findByExternalIdsAlone(ids, kind) }
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = playback.thumbnailUrl(path, width, height, cover)
     override fun externalImageUrl(url: String, width: Int?, height: Int?, cover: Boolean): String = playback.externalImageUrl(url, width, height, cover)
 

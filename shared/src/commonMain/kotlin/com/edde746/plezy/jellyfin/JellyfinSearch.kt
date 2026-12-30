@@ -237,11 +237,7 @@ internal class JellyfinSearch(
         plexGuid: String? = null,
         season: ExternalSeasonRef? = null,
     ): List<MediaItem>? {
-        val itemType = when (kind) {
-            MediaKind.MOVIE -> "Movie"
-            MediaKind.SHOW -> "Series"
-            else -> null
-        }
+        val itemType = lookupItemType(kind)
         if (itemType == null || !ids.hasAny || titles.isEmpty()) return null
 
         val seasonIndex = season?.agreedSeason
@@ -249,19 +245,15 @@ internal class JellyfinSearch(
         val pages = coroutineScope {
             titles.mapIndexed { index, title ->
                 async {
-                    val query = listOf(
-                        "userId" to core.userId,
+                    lookupRows(
                         "SearchTerm" to title,
                         "Recursive" to "true",
                         "Limit" to "50",
                         "IncludeItemTypes" to itemType,
                         "Fields" to "ProviderIds,${core.browseFields}",
                         "years" to years.takeIf { index == 0 },
-                    ) + JellyfinCore.IMAGE_PARAMS
-                    val response = retryTransientMediaServerCall(LIBRARY_LOOKUP_OPERATION, MediaServerTimeouts.LIBRARY_LOOKUP) { timeout ->
-                        core.get("/Items", query, timeout.inWholeMilliseconds, allowEndpointFailover = false)
-                    }
-                    core.itemsArray(response.throwIfError().data)
+                        *JellyfinCore.IMAGE_PARAMS.toTypedArray(),
+                    )
                 }
             }.awaitAll()
         }
@@ -271,6 +263,47 @@ internal class JellyfinSearch(
 
         val kept = if (kind == MediaKind.SHOW && seasonIndex != null && seasonIndex > 1) keepMatchesWithSeason(matches, seasonIndex) else matches
         return coroutineScope { kept.map { async { stampedOrUnchanged(it) } }.awaitAll() }
+    }
+
+    /**
+     * The movies or shows with one of [ids], without a title to search for. Emby answers `AnyProviderIdEquals` with them
+     * alone. Jellyfin has no query by provider id and ignores the parameter, as another server may: it answers with
+     * the whole library, so each row's own ids decide, page by page, the newest first, until one has a match.
+     */
+    suspend fun findByExternalIdsAlone(ids: ExternalIds, kind: MediaKind): List<MediaItem>? {
+        val itemType = lookupItemType(kind)
+        if (itemType == null || !ids.hasCatalogIds) return null
+        val wanted = listOfNotNull(ids.imdb?.let { "imdb.$it" }, ids.tmdb?.let { "tmdb.$it" }, ids.tvdb?.let { "tvdb.$it" }).joinToString(",")
+        var start = 0
+        while (true) {
+            val rows = lookupRows(
+                "IncludeItemTypes" to itemType,
+                "Recursive" to "true",
+                "AnyProviderIdEquals" to wanted,
+                "SortBy" to "DateCreated,SortName",
+                "SortOrder" to "Descending",
+                "StartIndex" to "$start",
+                "Limit" to "$ID_PAGE_SIZE",
+                "Fields" to "ProviderIds",
+                "EnableImages" to "false",
+                "EnableUserData" to "false",
+                "EnableTotalRecordCount" to "false",
+            )
+            val found = ExternalIds.jellyfinCandidatesMatching(rows, ids).mapNotNull { it.str("Id") }
+            if (found.isNotEmpty()) {
+                val items = core.mapItems(lookupRows("Ids" to found.joinToString(","), "Fields" to core.browseFields, *JellyfinCore.IMAGE_PARAMS.toTypedArray()))
+                return coroutineScope { items.map { async { stampedOrUnchanged(it) } }.awaitAll() }
+            }
+            if (rows.size < ID_PAGE_SIZE) return emptyList()
+            start += rows.size
+        }
+    }
+
+    private suspend fun lookupRows(vararg query: Pair<String, String?>): List<JsonObject> {
+        val response = retryTransientMediaServerCall(LIBRARY_LOOKUP_OPERATION, MediaServerTimeouts.LIBRARY_LOOKUP) { timeout ->
+            core.get("/Items", listOf("userId" to core.userId, *query), timeout.inWholeMilliseconds, allowEndpointFailover = false)
+        }
+        return core.itemsArray(response.throwIfError().data)
     }
 
     /** One children fetch per candidate, concurrently: the match list is never truncated. */
@@ -315,6 +348,16 @@ internal class JellyfinSearch(
         const val TAG = "JellyfinSearch"
         const val CONCURRENCY = 3
         const val LIBRARY_LOOKUP_OPERATION = "Jellyfin library lookup"
+
+        /** The rows of a [findByExternalIdsAlone] page, half a kilobyte each before compression. */
+        const val ID_PAGE_SIZE = 1000
+
+        /** The `IncludeItemTypes` of a lookup by catalog ids; null for a kind it doesn't look up. */
+        fun lookupItemType(kind: MediaKind): String? = when (kind) {
+            MediaKind.MOVIE -> "Movie"
+            MediaKind.SHOW -> "Series"
+            else -> null
+        }
 
         /** The title types a filmography lists, so a person search returns never opens an empty one. */
         const val PERSON_MEDIA_ITEM_TYPES = "Movie,Series"
