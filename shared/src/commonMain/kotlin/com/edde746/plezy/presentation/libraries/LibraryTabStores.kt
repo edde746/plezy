@@ -545,13 +545,20 @@ class LibraryCollectionsStore(context: LibraryTabContext, parentScope: Coroutine
     }
 }
 
-/** Playlists: the server's playlists (audio ones in a music library), 200 a page; square cards in a music library. */
+/**
+ * Playlists: the server's playlists (audio ones in a music library), in the shared library those shared with the user,
+ * 200 a page; square cards in a music library.
+ */
 class LibraryPlaylistsStore(context: LibraryTabContext, parentScope: CoroutineScope) :
     LibraryPagedTabStore<MediaPlaylist>(context, parentScope, pageSize = 200, LibraryRefreshType.PLAYLISTS) {
     private val music = library.kind == MediaKind.ARTIST
 
     override suspend fun fetchPage(client: MediaBackend, start: Int, size: Int) =
-        client.fetchPlaylistsPage(playlistType = if (music) "audio" else "video", start = start, size = size)
+        if (library.isShared) {
+            client.fetchSharedPlaylistsPage(start, size)
+        } else {
+            client.fetchPlaylistsPage(playlistType = if (music) "audio" else "video", start = start, size = size)
+        }
 
     override fun card(item: MediaPlaylist): MediaCardUi = item.toCardUi(context.client(), if (music) CardShape.SQUARE else CardShape.POSTER)
 

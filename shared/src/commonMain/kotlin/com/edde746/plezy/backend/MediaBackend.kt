@@ -404,6 +404,12 @@ interface MediaBackend {
 
     suspend fun fetchPlaylistsPage(playlistType: String = "video", smart: Boolean? = null, start: Int? = null, size: Int? = null): LibraryPage<MediaPlaylist>
 
+    /**
+     * The playlists others shared with the user, of every type, which [fetchPlaylistsPage] leaves out: the shared
+     * library's ([MediaLibrary.isShared]). None on a backend without such a library.
+     */
+    suspend fun fetchSharedPlaylistsPage(start: Int? = null, size: Int? = null): LibraryPage<MediaPlaylist> = LibraryPage(emptyList(), 0, start ?: 0)
+
     suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist?
 
     /** In playlist order, each item carrying its [MediaItem.playlistItemId]. */

@@ -157,6 +157,17 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
         val typed = playlists.filter { it.playlistType == playlistType }
         return LibraryPage(typed.drop(from).take(size ?: typed.size), typed.size, from)
     }
+
+    /** The playlists shared with the user, and each page of them asked for: the start and the size. */
+    var sharedPlaylists: List<MediaPlaylist> = emptyList()
+    val sharedPlaylistRequests = mutableListOf<Pair<Int?, Int?>>()
+
+    override suspend fun fetchSharedPlaylistsPage(start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
+        sharedPlaylistRequests += start to size
+        gate?.await()
+        val from = start ?: 0
+        return LibraryPage(sharedPlaylists.drop(from).take(size ?: sharedPlaylists.size), sharedPlaylists.size, from)
+    }
 }
 
 /** A library list over fixed [libraries], loaded at once; their servers answer, [empty] ones with none, [failed] ones don't. */

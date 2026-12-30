@@ -14,6 +14,7 @@ object PlexMetadataType {
     const val ARTIST = 8
     const val ALBUM = 9
     const val TRACK = 10
+    const val PLAYLIST = 15
 
     /** Null for kinds Plex has no code for. */
     fun forKind(kind: MediaKind?): Int? = when (kind) {

@@ -1146,6 +1146,22 @@ class LibraryTabStoreTest {
     }
 
     @Test
+    fun theSharedLibrarysPlaylistsTabListsThePlaylistsSharedWithTheUser() = runTest {
+        val h = Harness(this, listOf(shared, movies)).start()
+        h.backend.playlists = listOf(playlist("own"))
+        h.backend.sharedPlaylists = listOf(playlist("films"), playlist("songs", "audio"))
+        val sharedTab = LibraryPlaylistsStore(h.context(shared), backgroundScope)
+        val moviesTab = LibraryPlaylistsStore(h.context(movies), backgroundScope)
+        sharedTab.reload()
+        moviesTab.reload()
+        settle()
+
+        assertEquals(listOf("films", "songs"), sharedTab.state.value.cards.values.map { it.title })
+        assertEquals(listOf<Pair<Int?, Int?>>(0 to 200), h.backend.sharedPlaylistRequests)
+        assertEquals(listOf("own"), moviesTab.state.value.cards.values.map { it.title })
+    }
+
+    @Test
     fun aMusicLibrarysPlaylistsTabListsOnlyAudioPlaylistsAsSquares() = runTest {
         val music = lib("music", MediaKind.ARTIST)
         val h = Harness(this, listOf(music, movies)).start()
