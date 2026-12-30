@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Seriallar va mavsumlarda koʻrilmagan qismlar sonini koʻrsatish",
     "showWatchedIndicators": "Koʻrilgan belgilarni koʻrsatish",
     "showWatchedIndicatorsDescription": "Koʻrilgan filmlar, seriallar va qismlarda tasdiq belgisi koʻrsatish",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Kartochkalarda qism raqamini koʻrsatish",
     "showEpisodeNumberOnCardsDescription": "Qism kartochkalarida mavsum va qism raqamini koʻrsatish",
     "showSeasonPostersOnTabs": "Varaqlarda mavsum posterlarini koʻrsatish",

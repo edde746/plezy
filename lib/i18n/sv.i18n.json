@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "Visa antal osedda avsnitt för serier och säsonger",
     "showWatchedIndicators": "Visa seddmarkeringar",
     "showWatchedIndicatorsDescription": "Visa en bock på sedda filmer, serier och avsnitt",
+    "showRatingsOnCards": "",
+    "showRatingsOnCardsDescription": "",
     "showEpisodeNumberOnCards": "Visa avsnittsnummer på kort",
     "showEpisodeNumberOnCardsDescription": "Visa säsongs- och avsnittsnummer på avsnittskort",
     "showSeasonPostersOnTabs": "Visa säsongsaffischer på flikar",

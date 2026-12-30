@@ -240,6 +240,8 @@
     "showUnwatchedCountDescription": "在影集和單季上顯示未觀看的集數",
     "showWatchedIndicators": "顯示已觀看指示",
     "showWatchedIndicatorsDescription": "在已觀看的電影、影集和單集上顯示勾選標記",
+    "showRatingsOnCards": "在卡片上顯示評分",
+    "showRatingsOnCardsDescription": "在海報右下角顯示評分",
     "showEpisodeNumberOnCards": "在卡片上顯示集數",
     "showEpisodeNumberOnCardsDescription": "在單集卡片上顯示季和集編號",
     "showSeasonPostersOnTabs": "在索引標籤上顯示單季海報",

@@ -81,6 +81,12 @@ class AppearanceSettingsScreen extends StatelessWidget {
               title: t.settings.showWatchedIndicators,
               subtitle: t.settings.showWatchedIndicatorsDescription,
             ),
+            SettingSwitchTile(
+              pref: SettingsService.showRatingsOnCards,
+              icon: Symbols.star_rounded,
+              title: t.settings.showRatingsOnCards,
+              subtitle: t.settings.showRatingsOnCardsDescription,
+            ),
             if (PlatformDetector.isTV())
               SettingSwitchTile(
                 pref: SettingsService.tvFullCardLayout,

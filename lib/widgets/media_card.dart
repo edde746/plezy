@@ -470,6 +470,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
         SettingsService.hideSpoilers,
         SettingsService.showUnwatchedCount,
         SettingsService.showWatchedIndicators,
+        SettingsService.showRatingsOnCards,
       ],
       builder: _buildContent,
     );
@@ -646,6 +647,12 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       artworkDim: widget.artworkDim,
     );
     final overlays = <Widget>[
+      if (item is MediaItem && _showsPosterRating(item, catalogItem: _catalogItem, fullBleed: fullBleed))
+        _PosterRatingOverlay(
+          rating: item.rating!,
+          hasBottomBar: item.hasActiveProgress || (item.isSeason && item.isPartiallyWatched),
+          clipBottomCorners: !fullBleed,
+        ),
       if (item is MediaItem && _showsWatchedIndicator(item)) WatchedIndicator(item: item),
       if (badgeLabels.isNotEmpty) _CatalogBadges(labels: badgeLabels),
     ];
@@ -1088,6 +1095,71 @@ double _posterFocusRadius(BuildContext context, Object item) =>
 /// Albums/tracks keep the standard treatment (albums have no in-progress
 /// state to draw; tracks can show watched/resume state).
 bool _showsWatchedIndicator(MediaItem item) => item.kind != MediaKind.artist;
+
+/// Rating overlay on poster cards: opt-in via [SettingsService.showRatingsOnCards],
+/// suppressed for captioned catalog cards (which already lead their subtitle
+/// line with a compact rating) and non-video kinds.
+bool _showsPosterRating(MediaItem item, {CatalogItem? catalogItem, bool fullBleed = false}) {
+  if (catalogItem != null && !fullBleed) return false;
+  if (!SettingsService.instance.read(SettingsService.showRatingsOnCards)) return false;
+  final rating = item.rating;
+  if (rating == null || !rating.isFinite || rating <= 0 || rating > 10) return false;
+  return switch (item.kind) {
+    MediaKind.movie || MediaKind.show || MediaKind.season || MediaKind.episode || MediaKind.clip => true,
+    _ => false,
+  };
+}
+
+class _PosterRatingOverlay extends StatelessWidget {
+  final double rating;
+  final bool hasBottomBar;
+  final bool clipBottomCorners;
+
+  const _PosterRatingOverlay({required this.rating, required this.hasBottomBar, required this.clipBottomCorners});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget scrim = Container(
+      alignment: Alignment.bottomRight,
+      padding: EdgeInsets.fromLTRB(6, 14, 6, hasBottomBar ? 8 : 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)],
+        ),
+      ),
+      child: Text(
+        rating.toStringAsFixed(1),
+        maxLines: 1,
+        overflow: .ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: .w600,
+          height: 1.1,
+          fontFeatures: [FontFeature.tabularFigures()],
+          shadows: [Shadow(color: Color(0x80000000), blurRadius: 3, offset: Offset(0, 1))],
+        ),
+      ),
+    );
+
+    if (clipBottomCorners) {
+      scrim = ClipRRect(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(tokens(context).radiusSm)),
+        child: scrim,
+      );
+    }
+
+    return Positioned(
+      key: const Key('poster-rating-overlay'),
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: IgnorePointer(child: scrim),
+    );
+  }
+}
 
 Widget _buildPosterImage(
   BuildContext context,
