@@ -1,8 +1,18 @@
 package com.edde746.plezy.ui.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -21,7 +31,12 @@ import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.StatusBarInsets
 import com.edde746.plezy.ui.appSession
+import com.edde746.plezy.ui.components.AppCover
+import com.edde746.plezy.ui.components.OverlayHostBox
+import com.edde746.plezy.ui.navigation.extendUp
+import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -91,6 +106,23 @@ class SwitchCoverTest {
         }
     }
 
+    /** A phone's screens reach up under the status bar, out of the place the window leaves the app: the cover does too. */
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun theCoverHidesWhatReachesUnderTheStatusBar() = runComposeUiTest {
+        setContent {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides StatusBarInsets(LocalDensity.current, 40.dp)) {
+                PlezyTheme {
+                    OverlayHostBox(Modifier.fillMaxSize().padding(top = 40.dp)) {
+                        Box(Modifier.fillMaxSize().extendUp(40.dp).background(Color.Red))
+                        AppCover(COVER) {}
+                    }
+                }
+            }
+        }
+        assertOpaque()
+    }
+
     /** Every pixel along the window's edges is the cover's one colour: nothing of the screen under it shows through. */
     private fun ComposeUiTest.assertOpaque() {
         val pixels = onRoot().captureToImage().toPixelMap()
@@ -101,7 +133,7 @@ class SwitchCoverTest {
             listOf(Offset(x.toFloat(), 2f), Offset(x.toFloat(), pixels.height - 3f), Offset(2f, y.toFloat()), Offset(pixels.width - 3f, y.toFloat()))
         }
         val other = samples.filter { pixels[it.x.toInt(), it.y.toInt()] != colour }
-        assertTrue(other.isEmpty() && colour.alpha == 1f, "seen through the cover at $other")
+        assertTrue(other.isEmpty() && colour != Color.Red && colour.alpha == 1f, "seen through the cover at $other")
     }
 
     /** Runs [test] with a server on a local port that takes connections and never answers; it goes after. */

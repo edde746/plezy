@@ -102,7 +102,6 @@ import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import dev.edde746.focus.scrollPastControls
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -187,7 +186,7 @@ internal fun WatchTogetherScreen(state: WatchTogetherUiState, actions: WatchScre
     val joinField = remember { FocusRequester() }
     val opensJoin = content is WatchScreenContent.Lobby && state.join == null
     LaunchedEffect(opensJoin) { if (opensJoin) actions.openJoin() }
-    Column(Modifier.fillMaxSize().padding(top = statusBarOverlap)) {
+    Column(Modifier.fillMaxSize()) {
         ScreenHeader(state.title, Modifier.contentColumn().layoutProbe("watch.header", reportsFocus = false), onBack = onBack, scrolled = { scroll.canScrollBackward })
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = tv || maxWidth >= 720.dp

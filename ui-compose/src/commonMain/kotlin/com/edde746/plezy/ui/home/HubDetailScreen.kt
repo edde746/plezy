@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -51,7 +50,6 @@ import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
-import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -157,11 +155,9 @@ internal fun HubDetailLayout(
     Column(modifier.fillMaxSize().layoutProbe("hubDetail", reportsFocus = false)) {
         ScreenHeader(
             title,
-            Modifier
-                .padding(top = statusBarOverlap)
-                .onPreviewKeyEvent { event ->
-                    event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && memory.restore(first)
-                },
+            Modifier.onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && memory.restore(first)
+            },
             onBack = onBack,
             scrolled = { grid.canScrollBackward },
             // A long title wraps beside the Sort chip, which keeps its label.

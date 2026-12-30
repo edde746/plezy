@@ -410,6 +410,19 @@ fun UnderStatusBar(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * [content] (a pushed screen or the player) drawn from below the status bar, where it is while the bar is hidden: the bar
+ * comes back as soon as the screen is popped, and the screen fades out over the top-level one, which reaches under the
+ * status bar, without moving up with it.
+ */
+@Composable
+fun BelowStatusBar(content: @Composable () -> Unit) {
+    val overlap = statusBarOverlap
+    Box(Modifier.fillMaxSize().padding(top = overlap)) {
+        CompositionLocalProvider(LocalStatusBarOverlap provides null, LocalStatusBarRoom provides LocalStatusBarRoom.current + overlap) { content() }
+    }
+}
+
 /** How far the top of the current screen lies under the status bar: start its content this much lower. */
 val statusBarOverlap: Dp
     @Composable get() = LocalStatusBarOverlap.current?.height ?: 0.dp

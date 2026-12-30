@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -30,7 +29,6 @@ import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.PageHeadSpec
 import com.edde746.plezy.ui.focus.rememberPageHeadSpec
-import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -66,7 +64,7 @@ internal fun PagedGridScreen(
     header: LazyGridScope.() -> Unit,
 ) {
     val dimens = LocalPlezyDimens.current
-    Column(modifier.fillMaxSize().padding(top = statusBarOverlap)) {
+    Column(modifier.fillMaxSize()) {
         // The scroll edge once the page's first row has gone under the title: a remote's first focus, which scrolls the
         // header part way to bring the first card in, leaves a collection's backdrop behind the title.
         ScreenHeader(title, onBack = onBack, contentTitle = true, scrolled = { state.firstVisibleItemIndex > 0 })

@@ -37,7 +37,6 @@ import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -60,7 +59,7 @@ fun ExploreRowScreen(app: AppSession, route: Route.ExploreRow, modifier: Modifie
     val memory = rememberFocusMemory()
     CatalogMenuHost(menu, actions, onMessage = { message = it }, modifier.fillMaxSize().layoutProbe("exploreRow", reportsFocus = false)) {
         val grid = rememberLazyGridState()
-        Column(Modifier.fillMaxSize().padding(top = statusBarOverlap)) {
+        Column(Modifier.fillMaxSize()) {
             ScreenHeader(state.title, onBack = { app.navigator.back() }, contentTitle = true, titleLines = 2, scrolled = { grid.canScrollBackward }) {
                 SortChip(state.sortMenu, store::pickSort, "exploreRow.sort", rows = "exploreRow.sort")
             }

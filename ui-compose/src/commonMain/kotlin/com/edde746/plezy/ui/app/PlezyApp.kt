@@ -149,6 +149,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
+import com.edde746.plezy.ui.navigation.BelowStatusBar
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
 import com.edde746.plezy.ui.navigation.LocalStatusBarRoom
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -518,7 +519,7 @@ private fun ChromeContent(app: AppSession) {
                     entryProvider = { route ->
                         val focusGate = Modifier.focusGate { focusScreen == route }
                         if (route == Route.Player) {
-                            NavEntry(route, contentKey = screenKey(route), metadata = PlayerOpensAtOnce + (ScreenRoute to route)) { Box(focusGate) { RouteContent(app, route) } }
+                            NavEntry(route, contentKey = screenKey(route), metadata = PlayerOpensAtOnce + (ScreenRoute to route)) { Box(focusGate) { BelowStatusBar { RouteContent(app, route) } } }
                         } else {
                             NavEntry(route, contentKey = screenKey(route), metadata = mapOf(ScreenRoute to route)) {
                                 // Focus that drops on the screen goes back into it (the player has a home of its own).
@@ -530,7 +531,7 @@ private fun ChromeContent(app: AppSession) {
                                         LocalAppVisible provides visible,
                                         LocalMenuAnchor provides menuAnchor,
                                     ) {
-                                        RouteContent(app, route)
+                                        if (TopLevelDestination.of(route) != null) RouteContent(app, route) else BelowStatusBar { RouteContent(app, route) }
                                     }
                                 }
                             }

@@ -289,12 +289,13 @@ internal fun AppCover(probe: String, content: @Composable () -> Unit) {
     DisposableEffect(host) {
         val entry = OverlayHost.Entry({ true }, overPicker = true, overCover = true) {
             ColorsTheme(colors.value) {
+                // Under the system bars too, where the screens under it reach.
+                Box(Modifier.fillMaxSize().beyond(WindowInsets.appArea).background(PlezyColors.Background))
                 FocusLayer(layer) {
                     SystemBackHandler {}
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(PlezyColors.Background)
                             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
                             .focusRequester(hold)
                             .focusable()
