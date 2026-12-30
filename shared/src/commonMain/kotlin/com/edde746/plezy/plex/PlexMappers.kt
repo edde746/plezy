@@ -256,6 +256,7 @@ object PlexMappers {
             bitrate = json["bitrate"].flexInt(),
             container = container,
             parts = parts.ifEmpty { listOf(MediaPart(id = id, streamPath = "", container = container)) },
+            name = json["title"].trimmedText(),
         )
     }
 
