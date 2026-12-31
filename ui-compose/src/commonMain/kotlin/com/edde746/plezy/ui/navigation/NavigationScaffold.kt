@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -253,10 +257,13 @@ fun NavigationScaffold(
     // A phone's top-level screen reaches up under the status bar (the window pads the app below the system bars, as
     // far whether they show or not: [appArea]).
     val density = LocalDensity.current
-    val statusBar = if (show && kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } else 0.dp
+    val appArea = WindowInsets.appArea
+    // Derived: the insets change on every frame of the keyboard's slide, their top doesn't.
+    val top by remember(appArea, density) { derivedStateOf { with(density) { appArea.getTop(this).toDp() } } }
+    val statusBar = if (show && kind == NavigationKind.BAR) top else 0.dp
     val overlap = remember(statusBar) { if (statusBar > 0.dp) StatusBarOverlap(statusBar) else null }
     // A phone's pushed screen starts below it, and may reach up under it ([UnderStatusBar]).
-    val room = if (kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } - statusBar else 0.dp
+    val room = if (kind == NavigationKind.BAR) top - statusBar else 0.dp
     val entry = nav.entry
     val tv = side != null && kind == NavigationKind.TV_SIDE
     // Back on the desktop's rail and the TV column (a screen's own Back, a stack's pop, comes first): from the screen it
@@ -315,8 +322,9 @@ fun NavigationScaffold(
             }
             // An accessory that goes with focus in it (the music stopped) gives it back to the screen's element it came from.
             Box(Modifier.focusHomeGroup(nav::back).focusGroup()) { bottomAccessory() }
-            // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
-            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier)
+            if (show && kind == NavigationKind.BAR) {
+                UnderKeyboard { BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier) }
+            }
         }
         if (side != null) {
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
@@ -768,8 +776,35 @@ private val BarIconSize = 24.dp
 private val BarMarkSize = 16.dp
 private val BarMarkOverhang = 4.dp
 
-/** The on-screen keyboard's height in px over the window; the window's IME inset unless provided (tests). */
-internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> Int)> { { WindowInsets.ime.getBottom(LocalDensity.current) } }
+/** Whether the on-screen keyboard is over the window; read again as that changes, not on each frame of its slide. */
+@Composable
+internal fun keyboardUp(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
+}
+
+/**
+ * The phone's [bar] at the app's foot, which stays where it is as the keyboard slides over it: it gives up the room the
+ * keyboard takes, so the screen above ends at the bar or at the keyboard, whichever is higher, in every frame. While the
+ * keyboard covers it wholly it is gone, and its focus and its open menu with it.
+ */
+@Composable
+private fun UnderKeyboard(bar: @Composable () -> Unit) {
+    // The keyboard's part over the app: the app ends above the system bars and a cutout anyway.
+    val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    val density = LocalDensity.current
+    // The bar's height as last measured, 0 before: it has its room back in the frame the keyboard uncovers it.
+    var height by remember { mutableIntStateOf(0) }
+    val covered by remember(keyboard, density) { derivedStateOf { height > 0 && keyboard.getBottom(density) >= height } }
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            if (placeable.height > 0) height = placeable.height
+            layout(placeable.width, (height - keyboard.getBottom(this)).coerceAtLeast(0)) { placeable.place(0, 0) }
+        },
+    ) { if (!covered) bar() }
+}
 
 /**
  * The rail: the destinations (and [extra] after the first) as icon and label, centred as a group, and [footer] (the
@@ -796,7 +831,7 @@ private fun Rail(
     val destinations = if (footer != null) all.filter { it != TopLevelDestination.SETTINGS } else all
     // While the keyboard is up the window is short (a fold's inner screen in landscape): the rail drops its footer and
     // packs its items, so the destinations stay in view rather than the footer taking the room.
-    val keyboard = LocalKeyboardHeight.current() > 0
+    val keyboard = keyboardUp()
     val footerHeight = if (footer != null && !keyboard) FooterHeight else 0.dp
     val label = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
     val count = destinations.size + if (extra != null) 1 else 0
