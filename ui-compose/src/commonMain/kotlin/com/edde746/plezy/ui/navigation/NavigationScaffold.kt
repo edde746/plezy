@@ -327,10 +327,18 @@ fun NavigationScaffold(
         if (start > 0.dp) Box(Modifier.width(start).fillMaxHeight().background(PlezyColors.Background))
         Column(Modifier.fillMaxSize().padding(start = start)) {
             Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
-                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side) { content() }
+                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side, LocalDock provides nav.dock.takeUnless { kind == NavigationKind.TV_SIDE }) { content() }
             }
-            // An accessory that goes with focus in it (the music stopped) gives it back to the screen's element it came from.
-            Box(Modifier.focusHomeGroup(nav::back).focusGroup()) { bottomAccessory() }
+            // Up from the accessory, and an accessory that goes with focus in it (the music stopped), give focus back to the
+            // screen's element it came from.
+            val toScreen = Modifier.focusProperties {
+                onExit = {
+                    val back = requestedFocusDirection == FocusDirection.Up && nav.leftDown && nav.left != null
+                    nav.leftDown = false
+                    if (back) nav.back()
+                }
+            }
+            Box(Modifier.focusHomeGroup(nav::back).focusRequester(nav.dock).then(toScreen).focusGroup()) { bottomAccessory() }
             if (show && kind == NavigationKind.BAR) {
                 UnderKeyboard { BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier) }
             }
@@ -360,8 +368,14 @@ private class SideFocus {
     /** The screen's place: [screenGroup], left to the navigation and returned to from it. */
     val screen = FocusRequester()
 
+    /** The bottom accessory's place, under the screen. */
+    val dock = FocusRequester()
+
     /** The screen's element focus left the screen from last; null where none knows it. */
     var left: FocusPlace? = null
+
+    /** Focus went Down from [left]: Up returns to it, not to a place left some other way (a screen since closed). */
+    var leftDown = false
 
     /**
      * Focus back to the screen's element it left from, as an overlay closing gives it back ([FocusPlace.returnFocus]): to the
@@ -457,6 +471,13 @@ class SideNavigation internal constructor(val inset: Dp, val width: Dp, val focu
 
 /** The rail or the TV column beside the current screen; null without one (phones' bar, the player). */
 val LocalSideNavigation = staticCompositionLocalOf<SideNavigation?> { null }
+
+/**
+ * The bars docked under the current screen (the mini-player, the cast bar), for a screen's last element that keeps Down
+ * otherwise: focus moved there stays where it is while none shows. Null on TV, which docks none, and without a
+ * [NavigationScaffold].
+ */
+val LocalDock = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** How far the current screen's place lies from the window's start edge, under the rail or the TV column. */
 val navigationInset: Dp
@@ -1076,6 +1097,7 @@ private fun Modifier.screenGroup(nav: SideFocus): Modifier {
         onExit = {
             nav.screen.saveFocusedChild()
             nav.left = host?.focusedPlace()
+            nav.leftDown = requestedFocusDirection == FocusDirection.Down
         }
     }.focusGroup()
 }

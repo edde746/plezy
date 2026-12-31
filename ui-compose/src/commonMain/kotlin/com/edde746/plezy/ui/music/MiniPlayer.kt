@@ -200,7 +200,7 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
  * the last track, Play while it loads) moves to [main].
  */
 internal fun Modifier.dockedBarFocus(main: FocusRequester): Modifier = focusHomeGroup { main.requestFocus() }
-    .focusProperties { onEnter = { if (requestedFocusDirection in DirectionalMoves) main.requestFocus() } }
+    .focusProperties { onEnter = { if (requestedFocusDirection in DirectionalMoves) main.requestFocus(requestedFocusDirection) } }
     .focusGroup()
 
 /** The TV rail's Now Playing item while a track plays: the equalizer, animated while playing, and the track's title. */

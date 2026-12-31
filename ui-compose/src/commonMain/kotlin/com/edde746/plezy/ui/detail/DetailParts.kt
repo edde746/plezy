@@ -127,6 +127,7 @@ import com.edde746.plezy.ui.icons.watchedIcon
 import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.menu.anchorsMenus
+import com.edde746.plezy.ui.navigation.LocalDock
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.components.NarrowHero
 import com.edde746.plezy.ui.components.rising
@@ -511,10 +512,10 @@ private const val OVERVIEW_KEY = "overview"
 /**
  * The information block: studio, directors and rating, each its label over its value. One focus stop (a keyboard or a
  * D-pad reaches it, the page scrolling to it), its ring [StopInset] off its lines and outside the column, so its words
- * line up with the headings above; Up leaves it for the section above,
- * and the other keys stay. Not a stop at all without [focusStop] (a person's facts above their titles, which Up from
- * the titles passes). A value of names that open pages ([InfoRowUi.links]) has those names as the stops instead
- * ([InfoLinks]), the block scrolled into view whole as one takes focus. Harness name `detail.info`.
+ * line up with the headings above; Up leaves it for the section above, Down for the bar docked under the page while one
+ * shows ([LocalDock]), and the other keys stay. Not a stop at all without [focusStop] (a person's facts above their
+ * titles, which Up from the titles passes). A value of names that open pages ([InfoRowUi.links]) has those names as the
+ * stops instead ([InfoLinks]), the block scrolled into view whole as one takes focus. Harness name `detail.info`.
  */
 @Composable
 internal fun Information(
@@ -536,6 +537,7 @@ internal fun Information(
     val wasWithin = within[0]
     LaunchedEffect(names) { if (wasWithin) block.requestFocus() }
     val tracked = Modifier.onFocusChanged { within[0] = it.hasFocus }.focusRequester(block)
+    val dock = LocalDock.current
     val stop = if (names) {
         tracked
             .bringIntoViewRequester(whole)
@@ -543,9 +545,11 @@ internal fun Information(
             .focusGroup()
     } else {
         tracked
+            // For the way back up from the dock.
+            .then(if (focus != null && dock != null) Modifier.rememberFocus(focus, "info") else Modifier)
             .focusRing(shape)
             .focusProperties {
-                down = FocusRequester.Cancel
+                down = dock ?: FocusRequester.Cancel
                 left = FocusRequester.Cancel
                 right = FocusRequester.Cancel
             }
@@ -574,14 +578,15 @@ internal fun Information(
  * a cast card asks it) has a page a [DetailLinkText] that is a focus stop of its own (a keyboard's or a D-pad's), ringed
  * [LinkInset] past its word so the words stay where plain text has them and no ring meets the next name. Moving into
  * them (Down from the rail above) lands on the first; the keys toward the reading direction's end and start move to
- * the next and the previous of them, across wrapped lines too, and stop at the ends; Down stays. A name too long for a
- * line wraps. Harness names `detail.info.<i>`.
+ * the next and the previous of them, across wrapped lines too, and stop at the ends; Down goes where the
+ * block's does. A name too long for a line wraps. Harness names `detail.info.<i>`.
  */
 @Composable
 private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute: (MediaRole) -> Route?) {
     val style = MaterialTheme.typography.bodyMedium.contentDirection()
     val color = LocalContentColor.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val below = LocalDock.current ?: FocusRequester.Cancel
     val requesters = remember(links.size) { List(links.size) { FocusRequester() } }
     val routes = links.map { link -> personRoute(link.credit) }
     val linked = links.indices.filter { routes[it] != null }
@@ -610,7 +615,7 @@ private fun InfoLinks(links: List<InfoLinkUi>, focus: FocusMemory?, personRoute:
                         .focusRequester(requesters[index])
                         .focusRing(RoundedCornerShape(6.dp))
                         .focusProperties {
-                            down = FocusRequester.Cancel
+                            down = below
                             left = if (rtl) next else previous
                             right = if (rtl) previous else next
                         }
