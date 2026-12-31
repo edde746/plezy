@@ -21,6 +21,7 @@ import com.edde746.plezy.profiles.Profile
  * plezy://open?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>
  * plezy://play?server=<serverId>&id=<itemId>[&mode=next|shuffle]
  * plezy://play?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>[&mode=next|shuffle]
+ * plezy://play?type=playlist&title=<title>[&server=<serverId>][&mode=next|shuffle]
  * plezy://play?content_id=plezy_<serverId>_<itemId>      (launcher shelf rows)
  * plezy://live?channel=<channel>[&server=<serverId>][&start=beginning|live]
  * plezy://search[?query=<text>]
@@ -49,8 +50,8 @@ sealed interface DeepLink {
     }
 
     /**
-     * `plezy://play`: play one title. [mode] is used when the target is a show or season; movies and episodes ignore
-     * it.
+     * `plezy://play`: play one title or playlist. [mode] is used when the target is a show, a season or a playlist;
+     * movies and episodes ignore it.
      */
     data class Play(val target: PlayTarget, val mode: PlayMode = PlayMode.NEXT, override val profile: String? = null) : DeepLink {
         override fun toUrl(): String = url(
@@ -155,8 +156,14 @@ sealed interface DeepLink {
                 "shuffle" -> PlayMode.SHUFFLE
                 else -> return null
             }
-            val target = parseTarget(param) ?: return null
+            val target = parsePlaylist(param) ?: parseTarget(param) ?: return null
             return Play(target, mode, profile)
+        }
+
+        /** A playlist named by its title; with an `id` or without a title, null: [parseTarget] reads the rest. */
+        private fun parsePlaylist(param: (String) -> String?): PlayTarget.Playlist? {
+            if (param("type")?.lowercase() != "playlist" || param("id") != null) return null
+            return PlayTarget.Playlist(param("title") ?: return null, param("server")?.let(::ServerId))
         }
 
         private fun parseTarget(param: (String) -> String?): PlayTarget? {
@@ -225,12 +232,12 @@ sealed interface DeepLink {
     }
 }
 
-/** How a link to a show or season picks what to play. */
+/** How a link to a show, a season or a playlist picks what to play. */
 enum class PlayMode {
-    /** The episode the viewer is on: the On Deck/Next Up episode, otherwise the first episode. */
+    /** The episode the viewer is on: the On Deck/Next Up episode, otherwise the first episode; a playlist from its top. */
     NEXT,
 
-    /** Every episode of the show in random order. */
+    /** Every episode of the show, or the whole playlist, in random order. */
     SHUFFLE,
 }
 
@@ -241,6 +248,12 @@ sealed interface PlayTarget {
     /** One item on one server, of any backend. */
     data class Item(val serverId: ServerId, val itemId: String) : PlayTarget {
         override fun params(): List<Pair<String, String>> = listOf("server" to serverId.value, "id" to itemId)
+    }
+
+    /** The one playlist with this [title], ignoring case, on [serverId] or on any server. Only a play link names one. */
+    data class Playlist(val title: String, val serverId: ServerId? = null) : PlayTarget {
+        override fun params(): List<Pair<String, String>> =
+            listOfNotNull("type" to "playlist", "title" to title, serverId?.let { "server" to it.value })
     }
 
     /**

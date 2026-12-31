@@ -5,6 +5,9 @@ import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.MusicPlayContext
+import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.music.track
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.search.SearchPhase
@@ -523,6 +526,121 @@ class AppLinksTest {
             assertNotNull(app.playbacks.active.value)
             assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
         }
+        app.close()
+    }
+
+    /** A server with the video playlist `films` (two movies), the music one `mix` (a track) and the empty one `none`. */
+    private fun TestScope.playlistServer(entries: suspend (limit: String?) -> Unit = {}) = JellyfinTestServer(
+        dispatcher = StandardTestDispatcher(testScheduler),
+        handler = { request ->
+            val rows = when (request.path) {
+                "/Playlists/films/Items" -> listOf("movie-1" to "Movie", "movie-2" to "Movie")
+                "/Playlists/mix/Items" -> listOf("track-1" to "Audio")
+                "/Playlists/none/Items" -> emptyList()
+                "/Items" -> listOf("films" to "Playlist", "mix" to "Playlist", "none" to "Playlist").takeIf { request.query["IncludeItemTypes"] == "Playlist" }
+                else -> null
+            }
+            val name = request.path.substringAfterLast('/')
+            when {
+                rows != null -> {
+                    if (request.path.startsWith("/Playlists/")) entries(request.query["Limit"])
+                    FakeResponse(200, """{"Items":[${rows.joinToString { (id, type) -> """{"Id":"$id","Type":"$type","Name":"$id"}""" }}],"TotalRecordCount":${rows.size}}""")
+                }
+                name in listOf("films", "mix", "none") -> FakeResponse(200, """{"Id":"$name","Type":"Playlist","Name":"$name"}""")
+                else -> answer(request.path)
+            }
+        },
+    )
+
+    private fun AppSession.queued() = servers.playbackState.loadedItems.map { it.id }
+
+    @Test
+    fun `a playlist link plays the playlist as a queue by its id or its title`() = runTest {
+        val server = playlistServer()
+        for (link in listOf("server=machine-1&id=films", "type=playlist&title=FILMS", "type=playlist&title=films&server=machine-1&mode=shuffle")) {
+            val (app, platform) = appOn(server, "b" to listOf(server.connection()), active = "b")
+            app.links.open("plezy://play?$link")
+            advanceTimeBy(5.seconds)
+            assertEquals(setOf("movie-1", "movie-2"), app.queued().toSet(), link)
+            if ("shuffle" !in link) assertEquals("movie-1", app.queued().first(), link)
+            assertEquals("shuffle" in link, app.servers.playbackState.state.value.isShuffled, link)
+            assertEquals(1, platform.playbacks.size, link)
+            assertNull(app.links.message.value)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a playlist link to music plays it in the music player and ends the video`() = runTest {
+        val server = playlistServer()
+        val (app, _) = appOn(server, "b" to listOf(server.connection()), active = "b")
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        app.links.open("plezy://play?type=playlist&title=mix")
+        advanceTimeBy(5.seconds)
+        assertNull(app.playbacks.active.value)
+        assertFalse(Route.Player in app.navigator.stacks.value)
+        assertEquals("track-1", app.music.state.value.currentTrack?.id)
+        assertNull(app.links.message.value)
+        app.close()
+    }
+
+    @Test
+    fun `music played while a playlist link reads the playlist or its tracks stays`() = runTest {
+        // Its type is read from its one first entry.
+        for (readsType in listOf(true, false)) {
+            val entries = CompletableDeferred<Unit>()
+            val server = playlistServer { limit -> if ((limit == "1") == readsType) entries.await() }
+            val (app, _) = appOn(server, "b" to listOf(server.connection()), active = "b")
+            app.links.open("plezy://play?type=playlist&title=mix")
+            advanceTimeBy(5.seconds)
+            app.music.playFromList(listOf(track("newer")), null, MusicPlayContext("Album", MusicPlayContextKind.ALBUM))
+            entries.complete(Unit)
+            advanceTimeBy(5.seconds)
+            assertEquals("newer", app.music.state.value.currentTrack?.id, "reads the type: $readsType")
+            assertNull(app.links.message.value)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a playlist link to an empty playlist or to none says so and leaves the video playing`() = runTest {
+        val server = playlistServer()
+        val (app, _) = appOn(server, "b" to listOf(server.connection()), active = "b")
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        for ((title, message) in listOf("none" to T.messages.failedToCreatePlayQueueNoItems, "nothing" to T.deepLinks.notFound)) {
+            app.links.open("plezy://play?type=playlist&title=$title")
+            assertEquals(message, app.links.message.filterNotNull().first())
+            app.links.dismissMessage(message)
+            assertNotNull(app.playbacks.active.value)
+        }
+        app.close()
+    }
+
+    @Test
+    fun `a playlist read while the app is away replaces nothing before the pick`() = runTest {
+        val entries = CompletableDeferred<Unit>()
+        val server = playlistServer { entries.await() }
+        val (app, platform) = appOn(server, "a" to emptyList(), "b" to listOf(server.connection()), active = "b", formFactor = FormFactor.HANDHELD)
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+        app.graph.data.deviceSettings.set(AppSettings.requireProfileSelectionOnOpen, true)
+        app.links.open("plezy://play?server=machine-1&id=films")
+        advanceTimeBy(2.seconds)
+        app.graph.setForeground(false)
+        runCurrent()
+        entries.complete(Unit)
+        advanceTimeBy(1.seconds)
+        app.graph.setForeground(true)
+        advanceTimeBy(1.seconds)
+        assertEquals(emptyList(), app.queued(), "the held video keeps its own queue")
+        assertEquals(1, platform.playbacks.size)
+
+        app.onboarding.profileChosen(app.navigator.backStack.value.last() as Route.ProfilePicker)
+        advanceTimeBy(5.seconds)
+        assertEquals(listOf("movie-1", "movie-2"), app.queued())
+        assertEquals(2, platform.playbacks.size)
         app.close()
     }
 

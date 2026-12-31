@@ -71,6 +71,22 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `reads a playlist by its title or its id`() {
+        for ((params, play) in listOf(
+            "type=playlist&title=Movie+Night" to DeepLink.Play(PlayTarget.Playlist("Movie Night")),
+            "type=Playlist&title=%20B%26B%20&server=s&mode=shuffle" to DeepLink.Play(PlayTarget.Playlist("B&B", ServerId("s")), PlayMode.SHUFFLE),
+            "type=playlist&title=Night&server=s&id=42" to DeepLink.Play(PlayTarget.Item(ServerId("s"), "42")),
+        )) {
+            val link = DeepLink.parse("plezy://play?$params")
+            assertEquals(play, link, params)
+            assertEquals(play, DeepLink.parse(play.toUrl()))
+        }
+        for (link in listOf("play?type=playlist", "play?type=playlist&title=+", "play?type=playlist&server=s", "play?type=playlist&title=a&id=42", "play?title=a", "open?type=playlist&title=a")) {
+            assertNull(DeepLink.parse("plezy://$link"), link)
+        }
+    }
+
+    @Test
     fun readsALiveChannel() {
         val link = assertIs<DeepLink.Live>(DeepLink.parse("plezy://live?channel=4.1&server=abc123&start=beginning"))
         assertEquals("4.1", link.channel)

@@ -114,6 +114,9 @@ import com.edde746.plezy.presentation.browse.MenuEntryProvider
 import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.model.MediaPlaylist
+import kotlinx.coroutines.CancellationException
 import com.edde746.plezy.playback.queue.fetchAllPlaylistItems
 import com.edde746.plezy.presentation.browse.QueueLaunch
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
@@ -1382,13 +1385,7 @@ class AppSession(
             providers = listOf(MusicMenuEntries { musicScreens }) + downloads?.let { downloads ->
                 listOf(MenuSlot.DOWNLOADS, MenuSlot.LIST_DOWNLOADS).map { DownloadMenuEntries(downloads.controller, downloads.detail, servers.manager::client, it) }
             }.orEmpty() + trackerMenuEntries() + MetadataMenuEntries { metadata },
-            playAudioPlaylist = { playlist, shuffle, startIndex ->
-                val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client)
-                    ?: error("No client for ${playlist.serverId}")
-                val tracks = client.fetchAllPlaylistItems(playlist.id)
-                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
-                tracks.isNotEmpty()
-            },
+            playAudioPlaylist = { playlist, shuffle, startIndex -> playAudioPlaylist(playlist, shuffle, startIndex) },
             playExternal = if (externalPlayers == null) null else { item -> (playExternally(externalPlayers, item) as? ExternalLaunchOutcome.NotLaunched)?.message },
             savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
             currentQuality = { playbacks.defaultQuality() },
@@ -1827,18 +1824,22 @@ class AppSession(
             is DeepLink.Open -> when (val resolution = link.target?.let { resolver.find(it) }) {
                 is PlayLinkResolution.Failure -> links.report(resolution.reason)
                 is PlayLinkResolution.Item -> showTitle(resolution.item, resolution.offline)
-                // Only the app was asked for; a title's page never shuffles.
-                null, is PlayLinkResolution.Shuffle -> Unit
+                // Only the app was asked for; the rest only plays.
+                null, is PlayLinkResolution.Shuffle, is PlayLinkResolution.Playlist -> Unit
             }
-            is DeepLink.Play -> when (val resolution = resolver.resolve(link)) {
-                is PlayLinkResolution.Failure -> links.report(resolution.reason)
-                // Replaces whatever plays.
-                is PlayLinkResolution.Item -> resolution.item.let { item ->
-                    play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
+            is DeepLink.Play -> {
+                val musicIntent = music.playIntent
+                when (val resolution = resolver.resolve(link)) {
+                    is PlayLinkResolution.Failure -> links.report(resolution.reason)
+                    // Replaces whatever plays.
+                    is PlayLinkResolution.Item -> resolution.item.let { item ->
+                        play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
+                    }
+                    // The queue reports its own failures, as a shuffle from the show's page does.
+                    is PlayLinkResolution.Shuffle ->
+                        coroutineScope { playQueues.launchShuffledShow(resolution.item, this, ::awaitPicked).await() }.message?.let(links::report)
+                    is PlayLinkResolution.Playlist -> playPlaylist(resolution.playlist, resolution.shuffle, musicIntent)
                 }
-                // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle ->
-                    coroutineScope { playQueues.launchShuffledShow(resolution.item, this).await() }.message?.let(links::report)
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {
@@ -1855,6 +1856,59 @@ class AppSession(
      */
     private suspend fun awaitPicked() {
         combine(away, playbacks.heldForProfile) { _, _ -> !away.value && !playbacks.heldForProfile.value }.first { it }
+    }
+
+    /**
+     * A link's [playlist], as its own Play and Shuffle start it: music in the music player, which ends the video, unless
+     * music was played or stopped since [musicIntent].
+     */
+    private suspend fun playPlaylist(playlist: MediaPlaylist, shuffle: Boolean, musicIntent: Int) {
+        if (playlist.playlistType != "audio") {
+            return coroutineScope { playQueues.launchPlaylist(playlist, shuffle, scope = this, ready = ::awaitPicked).await() }.message?.let(links::report) ?: Unit
+        }
+        if (!music.isPlayIntentCurrent(musicIntent)) return
+        try {
+            val played = playAudioPlaylist(playlist, shuffle, ready = ::awaitPicked) {
+                closePrompts()
+                playbacks.stop()
+                navigator.remove(Route.Player)
+            }
+            if (!played) links.report(T.messages.failedToCreatePlayQueueNoItems)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Playing playlist ${playlist.globalKey} failed" }
+            links.report(T.messages.failedPlayback(error = localizedErrorReason(e)))
+        }
+    }
+
+    /**
+     * Plays the audio [playlist] in the music player once its tracks are read and [ready] returns, [starting] right
+     * before; false when it has none. Music played or stopped meanwhile stays as it is.
+     */
+    private suspend fun playAudioPlaylist(
+        playlist: MediaPlaylist,
+        shuffle: Boolean,
+        startIndex: Int? = null,
+        ready: suspend () -> Unit = {},
+        starting: suspend () -> Unit = {},
+    ): Boolean {
+        val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client) ?: error("No client for ${playlist.serverId}")
+        val intent = music.beginPlayIntent()
+        val tracks = try {
+            client.fetchAllPlaylistItems(playlist.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!music.isPlayIntentCurrent(intent)) return true
+            throw e
+        }
+        ready()
+        if (!music.isPlayIntentCurrent(intent)) return true
+        if (tracks.isEmpty()) return false
+        starting()
+        musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
+        return true
     }
 
     /**

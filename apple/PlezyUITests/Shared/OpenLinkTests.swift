@@ -1,6 +1,6 @@
 import XCTest
 
-/// `plezy://open` links to titles, opened from outside the app over the test server.
+/// `plezy://open` links to titles and `plezy://play` links to playlists, opened from outside the app over the test server.
 final class OpenLinkTests: PlezyUITestCase {
     private static let film = "53a72229cd0ed5cfd0cb5f9a1b251a35"
     private static let movie = "1b0e5283d5d44afb97fb043e603c067a"
@@ -48,6 +48,24 @@ final class OpenLinkTests: PlezyUITestCase {
         #if os(tvOS)
         XCTAssertTrue(waitUntil(5) { self.focusedId == "detail.play" }, "the focus is on \(focusedId), not Play")
         #endif
+    }
+
+    /// A playlist's link plays it by its title; a music playlist's plays it in the music player and ends the video.
+    func testLinksPlayPlaylists() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        if !hub.exists(within: 60) { return fail("Home shows none of the server's hubs") }
+
+        openFromOutside(try XCTUnwrap(URL(string: "plezy://play?type=playlist&title=binge")))
+        require("player.video", timeout: 60, "the player")
+        shot("playlist")
+
+        openFromOutside(try XCTUnwrap(URL(string: "plezy://play?type=playlist&title=Plezy+Mix")))
+        XCTAssertTrue(element("player.video").waitForNonExistence(timeout: 30), "the video's player stays")
+        #if os(tvOS)
+        require("music.np.screen", timeout: 20, "Now Playing")
+        #endif
+        shot("music playlist", settled: true)
     }
 
     #if !os(macOS)

@@ -11,7 +11,9 @@ import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
+import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaPerson
+import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.SearchHit
 import com.edde746.plezy.model.ServerId
@@ -1073,6 +1075,27 @@ class DataAggregationServiceTest {
         lookup.cancel()
         runCurrent()
         assertTrue(ended)
+    }
+
+    @Test
+    fun `playlists are found by their whole title on every page of every server of any type`() = runTest {
+        fun titled(server: String, vararg titles: String) = FakeMediaBackend(server).apply {
+            val all = titles.map { MediaPlaylist(it, BackendKind.PLEX, it, "video", serverId = server) }
+            playlistsPage = { type, start, size ->
+                assertEquals("", type)
+                LibraryPage(all.drop(start).take(size), all.size, start)
+            }
+        }
+        servers.register(titled("a", *Array(200) { "List $it" }, "movie NIGHT", "Movie Night 2"))
+        servers.register(titled("b", "The Movie Night"))
+        servers.register(FakeMediaBackend("failing").apply { playlistsPage = { _, _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "no") } })
+        servers.register(FakeMediaBackend("stalled").apply { playlistsPage = { _, _, _ -> awaitCancellation() } })
+
+        val result = service.findPlaylists("Movie Night", ids("a", "b", "failing", "stalled", "offline"))
+
+        assertEquals(listOf("movie NIGHT"), result.playlists.map { it.id })
+        assertEquals(ids("failing", "stalled", "offline"), result.unansweredServerIds)
+        assertTrue(service.findPlaylists("Movie Night", ids("b")).playlists.isEmpty())
     }
 
     @Test

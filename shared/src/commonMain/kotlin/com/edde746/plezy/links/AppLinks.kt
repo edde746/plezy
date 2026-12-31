@@ -139,6 +139,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
                                         target.plexGuid,
                                     )
                                 },
+                                findPlaylists = { target ->
+                                    servers.aggregation.findPlaylists(target.title, target.serverId?.let(::setOf) ?: store.state.value.expectedServerIds.toSet())
+                                },
                                 downloadedItem = { serverId: ServerId, itemId: String ->
                                     buildGlobalKey(serverId, itemId).let { if (downloads.isDownloaded(it)) downloads.metadata(it) else null }
                                 },

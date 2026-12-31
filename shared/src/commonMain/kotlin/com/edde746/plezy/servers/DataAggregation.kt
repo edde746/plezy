@@ -15,11 +15,13 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPerson
+import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.SearchHit
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.TitleQuery
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.compareLibraryCopies
+import com.edde746.plezy.model.drainPages
 import com.edde746.plezy.model.findTitleCopies
 import com.edde746.plezy.model.mergeLibraryCopies
 import com.edde746.plezy.model.parseGlobalKey
@@ -131,6 +133,9 @@ data class LibraryLookupResult(
     val failedServerIds: Set<ServerId>,
     val unqueriedServerIds: Set<ServerId>,
 )
+
+/** The playlists a title lookup found; [unansweredServerIds] may hold more: offline, failed, or too slow once one was found. */
+data class PlaylistLookupResult(val playlists: List<MediaPlaylist>, val unansweredServerIds: Set<ServerId>)
 
 /**
  * Fans the genuinely multi-server flows out to every online client and merges the answers: libraries, Continue
@@ -655,20 +660,38 @@ class DataAggregationService(
     suspend fun findByExternalIdsAloneAcrossServers(ids: ExternalIds, kind: MediaKind, serverIds: Set<ServerId>, plexGuid: String?): LibraryLookupResult {
         val found = CompletableDeferred<Unit>()
         return lookUp(serverIds) { client ->
-            val copies = coroutineScope {
-                val read = async { client.findByExternalIds(ids, kind, plexGuid = plexGuid) ?: client.findByExternalIdsAlone(ids, kind) }
-                val late = async {
-                    found.await()
-                    delay(LATE_COPIES)
-                }
-                select {
-                    read.onAwait { it }
-                    late.onAwait { null }
-                }.also { coroutineContext.cancelChildren() }
-            }
-            if (!copies.isNullOrEmpty()) found.complete(Unit)
-            copies
+            untilFound(found) { client.findByExternalIds(ids, kind, plexGuid = plexGuid) ?: client.findByExternalIdsAlone(ids, kind) }
         }
+    }
+
+    /** The playlists of [serverIds] titled [title], ignoring case, waiting for each server as [findByExternalIdsAloneAcrossServers] does. */
+    suspend fun findPlaylists(title: String, serverIds: Set<ServerId>): PlaylistLookupResult {
+        val wanted = title.trim().lowercase()
+        val found = CompletableDeferred<Unit>()
+        val legs = fanOut(clientsFor(serverIds), { "Playlist lookup failed on $it" }) { _, client ->
+            untilFound(found) {
+                drainPages(PLAYLISTS_PAGE_SIZE) { start, size -> client.fetchPlaylistsPage(playlistType = "", start = start, size = size) }
+                    .filter { it.title.trim().lowercase() == wanted }
+            }
+        }
+        return PlaylistLookupResult(legs.values.flatten(), serverIds - legs.succeeded)
+    }
+
+    /** What [read] finds on one server; null once [LATE_COPIES] have passed since another server completed [found]. */
+    private suspend fun <T> untilFound(found: CompletableDeferred<Unit>, read: suspend () -> List<T>?): List<T>? {
+        val copies = coroutineScope {
+            val reading = async { read() }
+            val late = async {
+                found.await()
+                delay(LATE_COPIES)
+            }
+            select {
+                reading.onAwait { it }
+                late.onAwait { null }
+            }.also { coroutineContext.cancelChildren() }
+        }
+        if (!copies.isNullOrEmpty()) found.complete(Unit)
+        return copies
     }
 
     /** What [lookup] finds on each of the online servers among [serverIds]. */
@@ -764,6 +787,7 @@ class DataAggregationService(
 
         /** How long a server may still look for a title another server has already found. */
         val LATE_COPIES = 1.seconds
+        const val PLAYLISTS_PAGE_SIZE = 200
     }
 }
 

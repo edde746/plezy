@@ -6,8 +6,10 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LibraryLookupResult
+import com.edde746.plezy.servers.PlaylistLookupResult
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -48,6 +50,7 @@ class PlayLinkResolverTest {
         val clients = mutableMapOf<ServerId, Client>()
         val online = MutableStateFlow(setOf<ServerId>())
         var catalog = lookup(emptyList())
+        var playlists = PlaylistLookupResult(emptyList(), emptySet())
         val downloads = mutableMapOf<String, MediaItem>()
 
         /** The profile's downloads are read once this ends. */
@@ -67,6 +70,7 @@ class PlayLinkResolverTest {
                 hasOnlineServers = { online.value.isNotEmpty() },
                 serversChanged = online,
                 findCatalogCopies = { catalogQueries += it; catalog },
+                findPlaylists = { playlists },
                 downloadedItem = { serverId, itemId ->
                     downloadsLoad()
                     downloads["$serverId:$itemId"]
@@ -99,6 +103,48 @@ class PlayLinkResolverTest {
     fun playsAMovieOrAnEpisodeAsItIs() = runTest {
         servers.add(Client("s1").apply { itemsById["m1"] = item("m1", MediaKind.MOVIE, "s1") })
         assertPlays("m1", servers.resolver().resolve(itemLink("s1", "m1")))
+    }
+
+    private fun playlist(server: String, type: String = "video") = MediaPlaylist("pl", BackendKind.PLEX, "Night", type, serverId = server)
+
+    @Test
+    fun `plays a playlist by its id from the top or shuffled`() = runTest {
+        val music = playlist("s1", "audio")
+        servers.add(Client("s1").apply {
+            itemsById["pl"] = item("pl", MediaKind.PLAYLIST, "s1")
+            playlistMetadata = { music }
+        })
+        assertEquals(PlayLinkResolution.Playlist(music, shuffle = false), servers.resolver().resolve(itemLink("s1", "pl")))
+        assertEquals(PlayLinkResolution.Playlist(music, shuffle = true), servers.resolver().resolve(itemLink("s1", "pl", PlayMode.SHUFFLE)))
+    }
+
+    @Test
+    fun `plays the one playlist with a title as its own server types it and never one of several`() = runTest {
+        val link = DeepLink.Play(PlayTarget.Playlist("night"))
+        for (id in listOf("s1", "s2")) servers.add(Client(id).apply { playlistMetadata = { playlist(id, "audio") } })
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s2")), setOf(ServerId("s1")))
+        assertEquals(PlayLinkResolution.Playlist(playlist("s2", "audio"), shuffle = false), servers.resolver().resolve(link))
+
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s1"), playlist("s2")), emptySet())
+        assertFails(PlayLinkFailure.NOT_FOUND, servers.resolver().resolve(link))
+        servers.playlists = PlaylistLookupResult(emptyList(), emptySet())
+        assertFails(PlayLinkFailure.NOT_FOUND, servers.resolver().resolve(link))
+        servers.playlists = PlaylistLookupResult(emptyList(), setOf(ServerId("s1")))
+        assertFails(PlayLinkFailure.SERVER_UNAVAILABLE, servers.resolver().resolve(link))
+    }
+
+    @Test
+    fun `a playlist link naming a server waits for that one`() = runTest {
+        servers.add(Client("s1"))
+        servers.add(Client("s2").apply { playlistMetadata = { playlist("s2") } }, online = false)
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s2")), emptySet())
+        val link = DeepLink.Play(PlayTarget.Playlist("Night", ServerId("s2")))
+        assertFails(PlayLinkFailure.SERVER_UNAVAILABLE, servers.resolver(serverWait = Duration.ZERO).resolve(link))
+        launch {
+            delay(1.seconds)
+            servers.online.value += ServerId("s2")
+        }
+        assertEquals(PlayLinkResolution.Playlist(playlist("s2"), shuffle = false), servers.resolver().resolve(link))
     }
 
     @Test
