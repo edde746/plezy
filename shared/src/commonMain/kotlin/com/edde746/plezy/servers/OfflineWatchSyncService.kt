@@ -202,6 +202,9 @@ class OfflineWatchSyncService(
         if (profileId == activeProfileId) profileGeneration else OTHER_PROFILE,
     )
 
+    /** Whether [owner]'s profile is still the active one, as it was then. */
+    fun isActive(owner: ProgressOwner): Boolean = owner.generation == profileGeneration
+
     /** One playback: its profile, its client scope as it began (null without a client) and its [profileGeneration]. */
     class ProgressOwner internal constructor(internal val profileId: String?, internal val clientScopeId: String?, internal val generation: Int) {
         /** The playback's number in the queue ([OfflineWatchAction.playback]). */
@@ -277,8 +280,8 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * Replays the active profile's queued actions; one push at a time. Without an active profile nothing replays: the
-     * bound clients could be another user's. A profile change mid-pass leaves the rest queued; a profile change
+     * Replays the active profile's queued actions, after any push in flight unless another profile took over by then.
+     * Without an active profile nothing replays: the bound clients could be another user's. A profile change mid-pass leaves the rest queued; a profile change
      * mid-action stops it before its write, leaving it queued without spending an attempt, while one the server took
      * already is settled all the same, that profile's trackers told: again, it would count twice.
      * An action whose server is unbound, offline, or timed out or dropped the connection in this pass waits
@@ -287,15 +290,22 @@ class OfflineWatchSyncService(
      * deleted only if unchanged meanwhile, then its patch promoted; a refused or unpersisted write counts an attempt.
      */
     suspend fun syncPendingItems() {
-        if (!syncing.tryLock()) {
-            Log.d(TAG) { "sync already in progress, skipping" }
-            return
-        }
-        try {
-            push(unsynced = false)
-        } finally {
-            syncing.unlock()
-        }
+        val generation = profileGeneration
+        syncing.withLock { if (generation == profileGeneration) push(unsynced = false) }
+    }
+
+    /**
+     * Replays the queue as [syncPendingItems] for [marks], just queued, and announces each of them its server took: their
+     * events went out before the server had them. Whether none of [marks] is left waiting; they wait while their
+     * profile's servers still bind.
+     */
+    suspend fun send(marks: List<QueuedOfflineWatchAction>): Boolean {
+        if (marks.isEmpty()) return true
+        val profileId = marks.first().profileId ?: return false
+        // Asked once the push in flight is over: another profile may have taken over meanwhile.
+        syncing.withLock { if (profileId == activeProfileId && ownServers.areOf(profileId)) push(unsynced = false, announce = marks.mapTo(mutableSetOf()) { it.rowId }) }
+        val waiting = queue.pendingActions(profileId).mapTo(mutableSetOf()) { it.rowId }
+        return marks.none { it.rowId in waiting }
     }
 
     /**
@@ -329,9 +339,10 @@ class OfflineWatchSyncService(
 
     /**
      * One push of the active profile's queue, under [syncing]: the actions under [MAX_SYNC_ATTEMPTS], or with [unsynced]
-     * only those past it. Returns why the last action that didn't sync failed, in the user's terms; null when none did.
+     * only those past it; [announce]: the rows [send] announces. Returns why the last action that didn't sync
+     * failed, in the user's terms; null when none did.
      */
-    private suspend fun push(unsynced: Boolean): String? {
+    private suspend fun push(unsynced: Boolean, announce: Set<Long> = emptySet()): String? {
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) {
             Log.d(TAG) { "no active profile, deferring pending watch sync" }
@@ -339,7 +350,7 @@ class OfflineWatchSyncService(
         }
         val generation = profileGeneration
         adoptLegacyActions(profileId, availableProfileCount)
-        val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
+        val pass = Replay(trackers.forProfile(profileId), announce) { generation == profileGeneration }
         val (exhausted, live) = queue.pendingActions(profileId).partition { it.syncAttempts >= MAX_SYNC_ATTEMPTS }
         val bound = boundConnections(profileId)
         val pending = if (unsynced) exhausted else live
@@ -385,10 +396,10 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * One push's profile: its trackers ([marks]), and whether it is still the active one ([isCurrent]); and the items it
-     * wrote ([replayed]).
+     * One push's profile: its trackers ([marks]), and whether it is still the active one ([isCurrent]); which marks it
+     * announces once written ([announce], by row); and the items it wrote ([replayed]).
      */
-    private class Replay(val marks: TrackerWatchMarks, val isCurrent: () -> Boolean) {
+    private class Replay(val marks: TrackerWatchMarks, val announce: Set<Long>, val isCurrent: () -> Boolean) {
         val replayed = mutableSetOf<Pair<String, String?>>()
     }
 
@@ -427,7 +438,17 @@ class OfflineWatchSyncService(
                 Log.d(TAG) { "synced action ${action.rowId} revision ${action.updatedAt}; a newer revision remains queued" }
                 return null
             }
-            notifier.promote(WatchPatchId.offlineAction(action.profileId, action.rowId, action.updatedAt))
+            val patchId = WatchPatchId.offlineAction(action.profileId, action.rowId, action.updatedAt)
+            // What the item was given since is newer than the mark: an event now would cover it.
+            val announced = action.rowId in pass.announce && action.type != OfflineWatchActionType.PROGRESS &&
+                !queue.hasActions(action.profileId, action.serverId, action.clientScopeId, action.itemId)
+            val marked = if (announced) downloads.metadata(action.globalKey) else null
+            if (marked != null && pass.isCurrent()) {
+                val watched = action.type == OfflineWatchActionType.WATCHED
+                notifier.notifyWatched(marked, watched, client.cacheServerId, serverAcknowledged = true, patchId = patchId)
+            } else {
+                notifier.promote(patchId)
+            }
             return null
         } catch (e: CancellationException) {
             throw e

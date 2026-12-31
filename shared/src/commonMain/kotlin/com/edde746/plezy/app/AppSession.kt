@@ -2206,7 +2206,7 @@ class AppSession(
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
-                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) { servers.offlineMode.isOffline.value } },
+                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) },
                 removals = servers.removals.events,
                 watchState = servers.watchState,
                 edited = metadata.edited,
@@ -2364,6 +2364,8 @@ internal object NothingDownloaded : OfflineWatchDownloads {
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = emptyList()
 
     override suspend fun isDownloaded(globalKey: String): Boolean = false
+
+    override suspend fun downloadedEpisodes(profileId: String?, serverId: ServerId, containerId: String): List<String> = emptyList()
 
     override suspend fun metadata(globalKey: String): MediaItem? = null
 

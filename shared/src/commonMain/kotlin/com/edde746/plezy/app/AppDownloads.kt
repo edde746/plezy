@@ -250,7 +250,6 @@ class AppDownloads internal constructor(
         warning = warning,
         diagnostics = diagnostics.status,
         watchActions = servers.watchActions,
-        offline = servers.offlineMode.isOffline,
         clientFor = { serverId -> ServerId.tryParse(serverId)?.let(servers.manager::client) },
         serverNameOf = ::serverName,
         cardOptions = cardOptions,

@@ -163,6 +163,9 @@ interface OfflineWatchDownloads {
      */
     suspend fun isDownloaded(globalKey: String): Boolean
 
+    /** The ids of [profileId]'s downloaded episodes of the show or season [containerId]. */
+    suspend fun downloadedEpisodes(profileId: String?, serverId: ServerId, containerId: String): List<String>
+
     /** The downloaded metadata of [globalKey], parents filled; null when not downloaded. */
     suspend fun metadata(globalKey: String): MediaItem?
 

@@ -21,6 +21,7 @@ import com.edde746.plezy.data.db.Server_setting
 import com.edde746.plezy.data.db.Sync_rule_downloads
 import com.edde746.plezy.data.db.Sync_rules
 import com.edde746.plezy.data.db.Tracker_account
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.livetv.parseFavoriteChannelList
 import com.edde746.plezy.data.settings.settingsJson
 import com.edde746.plezy.importer.EarlierReleasePrefValue.BoolValue
@@ -30,6 +31,7 @@ import com.edde746.plezy.importer.EarlierReleasePrefValue.StringListValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.StringValue
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.plex.PlexServer
 import com.edde746.plezy.plex.tv.PlexUserIdentity
 import com.edde746.plezy.profiles.PLEX_HOME_PREFIX
@@ -42,6 +44,7 @@ import com.edde746.plezy.profiles.profileConnectionTokenKey
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.profiles.repairMissingDefaults
 import com.edde746.plezy.seerr.SEERR_SESSION_SECRET_PREFIX
+import com.edde746.plezy.servers.OfflineWatchActionType
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.LibraryPreference
 import com.edde746.plezy.settings.LibraryPrefs
@@ -129,10 +132,13 @@ internal class ImportPlan(
         for (row in database.pinnedApiCache) {
             q.apiCacheQueries.insertRow(Api_cache(row.cacheKey, row.data, row.cachedAt * 1000, true))
         }
-        for (row in database.offlineWatchProgress) {
+        // In the queue's order; a mark that becomes several moves the ids after it up.
+        var watchId = 0L
+        for (row in database.offlineWatchProgress.sortedBy { it.id }.flatMap(database::markedInDownloads)) {
+            watchId = maxOf(watchId + 1, row.id)
             q.offlineWatchQueries.insertRow(
                 Offline_watch_progress(
-                    row.id, row.profileId, row.serverId, row.clientScopeId, row.ratingKey, row.globalKey, row.actionType,
+                    watchId, row.profileId, row.serverId, row.clientScopeId, row.ratingKey, row.globalKey, row.actionType,
                     row.viewOffset, row.duration, row.shouldMarkWatched, row.createdAt, row.updatedAt, row.syncAttempts, row.lastError,
                     trackers_told = false, watch_counted = false, replayed_at = null, playback = null,
                 ),
@@ -259,6 +265,21 @@ internal suspend fun planImport(
         legacyPlexAccount = legacyPlexAccount?.id,
         unidentifiedPlexAccount = legacyPlexAccount?.takeUnless { it.identified }?.id,
     )
+}
+
+/**
+ * A show's or season's queued mark as one of each of its downloaded episodes: Downloads marked the show there, though it
+ * showed those alone. Any other action, and the mark of a show with none downloaded, as it is.
+ */
+private fun EarlierReleaseDatabaseSnapshot.markedInDownloads(action: EarlierReleaseOfflineWatchProgressRow): List<EarlierReleaseOfflineWatchProgressRow> {
+    if (action.actionType == OfflineWatchActionType.PROGRESS.id) return listOf(action)
+    val episodes = downloadedMedia.filter { media ->
+        media.type == MediaKind.EPISODE.id && media.status == DownloadedMediaStatus.COMPLETED.code && media.serverId == action.serverId &&
+            (media.parentRatingKey == action.ratingKey || media.grandparentRatingKey == action.ratingKey) &&
+            // A mark from before profiles has none, nor do the downloads.
+            (action.profileId == null || downloadOwners.any { it.globalKey == media.globalKey && it.profileId == action.profileId })
+    }
+    return episodes.map { action.copy(ratingKey = it.ratingKey, globalKey = it.globalKey) }.ifEmpty { listOf(action) }
 }
 
 /** A database with no rows, for an install whose database is gone. */

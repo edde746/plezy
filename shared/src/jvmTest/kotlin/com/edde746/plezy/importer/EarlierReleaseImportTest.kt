@@ -52,6 +52,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
@@ -317,6 +318,48 @@ class EarlierReleaseImportTest {
         // No legacy account to move: the profile migration is marked done and no profile is chosen.
         assertTrue(data.deviceSettings.value(AppSettings.profileMigrationDone))
         assertNull(ProfileIdentity(data).activeProfileId())
+    }
+
+    @Test
+    fun aShowsQueuedMarkBecomesItsDownloadedEpisodesAndStaysWholeWithoutAny() = runTest {
+        val install = desktopInstall("v25", "desktop-upgrade")
+        DriverManager.getConnection("jdbc:sqlite:${Path.of(install.baseDirectory, "plezy_downloads.db")}").use { db ->
+            db.createStatement().use { s ->
+                s.execute("DELETE FROM offline_watch_progress")
+                s.execute("DELETE FROM downloaded_media")
+                s.execute("DELETE FROM download_owners")
+                // Episodes 1 and 2 are downloaded, 3 isn't yet, 4 is another profile's, 5 nobody's.
+                for ((episode, status, owner) in listOf(Triple(1, 3, "local-aaa"), Triple(2, 3, "local-aaa"), Triple(3, 1, "local-aaa"), Triple(4, 3, "other"), Triple(5, 3, null))) {
+                    s.execute(
+                        "INSERT INTO downloaded_media(server_id, rating_key, global_key, type, parent_rating_key, grandparent_rating_key, status) " +
+                            "VALUES ('jf-machine', 'e$episode', 'jf-machine:e$episode', 'episode', 's1', 'show', $status)",
+                    )
+                    if (owner != null) s.execute("INSERT INTO download_owners(profile_id, global_key, created_at) VALUES ('$owner', 'jf-machine:e$episode', $T)")
+                }
+                // One from before profiles, refused before.
+                s.execute(
+                    "INSERT INTO offline_watch_progress(server_id, rating_key, global_key, action_type, created_at, updated_at, sync_attempts, last_error) " +
+                        "VALUES ('jf-machine', 's1', 'jf-machine:s1', 'watched', $T, $T, 2, 'HTTP 503')",
+                )
+                for ((at, mark) in listOf("show" to "unwatched", "gone" to "watched", "s1" to "watched", "e3" to "watched").withIndex()) {
+                    s.execute(
+                        "INSERT INTO offline_watch_progress(profile_id, server_id, client_scope_id, rating_key, global_key, action_type, created_at, updated_at) " +
+                            "VALUES ('local-aaa', 'jf-machine', 'jf-machine/user-1', '${mark.first}', 'jf-machine:${mark.first}', '${mark.second}', ${T + at}, ${T + at})",
+                    )
+                }
+            }
+        }
+        val data = data()
+
+        assertEquals(EarlierReleaseOutcome.IMPORTED, EarlierReleaseImport(data, secrets).run(install))
+
+        val (older, queued) = data.db.read { offlineWatchQueries.selectPending().executeAsList() }.sortedBy { it.id }.partition { it.profile_id == null }
+        assertEquals(listOf("e1", "e2", "e4", "e5").map { Triple(it, 2L, "HTTP 503") }, older.map { Triple(it.rating_key, it.sync_attempts, it.last_error) })
+        assertEquals(
+            listOf("e1" to "unwatched", "e2" to "unwatched", "gone" to "watched", "e1" to "watched", "e2" to "watched", "e3" to "watched"),
+            queued.map { it.rating_key to it.action_type },
+        )
+        assertEquals(setOf("local-aaa" to "jf-machine/user-1"), queued.map { it.profile_id to it.client_scope_id }.toSet())
     }
 
     @Test

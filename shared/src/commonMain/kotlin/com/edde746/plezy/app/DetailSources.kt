@@ -105,7 +105,6 @@ internal class DownloadsOfflineCollection(
     private val controller: DownloadsController,
     private val watchActions: WatchActions,
     private val isCurrent: () -> Boolean,
-    private val offline: () -> Boolean,
 ) : OfflineCollectionSource {
     override val changes: Flow<Any?> get() = controller.changes.drop(1)
 
@@ -117,7 +116,7 @@ internal class DownloadsOfflineCollection(
 
     override suspend fun setWatched(folder: MediaItem, watched: Boolean): DownloadFeedback {
         requireCurrent()
-        return setDownloadsFolderWatched(controller, watchActions, folder, watched, offline())
+        return setDownloadsFolderWatched(controller, watchActions, folder, watched)
     }
 
     override suspend fun delete(folder: MediaItem): DownloadFeedback {

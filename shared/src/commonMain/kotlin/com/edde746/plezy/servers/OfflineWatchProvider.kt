@@ -40,14 +40,38 @@ class OfflineWatchProvider(
 
     /** Queues a watched mark and emits its event; removes the download when the setting says so. */
     suspend fun markAsWatched(serverId: ServerId, itemId: String, owner: OfflineWatchSyncService.ProgressOwner = owner(serverId)) {
-        val queued = syncService.queueMarkWatched(serverId, itemId, owner)
-        emit(serverId, itemId, watched = true, queued)
+        val queued = queueMark(serverId, itemId, watched = true, owner)
         if (autoRemoveWatchedDownloads()) scope.launch { autoRemove(buildGlobalKey(serverId, itemId), queued.profileId) }
     }
 
     suspend fun markAsUnwatched(serverId: ServerId, itemId: String, owner: OfflineWatchSyncService.ProgressOwner = owner(serverId)) {
-        val queued = syncService.queueMarkUnwatched(serverId, itemId, owner)
-        emit(serverId, itemId, watched = false, queued)
+        queueMark(serverId, itemId, watched = false, owner)
+    }
+
+    /**
+     * Marks downloads watched or unwatched: a show or season of [items] stands for its downloaded episodes the mark
+     * changes. Every mark is queued as the profile's that makes it, then sent while its server answers; whether the servers
+     * took them all, what they didn't waits in the queue. Another profile taking over first marks nothing. Watched
+     * downloads are removed, when the setting says so, by the downloads' own pass over them.
+     */
+    suspend fun markDownloads(items: List<MediaItem>, watched: Boolean): Boolean {
+        val owners = items.mapNotNull { ServerId.tryParse(it.serverId) }.distinct().associateWith(::owner)
+        val targets = items.flatMap { item ->
+            val serverId = ServerId.tryParse(item.serverId) ?: return@flatMap emptyList()
+            if (!item.isShow && !item.isSeason) return@flatMap listOf(serverId to item.id)
+            downloads.downloadedEpisodes(owners.getValue(serverId).profileId, serverId, item.id)
+                .filter { downloads.metadata(buildGlobalKey(serverId, it))?.isChangedBy(watched) != false }
+                .map { serverId to it }
+        }
+        // The episodes' state was read from the active profile's downloads.
+        if (!owners.values.all(syncService::isActive)) throw CancellationException("Another profile took over")
+        return syncService.send(targets.map { (serverId, itemId) -> queueMark(serverId, itemId, watched, owners.getValue(serverId)) })
+    }
+
+    private suspend fun queueMark(serverId: ServerId, itemId: String, watched: Boolean, owner: OfflineWatchSyncService.ProgressOwner): QueuedOfflineWatchAction {
+        val queued = if (watched) syncService.queueMarkWatched(serverId, itemId, owner) else syncService.queueMarkUnwatched(serverId, itemId, owner)
+        emit(serverId, itemId, watched, queued)
+        return queued
     }
 
     /** Through the downloaded metadata when there is one (with its parents), else a minimal event with none. */
@@ -85,3 +109,6 @@ class OfflineWatchProvider(
         const val TAG = "OfflineWatchProvider"
     }
 }
+
+/** Whether a watched (else an unwatched) mark changes this title. */
+internal fun MediaItem.isChangedBy(watched: Boolean): Boolean = if (watched) !isWatched else isWatched || isPartiallyWatched || hasActiveProgress

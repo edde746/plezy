@@ -20,6 +20,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
@@ -110,6 +111,12 @@ class MediaDetailStoreTest {
     /** The watch marks reach [backend]: false when its server isn't connected for them. */
     private var watchClientBound = true
 
+    /** The downloads the watch marks of an offline detail go to. */
+    private val downloaded = FakeOfflineWatchDownloads()
+
+    /** The app is online while an offline detail shows. */
+    private var appOnline = false
+
     /** The global key of the item playing now ([DetailDeps.playingKey]). */
     private val playing = MutableStateFlow<String?>(null)
 
@@ -144,11 +151,11 @@ class MediaDetailStoreTest {
         extra: (DetailDeps) -> DetailDeps = { it },
     ): MediaDetailStore {
         val clients = FakeWatchClients().apply { if (watchClientBound) register(backend) }
-        // An offline detail's session is offline too: its watch marks queue for the server.
-        val offlineMode = ToggleOfflineMode(offline)
+        // An offline detail's session is offline too, unless a test says otherwise: its watch marks queue for the server.
+        val offlineMode = ToggleOfflineMode(offline && !appOnline)
         val deps = DetailDeps(
             client = { otherClient ?: if (connected && it == serverId) backend else null },
-            watchActions = watchActions(notifier, clients, offlineMode).also { actions = it },
+            watchActions = watchActions(notifier, clients, offlineMode, downloads = downloaded, profileId = "p1").also { actions = it },
             watchState = WatchStateStore(notifier, backgroundScope),
             watchEvents = notifier.events,
             deletions = deletions.events,
@@ -1286,6 +1293,48 @@ class MediaDetailStoreTest {
         runCurrent()
         assertEquals(listOf(false, true), store.state.value.episodes!!.rows.map { it.watched })
         assertTrue(backend.calls.none { it.startsWith("mark") })
+    }
+
+    @Test
+    fun `a downloaded show marks its downloaded episodes alone and its button and counts follow`() = runTest {
+        appOnline = true
+        for (watched in listOf(true, false)) {
+            fun known() = downloaded.metadataByKey.values.toList()
+            for (episode in episodes(s1, 2, watched = if (watched) 0 else 2)) {
+                downloaded.metadataByKey[episode.globalKey] = episode.copy(grandparentId = "show")
+            }
+            // As the downloads' controller does: the counts are the downloaded episodes', which follow the marks.
+            backgroundScope.launch {
+                notifier.events.collect { event ->
+                    downloaded.metadataByKey[event.globalKey]?.let { downloaded.metadataByKey[event.globalKey] = it.withWatchedFlag(event.isNowWatched == true) }
+                }
+            }
+            fun counted(item: MediaItem) = item.copy(leafCount = known().size, viewedLeafCount = known().count { it.isWatched })
+            offlineSource = object : OfflineDetailSource {
+                override suspend fun metadata(serverId: ServerId, itemId: String) = counted(show)
+                override fun seasons(show: MediaItem) = listOf(counted(s1), s2)
+                override fun episodes(show: MediaItem) = known()
+                override suspend fun onDeck(show: MediaItem) = known().firstOrNull { !it.isWatched }
+                override fun artwork(serverId: ServerId, path: String?) = null
+                override suspend fun downloadedVersion(item: MediaItem) = null
+            }
+            val sent = mutableListOf<String>()
+            backend.items = { id -> known().firstOrNull { it.id == id } }
+            backend.markWatchedHandler = { sent += "${it.id} watched" }
+            backend.markUnwatchedHandler = { sent += "${it.id} unwatched" }
+            val store = store("show", offline = true)
+            runCurrent()
+            assertEquals(!watched, store.state.value.actions.watched)
+
+            store.toggleWatched()
+            runCurrent()
+
+            assertEquals(listOf("s1e1", "s1e2").map { "$it ${if (watched) "watched" else "unwatched"}" }, sent)
+            assertEquals(watched, store.state.value.actions.watched)
+            assertEquals(watched, store.state.value.seasons.first().watched)
+            assertEquals(if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched, store.state.value.message)
+            store.close()
+        }
     }
 
     /** An offline show with every image kind; [stored] are the paths whose files are on disk, at `/files<path>`. */

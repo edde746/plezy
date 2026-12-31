@@ -68,21 +68,23 @@ internal fun TestScope.offlineWatchSync(
     timeSource = testScheduler.timeSource,
 )
 
-/** Watch marks through [clients], queued by [offlineWatchSync] while [offlineMode] is offline. */
+/** Watch marks of [profileId] through [clients], queued by [offlineWatchSync] while [offlineMode] is offline; [downloads] are the profile's. */
 internal fun TestScope.watchActions(
     notifier: WatchStateNotifier,
     clients: WatchClients = FakeWatchClients(),
     offlineMode: OfflineModeSource = ToggleOfflineMode(),
     trackers: TrackerWatchMarks = RecordingTrackers(),
     queue: OfflineWatchQueue = offlineWatchQueue(),
+    downloads: OfflineWatchDownloads = FakeOfflineWatchDownloads(),
+    profileId: String? = null,
 ): WatchActions {
-    val downloads = FakeOfflineWatchDownloads()
     val everyProfile = object : ProfileTrackerWatchMarks {
         override fun forProfile(profileId: String): TrackerWatchMarks = trackers
 
         override fun forServerChanges(profileId: String): TrackerWatchMarks = trackers
     }
     val sync = offlineWatchSync(notifier, clients, offlineMode, everyProfile, queue, downloads)
+    sync.setActiveProfileId(profileId)
     val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
     return WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope)
 }
@@ -110,6 +112,8 @@ internal class FakeOfflineWatchDownloads : OfflineWatchDownloads {
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = owned[profileId].orEmpty()
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = episodesByShow[showGlobalKey].orEmpty()
     override suspend fun isDownloaded(globalKey: String): Boolean = globalKey in metadataByKey
+    override suspend fun downloadedEpisodes(profileId: String?, serverId: ServerId, containerId: String): List<String> =
+        metadataByKey.values.filter { it.isEpisode && it.serverId == serverId.value && (it.grandparentId == containerId || it.parentId == containerId) }.map { it.id }
     override suspend fun metadata(globalKey: String): MediaItem? = metadataByKey[globalKey]
     override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) {
         if (removable.remove(globalKey)) deleted += globalKey

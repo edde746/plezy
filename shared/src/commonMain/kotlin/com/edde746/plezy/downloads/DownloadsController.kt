@@ -1043,9 +1043,14 @@ class DownloadsController internal constructor(
         return videoSource.resolve(serverId, itemId, mediaIndex, mediaSourceId, allowAnyVersion = false)?.path
     }
 
-    /** The cached metadata of an item, read through the active profile's own scope (never a download creator's). */
-    suspend fun lookupOfflineMetadata(serverId: ServerId, itemId: String): MediaItem? =
-        manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)?.let(metadataStore::applyWatchState)
+    /**
+     * The cached metadata of an item, read through the active profile's own scope (never a download creator's); a show's
+     * counts are its downloaded episodes'.
+     */
+    suspend fun lookupOfflineMetadata(serverId: ServerId, itemId: String): MediaItem? {
+        val item = manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)?.let(metadataStore::applyWatchState)
+        return if (item?.isShow == true) withDownloadedLeafCounts(item, getDownloadedEpisodesForShow(buildGlobalKey(serverId, itemId))) else item
+    }
 
     // endregion
 

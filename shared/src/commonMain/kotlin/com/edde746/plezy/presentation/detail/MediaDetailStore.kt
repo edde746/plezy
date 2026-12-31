@@ -355,9 +355,11 @@ class MediaDetailStore(
         scope.launch {
             val settle: WatchLanding = deps.watchState::settled
             deps.watchState.changes.collect {
-                item = item?.let(settle::one)
+                if (!countsDownloads) {
+                    item = item?.let(settle::one)
+                    allSeasons = settle(allSeasons)
+                }
                 onDeck = onDeck?.let(settle::one)
-                allSeasons = settle(allSeasons)
                 for (pager in pagers.values) pager.update(deps.watchState::settled)
                 extras = deps.watchState.settled(extras)
                 for (own in seasonExtras.entries) own.setValue(deps.watchState.settled(own.value))
@@ -1017,9 +1019,18 @@ class MediaDetailStore(
 
     // Watch state.
 
+    /**
+     * An offline show counts its downloaded episodes, whose own marks its counts and its seasons' hold already: an earlier
+     * mark of the whole show says nothing about them.
+     */
+    private val countsDownloads: Boolean get() = offline && item?.kind == MediaKind.SHOW
+
+    /** The screen's item or a season of it, with the watch state the app knows. */
+    private fun counted(container: MediaItem): MediaItem = if (countsDownloads) container else deps.watchState.apply(container)
+
     /** Marks the item watched or unwatched, the opposite of what it is. */
     fun toggleWatched() {
-        val target = item?.let(deps.watchState::apply) ?: return
+        val target = item?.let(::counted) ?: return
         setWatched(target, !target.isWatched)
     }
 
@@ -1027,7 +1038,9 @@ class MediaDetailStore(
         scope.launch {
             val outcome = try {
                 // The mark goes ahead when the screen is left meanwhile: the server takes it and every screen hears of it.
-                withContext(NonCancellable) { deps.watchActions.setWatched(target, watched, offline = offline.takeIf { it }) }
+                withContext(NonCancellable) {
+                    if (offline) deps.watchActions.setDownloadsWatched(listOf(target), watched) else deps.watchActions.setWatched(target, watched)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1048,6 +1061,11 @@ class MediaDetailStore(
         val ours = event.itemId == itemId || itemId in event.parentChain || season || allEpisodes().any { it.id == event.itemId }
         if (!ours) return
         render()
+        offlineSource?.let { source ->
+            // The show's counts and its next episode are the downloads'.
+            if (event.changeType != WatchStateChangeType.PROGRESS_UPDATE || event.isNowWatched == true) readDownloads(source)
+            return
+        }
         if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE) {
             // Progress the server took for an item no longer playing: that playback's last report.
             if (event.serverAcknowledged && deps.playingKey.value != event.globalKey) reload()
@@ -1228,12 +1246,13 @@ class MediaDetailStore(
         render()
     }
 
-    /** Lists the downloads left of the offline show. */
+    /** Reads the offline show again, with its downloads as they are now. */
     private fun readDownloads(source: OfflineDetailSource) {
         val show = item?.takeIf { it.kind == MediaKind.SHOW } ?: return
         reloadJob?.cancel()
         reloadJob = scope.launch {
             onDeck = bestEffort("offline on deck") { source.onDeck(show) }
+            item = bestEffort("offline show") { source.metadata(route.serverId, show.id) } ?: show
             replaceSeasons(source.seasons(show))
             pagers.values.toList().forEach { it.refresh() }
             render()
@@ -1378,7 +1397,7 @@ class MediaDetailStore(
             )
             return
         }
-        val shown = deps.watchState.apply(raw)
+        val shown = counted(raw)
         val client = client
         val options = deps.cardOptions()
         val people = peopleOpen
@@ -1395,7 +1414,7 @@ class MediaDetailStore(
         scheduleTrackProbe(target)
         val onDeckId = nextUp()?.id
         val rows = mutableState.value.episodes?.rows?.takeIf { sameRows } ?: episodes.map { episodeRow(it, options, onDeckId) }
-        val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
+        val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(counted(it), options) } else emptyList()
         val playable = shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.EPISODE
         // Offline the downloaded version alone plays, and shuffling is the server's.
         val versions = shown.mediaVersions.orEmpty().takeIf { it.size > 1 && playable && !offline }.orEmpty()
