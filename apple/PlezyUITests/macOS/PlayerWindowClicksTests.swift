@@ -7,7 +7,8 @@ import XCTest
 /// In a window the green button puts the window in full screen. In full screen (entered at Home, before the player
 /// opens) the title bar the pointer brings down at the screen's top edge takes the click on its green button, and so
 /// does the title row's copy of it; each leaves full screen. A double click on the video enters full screen and a
-/// second leaves it. Each control is hovered a moment before the click, as the pointer reaches it.
+/// second leaves it. Each control is hovered a moment before the click, as the pointer reaches it. A click on the
+/// timeline or the volume leaves the keys with the video.
 final class PlayerWindowClicksTests: PlezyUITestCase {
 
     func testTopButtonsActInAWindow() throws {
@@ -94,6 +95,63 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         XCTAssertGreaterThan(played, 6, "2× lasted as long as the button was down: \(gestures.label)")
         pause()
         closePlayer("after the hold")
+    }
+
+    /// A click on the timeline and a drag of it seek, and they and a click on the volume leave the keyboard's focus, and
+    /// with it the ring, on the video: the arrows go on seeking and changing the volume. Tab still brings focus to the
+    /// timeline, with the system's keyboard navigation on or off.
+    func testClicksOnTheBarLeaveTheKeysWithTheVideo() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "Home")
+        openEpisode()
+        pause()
+        raiseControls()
+        let scrub = require("player.scrub", timeout: 5, "the timeline")
+        func along(_ x: Double) -> XCUICoordinate { scrub.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)) }
+        let playhead = element("player.livePosition")
+        func position() -> Double { Double(playhead.label.dropFirst("position=".count)) ?? 0 }
+        func seeks(_ what: String, _ moved: (Double) -> Bool, _ act: () -> Void) {
+            let before = position()
+            act()
+            if !waitUntil(5, { moved(position() - before) }) { fail("\(what) leaves the position at \(position()), from \(before)") }
+        }
+        func staysOnVideo(after what: String) {
+            // Gives focus time to move; checked after that it didn't.
+            Thread.sleep(forTimeInterval: 1)
+            if keyboardFocus != "player.video" { fail("\(what) moves the keyboard's focus to \(keyboardFocus)") }
+        }
+
+        // From near the start, wherever the episode resumed.
+        along(0.2).click()
+        staysOnVideo(after: "a click near the timeline's start")
+        seeks("a click on the timeline", { $0 > 5 }) { along(0.5).click() }
+        staysOnVideo(after: "a click on the timeline")
+        shot("timeline clicked")
+        seeks("Left after the click", { $0 < 0 }) { app.typeKey(.leftArrow, modifierFlags: []) }
+        seeks("Right after the click", { $0 > 0 }) { app.typeKey(.rightArrow, modifierFlags: []) }
+        for (key, name) in [(XCUIKeyboardKey.downArrow, "Down"), (.upArrow, "Up")] {
+            app.typeKey(key, modifierFlags: [])
+            if !waitUntil(3, { (try? self.element("player.osd").snapshot())?.label.hasPrefix("Volume") == true }) {
+                fail("\(name) after a click on the timeline shows no volume")
+            }
+            // The message goes before the next key's.
+            _ = element("player.osd").waitForNonExistence(timeout: 5)
+        }
+        staysOnVideo(after: "Up after the click")
+        seeks("a drag of the timeline", { $0 > 0 }) { along(0.3).click(forDuration: 0.2, thenDragTo: along(0.7)) }
+        staysOnVideo(after: "a drag of the timeline")
+        require("player.volume", timeout: 5, "the volume").coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).click()
+        staysOnVideo(after: "a click on the volume")
+
+        for _ in 0..<30 where keyboardFocus != "player.scrub" {
+            app.typeKey(.tab, modifierFlags: [])
+            // The probe looks four times a second.
+            usleep(300_000)
+        }
+        if keyboardFocus != "player.scrub" { return fail("Tab never reached the timeline: focus on \(keyboardFocus)") }
+        shot("timeline reached by Tab")
+        seeks("Left on the focused timeline", { $0 < 0 }) { app.typeKey(.leftArrow, modifierFlags: []) }
+        if keyboardFocus != "player.scrub" { fail("Left moves focus off the timeline to \(keyboardFocus)") }
     }
 
     private func enterFullScreenAgain() {
