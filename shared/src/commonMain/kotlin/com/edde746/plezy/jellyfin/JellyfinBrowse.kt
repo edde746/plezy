@@ -576,12 +576,15 @@ internal class JellyfinBrowse(
 
     /**
      * A series' seasons from `/Shows/{id}/Seasons`; anything else (an error, or no seasons) falls through to the paged
-     * direct-children query. [onPage] sees the accumulated items after each intermediate page of the direct-children
-     * query only.
+     * direct-children query. Neither lists a season of missing episodes only. [onPage] sees the accumulated items after
+     * each intermediate page of the direct-children query only.
      */
     private suspend fun fetchChildrenInternal(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
         try {
-            val seasons = core.get("/Shows/${seg(parentId)}/Seasons", listOf("userId" to core.userId, "Fields" to core.browseFields) + JellyfinCore.IMAGE_PARAMS)
+            val seasons = core.get(
+                "/Shows/${seg(parentId)}/Seasons",
+                listOf("userId" to core.userId, "IsMissing" to "false", "Fields" to core.browseFields) + JellyfinCore.IMAGE_PARAMS,
+            )
             if (seasons.status == 200) {
                 val items = core.itemsArray(seasons.obj)
                 if (items.isNotEmpty()) return core.mapItems(items)
@@ -596,6 +599,7 @@ internal class JellyfinBrowse(
                 listOf(
                     "userId" to core.userId,
                     "ParentId" to parentId,
+                    "IsMissing" to "false",
                     "Fields" to core.episodeRowFields,
                     "StartIndex" to "$start",
                     "Limit" to "$size",
@@ -618,6 +622,7 @@ internal class JellyfinBrowse(
                     "StartIndex" to offset.toString(),
                     "Limit" to pageSize.toString(),
                     "EnableTotalRecordCount" to "true",
+                    "IsMissing" to "false",
                     "Fields" to core.browseFields,
                 ) + JellyfinCore.IMAGE_PARAMS,
             )
@@ -638,6 +643,7 @@ internal class JellyfinBrowse(
                 "StartIndex" to offset.toString(),
                 "Limit" to pageSize.toString(),
                 "EnableTotalRecordCount" to "true",
+                "IsMissing" to "false",
                 "Fields" to core.episodeRowFields,
             ) + EPISODE_ORDER + JellyfinCore.IMAGE_PARAMS,
         ).throwIfError()
