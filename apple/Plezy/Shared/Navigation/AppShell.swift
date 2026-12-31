@@ -158,6 +158,7 @@ struct AppShell: View {
             .onChange(of: playerShown) { _, shown in
                 if !shown { NSApp.keyWindow?.makeFirstResponder(nil) }
             }
+            .onChange(of: playerShown || nowPlaying, initial: true) { _, covered in ArrowFocus.shared.covered = covered }
             // The Mac's Now Playing: the full-window player over the window, under the shell's menus, the shell's toasts
             // in its own band.
             .overlay { if nowPlaying { MacFullPlayer(app: app).toastBand(toasts) } }

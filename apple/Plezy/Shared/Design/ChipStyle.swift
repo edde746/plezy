@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's chip (Live TV's, Home's shortcuts): the system's glass button on Apple TV 26 and later (its
 /// focus look: it lifts and turns white), `glassCapsule` on iOS and macOS 26 and later (interactive glass that lights
-/// up and swells under a press); before 26 the surface (`SurfaceButtonStyle`: dims pressed; on Apple TV white with
+/// up and swells under a press); before 26 the surface (`SurfaceStyle`: dims pressed; on Apple TV white with
 /// black text while focused). Its label is `chipLabel`.
 struct ChipStyle: ViewModifier {
     @Environment(\.formFactor) private var formFactor
@@ -24,7 +24,7 @@ struct ChipStyle: ViewModifier {
     }
 
     private func surface(_ content: Content) -> some View {
-        content.buttonStyle(SurfaceButtonStyle(fill: Palette.surfaceContainer, radius: ChipMetrics.height(formFactor) / 2))
+        content.buttonStyle(SurfaceStyle(fill: Palette.surfaceContainer, radius: ChipMetrics.height(formFactor) / 2))
     }
 }
 

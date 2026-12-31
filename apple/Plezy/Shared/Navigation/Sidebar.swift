@@ -27,8 +27,9 @@ struct Sidebar: View {
     @State private var hiddenOpen = false
     #if os(macOS)
     /// The list has the keyboard's focus (a click on a row, Tab), where Up and Down pick the row before or after the
-    /// selected one, as a selecting list's arrows do.
+    /// selected one, as a selecting list's arrows do, and Right (toward the page) and Return go into the page.
     @FocusState private var listFocused: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
     #endif
 
     var body: some View {
@@ -64,6 +65,9 @@ struct Sidebar: View {
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                 step(press.key == .downArrow ? 1 : -1)
                 return .handled
+            }
+            .onKeyPress(keys: [layoutDirection == .leftToRight ? .rightArrow : .leftArrow, .return]) { _ in
+                ArrowFocus.shared.enterPage() ? .handled : .ignored
             }
         #else
         List(selection: Binding(get: { selection }, set: { if let tab = $0 { selection = tab } })) { listRows }

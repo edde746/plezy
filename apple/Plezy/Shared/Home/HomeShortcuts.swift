@@ -141,6 +141,7 @@ private struct ShortcutChip: View {
 
     var body: some View {
         Button(action: action) { ShortcutChipLabel(title: title, systemImage: systemImage) }
+            .arrowFocusButton()
             .modifier(ChipStyle())
             .accessibilityLabel(title)
             .accessibilityIdentifier(id)

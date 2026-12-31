@@ -791,6 +791,8 @@ private struct TitledActionStyle: ButtonStyle {
             .glassCapsuleLabel()
             .glassCapsule()
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .arrowFocusShape(Capsule())
+            .arrowFocusable()
     }
 }
 

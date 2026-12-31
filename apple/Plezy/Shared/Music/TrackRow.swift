@@ -99,7 +99,8 @@ struct TrackRow: View {
                 .modifier(SystemItemMenu(open: onMenu, item: "\(id).more", kind: .menu))
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(PressDimButtonStyle())
+                .buttonStyle(PressDimStyle())
+                .arrowFocusable()
                 #if os(macOS)
                 .tooltip(T.shared.common.options)
                 #endif

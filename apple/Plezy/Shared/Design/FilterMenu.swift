@@ -128,6 +128,7 @@ struct HeaderMenu<Options: View>: View {
             .roundGlassControl(.capsule, menu: true)
             #else
             .headerGlassCapsule(filled: filled)
+            .arrowFocusable()
             #endif
     }
 }
@@ -219,6 +220,7 @@ struct FilterCapsule: View {
             }
         }
         .headerHitTarget()
+        .arrowFocusShape(Capsule())
         #endif
     }
 
@@ -292,6 +294,7 @@ struct FilterButton: View {
             FilterCapsule(text: chip.text, symbol: symbol, compact: compact || rank.map { $0 <= symbolRank } == true, chevron: chevron)
                 .glassLabel()
         }
+        .arrowFocusButton()
         .headerGlassCapsule(filled: fills && chip.narrowed)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(chip.spoken)

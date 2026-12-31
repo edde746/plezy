@@ -79,13 +79,14 @@ struct DetailActionRow: View {
             Image(systemName: "chevron.down")
                 .font(.body.weight(.bold))
                 .actionLabel()
-                .splitSegment(end: 12)
+                .splitSegment(end: 12, leading: false)
         }
         .menuIndicator(.hidden)
         #if os(macOS)
         .menuStyle(.button)
         #endif
         .splitSegmentStyle()
+        .arrowFocusable()
         .accessibilityLabel(T.shared.mediaMenu.playVersion)
         .accessibilityValue(
             [actions.versions.indices.contains(Int(actions.version)) ? actions.versions[Int(actions.version)] : nil,
@@ -176,7 +177,8 @@ struct DetailActionRow: View {
         .actionLabel()
         let button = Group {
             if segment {
-                Button(action: store.play) { label.splitSegment(end: 16) }
+                Button(action: store.play) { label.splitSegment(end: 16, leading: true) }
+                    .arrowFocusButton()
                     .splitSegmentStyle()
             } else {
                 Button(action: store.play) { label }
@@ -230,11 +232,16 @@ struct DetailActionRow: View {
 
 private extension View {
     /// A segment's label in Play's split capsule: the row's line (`actionLabel`) padded to the round buttons' height
-    /// (`IconButton.circleInset` above and below), `end` from the capsule's end, the whole segment taking presses.
-    func splitSegment(end: CGFloat) -> some View {
-        padding(.vertical, IconButton.circleInset)
+    /// (`IconButton.circleInset` above and below), `end` from the capsule's end, the whole segment taking presses. The Mac's
+    /// focus ring rounds the segment's own side of the capsule, its `leading` one or the other.
+    func splitSegment(end: CGFloat, leading: Bool) -> some View {
+        let (lead, trail): (CGFloat, CGFloat) = leading ? (100, 0) : (0, 100)
+        return padding(.vertical, IconButton.circleInset)
             .padding(.horizontal, end)
             .contentShape(Rectangle())
+            .arrowFocusShape(
+                UnevenRoundedRectangle(topLeadingRadius: lead, bottomLeadingRadius: lead, bottomTrailingRadius: trail, topTrailingRadius: trail)
+            )
     }
 
     /// A segment of Play's split capsule: plain in the capsule's glass (`splitCapsule`); on Apple TV lit white while
