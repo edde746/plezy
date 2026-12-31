@@ -735,6 +735,22 @@ class JellyfinHubsTest {
     }
 
     @Test
+    fun onlyAMusicServerMayLackTheResumeRoute() = runTest {
+        fun library(id: String, kind: MediaKind) = MediaLibrary(id = id, backend = BackendKind.JELLYFIN, title = id, kind = kind, serverId = "machine-1")
+        val music = library("music", MediaKind.ARTIST)
+        val movies = library("movies", MediaKind.MOVIE)
+        suspend fun answering(status: Int, vararg libraries: MediaLibrary) =
+            hubs(testServer { FakeResponse(status) }, libraries.toList()).fetchContinueWatching()
+
+        for (status in listOf(404, 501)) {
+            assertEquals(emptyList(), answering(status, music))
+            assertFailsWith<MediaServerHttpException> { answering(status, music, movies) }
+            assertFailsWith<MediaServerHttpException> { answering(status) }
+        }
+        for (status in listOf(401, 500, 503)) assertFailsWith<MediaServerHttpException> { answering(status, music) }
+    }
+
+    @Test
     fun continueWatchingPropagatesACancelledNextUpSubFetch() = runTest {
         val server = testServer { request -> if (request.path == "/Shows/NextUp") throw cancelled() else items() }
 

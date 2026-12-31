@@ -5,6 +5,13 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.data.testData
+import com.edde746.plezy.jellyfin.FakeResponse
+import com.edde746.plezy.jellyfin.JellyfinApiCache
+import com.edde746.plezy.jellyfin.JellyfinCacheResolver
+import com.edde746.plezy.jellyfin.JellyfinClient
+import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
+import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
@@ -1395,6 +1402,64 @@ class HomeStoreTest {
         home.refresh()
         runCurrent()
         assertFalse(home.refreshing.value)
+    }
+
+    /**
+     * A Jellyfin API over music alone (Navidrome's) has a 404 for Continue Watching and Next Up: its albums show without
+     * a notice, while its real failures and a video server's 404 stay failures.
+     */
+    @Test
+    fun aMusicServerWithoutContinueWatchingShowsItsAlbumsAndRealFailuresStillShow() = runTest {
+        fun items(vararg rows: String) = FakeResponse(body = """{"Items":[${rows.joinToString(",")}]}""")
+        val music = """{"Id":"music","Name":"Music","Type":"CollectionFolder","CollectionType":"music"}"""
+        val movies = """{"Id":"movies","Name":"Movies","Type":"CollectionFolder","CollectionType":"movies"}"""
+        val albums = "/Items/Latest" to items("""{"Id":"album-1","Name":"Sine Album","Type":"MusicAlbum"}""")
+        val data = testData()
+
+        /** A cold Home over a server with [answers] alone: a 404 for the rest. */
+        fun cold(answers: Map<String, FakeResponse>): Fixture {
+            val server = JellyfinTestServer { answers[it.path] ?: FakeResponse(404) }
+            val connection = server.connection()
+            return Fixture(this, withServer = false).also {
+                it.online.register(
+                    JellyfinClient(
+                        connection = connection,
+                        http = server.http,
+                        identity = JellyfinDeviceIdentity("Plezy", "Test", "1", connection.deviceId),
+                        cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { listOf(connection) }, { emptyList() })),
+                        scope = backgroundScope,
+                        favorites = data.liveTvFavorites,
+                    ),
+                )
+            }
+        }
+
+        suspend fun shown(f: Fixture): HomeUiState {
+            f.store.load().await()
+            return home(f).also { runCurrent() }.state.value
+        }
+        try {
+            val loaded = shown(cold(mapOf("/UserViews" to items(music), albums)))
+            assertEquals(LoadState.CONTENT, loaded.load)
+            assertEquals(listOf("Sine Album"), loaded.hubs.flatMap { hub -> hub.items.map { it.title } })
+            assertNull(loaded.failedServers)
+
+            val failing = shown(cold(mapOf("/UserViews" to items(music), albums, "/UserItems/Resume" to FakeResponse(500))))
+            assertEquals(T.discover.serversFailed("machine-1"), failing.failedServers)
+
+            // Every route a 404 (a proxy whose server is down), and an expired sign-in.
+            assertEquals(LoadState.ERROR, shown(cold(emptyMap())).load)
+            assertEquals(LoadState.ERROR, shown(cold(mapOf("/UserViews" to FakeResponse(401)))).load)
+
+            val answers = mutableMapOf("/UserViews" to items(movies), "/UserItems/Resume" to items("""{"Id":"movie-1","Name":"Movie","Type":"Movie"}"""))
+            val video = cold(answers)
+            video.store.load().await()
+            answers -= "/UserItems/Resume"
+            video.store.refreshContinueWatching().await()
+            assertEquals(listOf("movie-1"), video.onDeckIds)
+        } finally {
+            data.close()
+        }
     }
 
     /**
