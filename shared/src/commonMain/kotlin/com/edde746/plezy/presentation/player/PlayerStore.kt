@@ -372,6 +372,8 @@ class PlayerStore internal constructor(
     private var savedShader = ShaderPreset.Off.id
     private var customShaders = emptyList<CustomShader>()
     private var shader: ShaderPreset = ShaderPreset.Off
+    /** What the viewer changed since the title opened: its stored options, read then, leave these ([followPicture]). */
+    private val picked = mutableSetOf<PictureOption>()
     /** The files the engine was last given, and the job resolving their paths. */
     private var appliedShaderFiles = emptyList<ShaderFile>()
     private var shaderJob: Job? = null
@@ -827,7 +829,7 @@ class PlayerStore internal constructor(
                 mutablePictureInPicture.value = active
                 // Picture in picture shows no bars: ambient lighting waits outside it.
                 watchLiveUnasked()
-                if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
+                ambientLighting?.onPictureInPicture(active)
             }
         }
     }
@@ -1290,6 +1292,7 @@ class PlayerStore internal constructor(
         if (target != zoom) {
             update {
                 ambientLighting?.suspend()
+                picked += PictureOption.ZOOM
                 zoom = target
             }
         }
@@ -1449,6 +1452,7 @@ class PlayerStore internal constructor(
             PlayerCommand.Retry -> if (info.failure != null) update { session.retry() }
             is PlayerCommand.SetVideoFit -> update {
                 ambientLighting?.suspend()
+                picked += PictureOption.FIT
                 fit = command.fit
                 preferences.setVideoFit(info.item, command.fit)
                 closePage(PlayerMenu.VIDEO_FIT)
@@ -1458,6 +1462,7 @@ class PlayerStore internal constructor(
             PlayerCommand.ZoomOut -> setZoom(zoom - PlayerZoom.STEP)
             PlayerCommand.ResetZoom -> setZoom(1.0)
             is PlayerCommand.SetShaderPreset -> if (shaderFiles != null) update {
+                picked += PictureOption.SHADER
                 shader = runnable(ShaderPreset.of(command.id, customShaders))
                 if (shader != ShaderPreset.Off) ambientLighting?.offForShader()
                 savedShader = shader.id
@@ -1465,6 +1470,7 @@ class PlayerStore internal constructor(
                 closePage(PlayerMenu.SHADERS)
             }
             PlayerCommand.ToggleShaders -> if (shaderFiles != null) update {
+                picked += PictureOption.SHADER
                 shader = ShaderPreset.toggled(shader, runnable(ShaderPreset.of(savedShader, customShaders)), ShaderPreset.available(shaderFiles.renderer, customShaders))
                 if (shader != ShaderPreset.Off) {
                     savedShader = shader.id
@@ -1478,7 +1484,12 @@ class PlayerStore internal constructor(
             is PlayerCommand.ImportShader -> if (shaderFiles != null && importsCustomShaders()) importShader(shaderFiles, command.fileName, command.source)
             PlayerCommand.ShaderImportFailed -> if (shaderFiles != null && importsCustomShaders()) update { showOsd(T.player.options.shader.importFailed) }
             is PlayerCommand.DeleteShader -> if (shaderFiles != null) deleteShader(shaderFiles, command.id)
-            PlayerCommand.ToggleAmbientLighting -> ambientLighting?.let { ambient -> update { if (ambient.toggle()) onAmbientLightingOn() } }
+            PlayerCommand.ToggleAmbientLighting -> ambientLighting?.let { ambient ->
+                update {
+                    ambient.toggle()
+                    keepAmbientLightingAlone()
+                }
+            }
             // Set, the timer says so in a message, as the sheet's pick did ("Sleep timer set for 30 minutes").
             is PlayerCommand.SetSleepTimer -> update {
                 sleep.set(command.minutes)
@@ -1965,10 +1976,11 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * Ambient lighting came on: it draws the whole picture letterboxed, with no shader before it, so the shader goes
-     * off and the picture back to Fit at its own size, both for this player only.
+     * While ambient lighting is on it draws the whole picture letterboxed, with no shader before it, so the shader goes
+     * off and the picture back to Fit at its own size, both for this player only and whatever is stored for the title.
      */
-    private fun onAmbientLightingOn() {
+    private fun keepAmbientLightingAlone() {
+        if (ambientLighting?.enabled != true) return
         shader = ShaderPreset.Off
         fit = VideoFit.CONTAIN
         zoom = 1.0
@@ -2013,6 +2025,7 @@ class PlayerStore internal constructor(
     /** The zoom, kept for the title, shows as a message when no menu shows it (keys; a pinch shows it once it ends). */
     private fun setZoom(target: Double) = update {
         ambientLighting?.suspend()
+        picked += PictureOption.ZOOM
         zoom = VideoLayout.normalizeZoom(target)
         preferences.setVideoZoom(info.item, zoom)
         if (menu == null) showOsd(T.player.osd.zoom(PlayerOptions.zoomLabel(zoom)), OsdIcon.ZOOM)
@@ -2043,6 +2056,7 @@ class PlayerStore internal constructor(
             val custom = CustomShader("custom_$stored", name.dropLast(extension.length), stored)
             update {
                 customShaders = customShaders + custom
+                picked += PictureOption.SHADER
                 shader = ShaderPreset.Custom(custom)
                 ambientLighting?.offForShader()
                 savedShader = custom.id
@@ -2971,7 +2985,6 @@ class PlayerStore internal constructor(
     // Upstream
 
     private fun onChoices(choices: PlayerChoices) = update {
-        ambientLighting?.saved = choices.ambientLighting
         normalization = choices.audioNormalization
         channels = choices.audioChannels
         downmix = choices.downmix
@@ -3011,12 +3024,16 @@ class PlayerStore internal constructor(
             alwaysOnTop = choices.alwaysOnTop
             if (choices.alwaysOnTop) host.setAlwaysOnTop(true)
         }
+        // Last: an imported shader's arrival may have started one above.
+        ambientLighting?.onSaved(choices.ambientLighting)
+        keepAmbientLightingAlone()
     }
 
     /**
      * As a title opens (once one resolved; with none, the global options), the picture options its scopes keep for it
      * apply where they differ from the previous title's as kept now: a change kept nowhere (the shader toggle's off, a
-     * fit while its scope keeps nothing) lasts into the next title, and a title that keeps another one switches.
+     * fit while its scope keeps nothing) lasts into the next title, and a title that keeps another one switches. What the
+     * viewer changes while the options are read stays, and so does ambient lighting ([keepAmbientLightingAlone]).
      */
     private suspend fun followPicture() {
         var opened = false
@@ -3026,15 +3043,19 @@ class PlayerStore internal constructor(
             .map { it.item }
             .distinctUntilChanged { old, new -> new == null || (old?.serverId == new.serverId && old?.id == new.id) }
             .collect { item ->
+                if (opened) picked.clear()
                 val before = if (opened) preferences.picture(previous) else null
                 val picture = preferences.picture(item)
                 opened = true
                 previous = item
                 update {
-                    savedShader = picture.shaderPreset
-                    if (picture.fit != before?.fit) fit = picture.fit
-                    if (picture.zoom != before?.zoom) zoom = VideoLayout.normalizeZoom(picture.zoom)
-                    if (picture.shaderPreset != before?.shaderPreset) shader = runnable(ShaderPreset.of(picture.shaderPreset, customShaders))
+                    if (PictureOption.FIT !in picked && picture.fit != before?.fit) fit = picture.fit
+                    if (PictureOption.ZOOM !in picked && picture.zoom != before?.zoom) zoom = VideoLayout.normalizeZoom(picture.zoom)
+                    if (PictureOption.SHADER !in picked) {
+                        savedShader = picture.shaderPreset
+                        if (picture.shaderPreset != before?.shaderPreset) shader = runnable(ShaderPreset.of(picture.shaderPreset, customShaders))
+                    }
+                    keepAmbientLightingAlone()
                 }
             }
     }
@@ -3087,8 +3108,11 @@ class PlayerStore internal constructor(
         engineState = new
         if (new.buffering != old.buffering) followBuffering(new.buffering)
         if (old.stats == null && new.stats != null) playbackInfo.statsArrived()
-        // A file's first frame: ambient lighting's stored setting comes back at the first one.
-        if (old.playbackRestarts == 0 && new.playbackRestarts > 0 && ambientLighting?.onFirstFrame() == true) onAmbientLightingOn()
+        // A file's first frame: ambient lighting's stored setting comes back at the first one, or once it was read.
+        if (old.playbackRestarts == 0 && new.playbackRestarts > 0) {
+            ambientLighting?.onFirstFrame()
+            keepAmbientLightingAlone()
+        }
         paused.onReport(old.paused, new.paused)
         muted.onReport(old.muted, new.muted)
         volume.onReport(old.volume, new.volume)
@@ -3750,3 +3774,6 @@ class PlayerStore internal constructor(
 
 /** The screen lock's unlock button ([PlayerStore.lockScreen]): hidden or shown. */
 private enum class UnlockStage { HIDDEN, SHOWN }
+
+/** One of a title's stored picture options ([PictureChoices]). */
+private enum class PictureOption { FIT, ZOOM, SHADER }

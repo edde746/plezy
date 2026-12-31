@@ -39,8 +39,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
@@ -529,6 +532,26 @@ class FakePreferences(stored: PlayerChoices, picture: PictureChoices) : PlayerPr
 }
 
 /**
+ * [stored] as a slow device reads it: the choices and the picture options come once [choicesRead] and [pictureRead]
+ * complete, the picture options as they were stored when the read began.
+ */
+class SlowPreferences(private val stored: FakePreferences) : PlayerPreferences by stored {
+    val choicesRead = CompletableDeferred<Unit>()
+    val pictureRead = CompletableDeferred<Unit>()
+
+    override val choices: Flow<PlayerChoices> = flow {
+        choicesRead.await()
+        emitAll(stored.choices)
+    }
+
+    override suspend fun picture(item: MediaItem?): PictureChoices {
+        val read = stored.picture(item)
+        pictureRead.await()
+        return read
+    }
+}
+
+/**
  * The shaders' files of a device: the app's own under `/app/shaders/`, the imported ones under `/custom/`, numbered as
  * imported ([imported] holds their sources, [deleted] their deleted names), run by [renderer]. [missing] files have no
  * path: [paths] fails.
@@ -607,11 +630,14 @@ class PlayerHarness(
     picture: PictureChoices = PictureChoices(),
     /** The window is fullscreen as the player opens (Start in fullscreen, F11 at a screen). */
     fullscreen: Boolean = false,
+    /** The stored choices and picture options come only as the test reads them ([slow]). */
+    slowPreferences: Boolean = false,
 ) {
     val session = FakeSession()
     val engine = FakeEngine(session.engineState)
     val host = FakeHost().also { it.levels = levels }
     val preferences = FakePreferences(stored, picture)
+    val slow = if (slowPreferences) SlowPreferences(preferences) else null
     /** The wall clock: 2026-01-01 20:00:00 UTC until a test moves it. */
     val clock = TestClock(1_767_297_600_000L)
     val ambient = if (ambientLighting && shaderFiles != null) {
@@ -629,7 +655,7 @@ class PlayerHarness(
     /** Which of the engine's speeds ([FakeEngine.speeds], by index) the store announced as a room's correction. */
     val speedCorrections = mutableListOf<Int>()
     val store = PlayerStore(
-        engine, session, host, preferences, config, scope.backgroundScope, timeSource, shaderFiles, importsShaders, clock, ambient, fullscreen,
+        engine, session, host, slow ?: preferences, config, scope.backgroundScope, timeSource, shaderFiles, importsShaders, clock, ambient, fullscreen,
         onSpeedCorrection = { speedCorrections += engine.speeds.size },
     ).also { store ->
         store.followOutput(
@@ -671,6 +697,18 @@ class PlayerHarness(
 
     fun position(seconds: Double) = engineState { it.copy(positionSeconds = seconds) }
 
+    /** The stored choices are read ([SlowPreferences]). */
+    fun choicesRead() {
+        slow!!.choicesRead.complete(Unit)
+        scope.runCurrent()
+    }
+
+    /** The title's picture options are read ([SlowPreferences]). */
+    fun pictureRead() {
+        slow!!.pictureRead.complete(Unit)
+        scope.runCurrent()
+    }
+
     fun dispatch(command: PlayerCommand) {
         store.dispatch(command)
         scope.runCurrent()
@@ -705,10 +743,11 @@ fun playerTest(
     levels: DeviceLevels? = null,
     picture: PictureChoices = PictureChoices(),
     fullscreen: Boolean = false,
+    slowPreferences: Boolean = false,
     body: PlayerHarness.() -> Unit,
 ) = runTest {
     val harness = PlayerHarness(
-        this, config, preferences, timeSource ?: testScheduler.timeSource, shaderFiles, importsShaders, ambientLighting, levels, picture, fullscreen,
+        this, config, preferences, timeSource ?: testScheduler.timeSource, shaderFiles, importsShaders, ambientLighting, levels, picture, fullscreen, slowPreferences,
     )
     runCurrent()
     harness.body()

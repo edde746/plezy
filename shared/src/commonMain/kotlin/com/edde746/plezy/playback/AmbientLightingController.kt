@@ -16,13 +16,14 @@ import kotlinx.coroutines.launch
  * ([PlayerEngine.setAmbientLighting]). Only mpv runs it (its GPU outputs, and libplacebo on Apple's display layer).
  *
  * The player store holds one per player where the device runs shaders and calls it as the viewer acts:
- * - [toggle] from the options' switch; it turns the shader off and the picture back to Fit while it turns on;
- * - [onFirstFrame] at each file's first frame: the stored setting ([saved], which the store keeps up to date) comes
- *   back at the first one only, so a change of fit or zoom that turned it off in this player stays;
+ * - [toggle] from the options' switch. While it is on ([enabled]) the store keeps the shader off and the picture at Fit;
+ * - [onSaved] with the stored setting (`ambient_lighting`), as it is read and whenever it changes, and [onFirstFrame] at
+ *   each file's first frame: once both have come, in either order, it comes on where the setting has it on. That happens
+ *   once in a player, and not after the viewer changed the picture here, so what they chose stays;
  * - [suspend] when the fit or the zoom changes (the picture no longer letterboxed as the shader draws it): off, the
  *   stored setting as it is;
  * - [offForShader] when a shader preset other than Off starts: off, and stored off;
- * - [enterPictureInPicture] and [exitPictureInPicture] around picture in picture, which shows no bars.
+ * - [onPictureInPicture] as the player enters and leaves picture in picture, which shows no bars.
  * [persist] stores the viewer's choice (`ambient_lighting`). [scope] writes the shader's file. Call it on the main
  * thread.
  */
@@ -32,61 +33,76 @@ class AmbientLightingController(
     private val persist: (Boolean) -> Unit,
     private val scope: CoroutineScope,
 ) {
-    /** The stored setting (`ambient_lighting`), as the store last heard it. */
-    var saved: Boolean = false
-
-    /** It is on in this player. */
+    /** It is on in this player; in picture in picture it waits ([showing]). */
     var enabled: Boolean = false
         private set
 
+    /** The stored setting; null until it was read. */
+    private var saved: Boolean? = null
+    private var firstFrameShown = false
     private var restoreArmed = true
-    private var beforePictureInPicture = false
+    private var pictureInPicture = false
+
+    /** The engine draws it, or its shader is being written for that. */
+    private var showing = false
     private var job: Job? = null
 
-    /** Turns it off, or on; stores the choice. True when it turned on: the shader goes off and the fit back to Fit. */
-    fun toggle(): Boolean {
+    /** Turns it off, or on; stores the choice. */
+    fun toggle() {
+        restoreArmed = false
         set(!enabled)
         persist(enabled)
-        return enabled
     }
 
-    /** The first frame of a file: the stored setting at the first one. True when it turned on, as [toggle]. */
-    fun onFirstFrame(): Boolean {
-        if (!restoreArmed) return false
+    /** The stored setting. */
+    fun onSaved(on: Boolean) {
+        saved = on
+        restore()
+    }
+
+    /** The first frame of a file. */
+    fun onFirstFrame() {
+        firstFrameShown = true
+        restore()
+    }
+
+    private fun restore() {
+        val on = saved ?: return
+        if (!restoreArmed || !firstFrameShown) return
         restoreArmed = false
-        if (!saved || enabled) return false
-        set(true)
-        return true
+        if (on) set(true)
     }
 
     /** The fit or the zoom changed: off for this player, the stored setting kept. */
-    fun suspend() = set(false)
+    fun suspend() {
+        restoreArmed = false
+        set(false)
+    }
 
-    /** A shader preset other than Off started: off, and stored off. */
+    /** A shader preset other than Off started: off, and stored off, also where it was off for this player alone. */
     fun offForShader() {
-        if (!enabled) return
+        val storedOn = enabled || saved != false
+        restoreArmed = false
         set(false)
-        persist(false)
+        if (storedOn) persist(false)
     }
 
-    fun enterPictureInPicture() {
-        beforePictureInPicture = enabled
-        set(false)
-    }
-
-    /** Back from picture in picture: on again if it was on before. True when it turned on, as [toggle]. */
-    fun exitPictureInPicture(): Boolean {
-        if (!beforePictureInPicture) return false
-        beforePictureInPicture = false
-        set(true)
-        return true
+    fun onPictureInPicture(active: Boolean) {
+        pictureInPicture = active
+        show()
     }
 
     private fun set(on: Boolean) {
-        if (on == enabled) return
         enabled = on
+        show()
+    }
+
+    private fun show() {
+        val show = enabled && !pictureInPicture
+        if (show == showing) return
+        showing = show
         job?.cancel()
-        if (!on) {
+        if (!show) {
             engine.setAmbientLighting(null)
             return
         }
@@ -98,6 +114,7 @@ class AmbientLightingController(
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Couldn't write the ambient lighting shader" }
                 enabled = false
+                showing = false
                 return@launch
             }
             engine.setAmbientLighting(shader)
