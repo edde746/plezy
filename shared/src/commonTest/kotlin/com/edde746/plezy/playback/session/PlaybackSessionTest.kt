@@ -2371,6 +2371,54 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun onlyWhatMayHaveNeighboursWaitsForThem() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            play(movie())
+            assertFalse(session.info.value.adjacentPending, "a movie alone")
+        }
+        with(rig(BackendKind.JELLYFIN)) {
+            val alone = episode("e1", 1)
+            backend.episodes = listOf(alone)
+            play(alone)
+            open(1200.0)
+            idle()
+            val info = session.info.value
+            assertFalse(info.adjacentPending || info.hasPreviousEpisode, "a series of one episode")
+            assertNull(info.nextEpisode)
+        }
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            play(first)
+            open(1200.0)
+            idle()
+            assertTrue(session.info.value.adjacentPending, "the series couldn't be read")
+        }
+    }
+
+    @Test
+    fun theNextEpisodeWaitsForItsNeighboursUntilItsOpenFails() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            idle()
+            assertFalse(session.info.value.adjacentPending)
+            var pending = false
+            backend.initialize = {
+                pending = session.info.value.adjacentPending
+                throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "refused", statusCode = 503)
+            }
+            session.playNextEpisode()
+            idle()
+            assertTrue(pending, "as the next episode opens")
+            val info = session.info.value
+            assertFalse(info.adjacentPending, "back at the first")
+            assertEquals("Episode 2", info.nextEpisode?.title)
+        }
+    }
+
+    @Test
     fun anEpisodeOpenedOnItsOwnKeepsTheSeriesQueueItsLookupBuilt() = runTest {
         with(rig(BackendKind.EMBY)) {
             val series = listOf(episode("e1", 1, BackendKind.EMBY), episode("e2", 2, BackendKind.EMBY), episode("e3", 3, BackendKind.EMBY))
@@ -2379,11 +2427,13 @@ class PlaybackSessionTest {
             backend.episodeQueueGate = gate
             // Continue watching's copy of the episode, with its resume point: not the series list's.
             play(series[1].copy(viewOffsetMs = 40_000))
+            assertTrue(session.info.value.adjacentPending, "the series hasn't answered yet")
             // The series answers as the first frame comes.
             gate.complete(Unit)
             open(1200.0)
             idle()
             val info = session.info.value
+            assertFalse(info.adjacentPending)
             assertEquals(listOf(false, true, false), info.queue.map { it.current }, "the series around the episode")
             assertTrue(info.hasPreviousEpisode)
             assertEquals("Episode 3", info.nextEpisode?.title)

@@ -84,6 +84,7 @@ import com.edde746.plezy.plex.pingTranscodeSession
 import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
 import com.edde746.plezy.plex.selectedSubtitle
+import com.edde746.plezy.servers.QueueNavigationStatus
 import com.edde746.plezy.servers.WatchStateSnapshot
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AppSettings
@@ -369,6 +370,7 @@ class PlaybackSession(
             subtitle = item?.let(::subtitleOf),
             resolving = true,
             episode = item?.kind == MediaKind.EPISODE,
+            adjacentPending = item != null && env.queue.mayHaveAdjacent(item),
             local = request.offline,
             skipping = mutableInfo.value.skipping,
             videoClick = mutableInfo.value.videoClick,
@@ -595,6 +597,7 @@ class PlaybackSession(
                 // Another item's neighbours aren't this one's: until its lookup lands, the queue shown marks it alone.
                 nextEpisode = if (sameItem) it.nextEpisode else null,
                 hasPreviousEpisode = sameItem && it.hasPreviousEpisode,
+                adjacentPending = if (sameItem) it.adjacentPending else env.queue.mayHaveAdjacent(context.item),
                 queue = if (sameItem) it.queue else it.queue.map { e -> e.copy(current = queueItems[e.key]?.globalKey == context.item.globalKey) },
             )
         }
@@ -1692,7 +1695,11 @@ class PlaybackSession(
             if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
             updateInfo {
                 val shown = reload.shows(it).copy(resolving = true)
-                if (target.itemChanged) shown.copy(title = titleOf(target.item), subtitle = subtitleOf(target.item), nextEpisode = null) else shown
+                if (!target.itemChanged) return@updateInfo shown
+                shown.copy(
+                    title = titleOf(target.item), subtitle = subtitleOf(target.item), nextEpisode = null,
+                    adjacentPending = env.queue.mayHaveAdjacent(target.item),
+                )
             }
             // Another item from the credits finishes this one: its end is reported, since the servers mark played only
             // past their own threshold (MediaBrowser's MaxResumePct, Plex's percent) and would keep a resume point.
@@ -1800,6 +1807,8 @@ class PlaybackSession(
             segments = now.segments,
             nextEpisode = now.nextEpisode ?: info.nextEpisode,
             hasPreviousEpisode = now.hasPreviousEpisode,
+            // Pending only while nothing answered, before the reload or during it.
+            adjacentPending = now.adjacentPending && info.adjacentPending,
             queue = now.queue,
             shuffled = now.shuffled,
         )
@@ -1919,6 +1928,7 @@ class PlaybackSession(
             it.copy(
                 nextEpisode = next?.let { n -> nextEpisodeOf(n, backend) },
                 hasPreviousEpisode = found.previous != null,
+                adjacentPending = found.nextStatus == QueueNavigationStatus.FAILED,
                 queue = entries.map { (entry, _) -> entry },
                 shuffled = env.queue.shuffled,
             )

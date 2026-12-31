@@ -55,6 +55,22 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #endif
     }
 
+    /// Previous and Next show with an episode either way (Weather Loop's Part 33, amid its season) and not with nothing
+    /// to play: a movie alone (Codec Numbered Chapters), a show of one episode (Bars and Tone Live).
+    func testPreviousAndNextOnlyWithSomethingToPlayEitherWay() throws {
+        for (item, name, shown) in [
+            ("jellyfin:5c7da8863a30a38327014ba09bbd3158", "an episode amid its season", true),
+            ("jellyfin:53a72229cd0ed5cfd0cb5f9a1b251a35", "a movie alone", false),
+            ("jellyfin:6de88fc9f3f26f7bf0ea7d9edfd7716c", "the show's one episode", false),
+        ] {
+            try openPlayer(item: item)
+            raiseControls()
+            let buttons = ["player.previous", "player.next"].filter { element($0).exists }
+            shot("episode buttons \(name)")
+            if buttons.count != (shown ? 2 : 0) { fail("\(name) shows \(buttons): \(stateReading)") }
+        }
+    }
+
     /// The audio menu holds the audio settings after its tracks and sync (Normalize loudness, Audio channels, whose page
     /// offers the channel limits) and the options menu none of them. Apple TV: Menu on Audio channels' page goes back to
     /// its row in the audio card.

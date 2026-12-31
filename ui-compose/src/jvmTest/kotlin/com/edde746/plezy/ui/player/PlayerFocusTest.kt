@@ -72,6 +72,27 @@ class PlayerFocusTest {
     }
 
     /**
+     * Previous and Next going (the series has this episode alone) leaves focus on the row: on play/pause from one of
+     * them, where it was from any other button; and them coming moves it nowhere.
+     */
+    @Test
+    fun onTvPreviousAndNextGoingAndComingKeepFocusInTheRow() = runComposeUiTest {
+        val probe = PlayerProbe()
+        var state by mutableStateOf(testPlayerState(episodes = EpisodeButtons(previous = false, next = false)))
+        player(FormFactor.TV, probe = probe) { state }
+        for ((presses, before, after) in listOf(Triple(3, "player.previous", "player.playPause"), Triple(1, "player.rewind", "player.rewind"))) {
+            repeat(presses) { press(Key.DirectionLeft) }
+            assertEquals(before, probe.focused)
+            state = state.copy(episodes = null)
+            waitForIdle()
+            assertEquals(after, probe.focused, "them gone")
+            state = state.copy(episodes = EpisodeButtons(previous = false, next = true))
+            waitForIdle()
+            assertEquals(after, probe.focused, "them back")
+        }
+    }
+
+    /**
      * With the controls up and the player itself holding focus (where Android puts focus that dropped), a D-pad key
      * takes focus to play/pause; the player has no neighbour to move to, so the key would do nothing.
      */

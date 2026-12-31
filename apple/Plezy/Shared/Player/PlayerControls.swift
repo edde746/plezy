@@ -746,7 +746,7 @@ struct LiveLabel: View {
 
 #if os(iOS) || os(macOS)
 /// Back, play/pause and forward by the seek step (named for it, "Seek backward 10 seconds"), disabled while a
-/// watch-together room keeps playback from this device; for an episode of a series or an item of a queue between the
+/// watch-together room keeps playback from this device; with an item to play either way between the
 /// previous and the next buttons, each enabled as `PlayerUiState.episodes` has it; on the Mac, with chapters, the
 /// previous and the next chapter's buttons inside them, their tooltips the chapter each goes to
 /// (`PlayerUiState.previousChapterTitle`): iOS's centre transport and the Mac's in its control bar, at each one's sizes

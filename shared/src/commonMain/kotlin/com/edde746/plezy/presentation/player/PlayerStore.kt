@@ -132,8 +132,8 @@ import kotlin.time.TimeSource
  *   the profile's countdown ([NextEpisode.countdownSeconds]) before the end, as one button with the next episode's code
  *   and name; with the session's [NextEpisode.autoplay] on it counts the countdown's last seconds before the end down
  *   and the end plays the next episode, and it only offers it otherwise.
- * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both always there, each
- *   disabled without an episode that way; in a room only the host changes the episode.
+ * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both there while there is
+ *   an episode either way, each disabled without one that way; in a room only the host changes the episode.
  * - Intros, recaps and credits from the chapters get a skip button ([SkipPrompt]) as the profile has them
  *   ([SessionInfo.skipping]): shown for a few seconds as they start and with the controls, or counting down to an
  *   automatic skip, at most once per segment and playback. The skip seeks exactly to the segment's end. Credits to the

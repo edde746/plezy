@@ -615,7 +615,8 @@ private fun ButtonRow(gap: Dp, modifier: Modifier, transport: @Composable () -> 
 
 /**
  * The transport ([PlayerBottomBar]). The chapter buttons are off without chapters, Previous and Next where there is no
- * episode that way, live changing the channel; each off button stays in its place and keeps focus, dimmed. Previous is
+ * episode that way, live changing the channel; each off button stays in its place and keeps focus, dimmed. With nothing
+ * to play either way Previous and Next aren't there ([PlayerUiState.episodes]). Previous is
  * named "Restart" past the first seconds, where it restarts what plays, and both name an episode only for an episode
  * ([EpisodeButtons]). The
  * seek buttons' icons say their step where there is one for it (5, 10, 30 s). With [tooltips] (desktop) a pointer
@@ -631,22 +632,19 @@ private fun Transport(
 ) {
     val canControl = state.canControl
     val video = state.mode == PlaybackMode.VIDEO
-    // Live, Previous and Next change the channel ([PlayerUiState.episodes]).
-    val episodeButtons = video || state.episodes != null
+    val episodes = state.episodes
     val whole = state.seekSeconds
     val seconds = whole.toDouble()
     val chapters = state.chapters.isNotEmpty()
     val seeks = state.showsSeekButtons || state.mode == PlaybackMode.LIVE_WINDOW
-    val previousLabel = state.episodes?.previousLabel ?: T.videoControls.previousButton
-    val nextLabel = state.episodes?.nextLabel ?: T.videoControls.nextButton
-    if (episodeButtons) {
+    if (episodes != null) {
         PlayerButton(
             PlezyIcons.SkipPrevious,
-            previousLabel,
+            episodes.previousLabel,
             onClick = { onCommand(PlayerCommand.PreviousEpisode) },
             probe = "player.previous",
-            available = state.episodes?.previous == true,
-            tooltip = if (tooltips) previousLabel else null,
+            available = episodes.previous,
+            tooltip = if (tooltips) episodes.previousLabel else null,
         )
     }
     if (video) {
@@ -696,14 +694,14 @@ private fun Transport(
             tooltip = if (tooltips) state.nextChapterTitle.orEmpty() else null,
         )
     }
-    if (episodeButtons) {
+    if (episodes != null) {
         PlayerButton(
             PlezyIcons.SkipNext,
-            nextLabel,
+            episodes.nextLabel,
             onClick = { onCommand(PlayerCommand.NextEpisode) },
             probe = "player.next",
-            available = state.episodes?.next == true,
-            tooltip = if (tooltips) nextLabel else null,
+            available = episodes.next,
+            tooltip = if (tooltips) episodes.nextLabel else null,
         )
     }
     if (state.mode == PlaybackMode.LIVE_WINDOW) {

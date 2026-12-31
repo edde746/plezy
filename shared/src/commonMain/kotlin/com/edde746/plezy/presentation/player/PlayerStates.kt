@@ -363,20 +363,21 @@ internal object PlayerStates {
     }
 
     /**
-     * The previous and next buttons, for an episode, a live channel and each item of a queue: with the queue holding
-     * the item playing ([SessionInfo.queue]), each is on while the queue lists an entry that way, so the buttons and the queue
-     * shown never disagree; without one (a download played offline, a live channel) the session's own lookup decides
-     * ([SessionInfo.hasPreviousEpisode], [SessionInfo.nextEpisode]). Both off where this device may not change what
-     * plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the session takes no other item then, so
-     * neither looks live while it would do nothing. Previous, on, restarts what plays once it is past its first
-     * seconds ([pastStart]), never live. Null for a video alone.
+     * The previous and next buttons, for what has an item before or after it (an episode, a live channel, an item of a
+     * queue): with the queue holding the item playing ([SessionInfo.queue]), each is on while the queue lists an entry
+     * that way, so the buttons and the queue shown never disagree; without one (a download played offline, a live
+     * channel) the session's own lookup decides ([SessionInfo.hasPreviousEpisode], [SessionInfo.nextEpisode]). Both off
+     * where this device may not change what plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the
+     * session takes no other item then, so neither looks live while it would do nothing. Previous, on, restarts what
+     * plays once it is past its first seconds ([pastStart]), never live. Null with nothing either way (a movie alone, a
+     * series of one episode), but not before the lookup says so ([SessionInfo.adjacentPending]).
      */
     fun episodeButtons(info: SessionInfo, canChange: Boolean, pastStart: Boolean): EpisodeButtons? {
         val current = info.queue.indexOfFirst { it.current }
-        if (!info.episode && !info.live && current < 0) return null
-        if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         val before = if (current < 0) info.hasPreviousEpisode else current > 0
         val next = if (current < 0) info.nextEpisode != null else current < info.queue.lastIndex
+        if (!before && !next && !info.adjacentPending) return null
+        if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         // Past the first seconds Previous restarts what plays, with or without an entry before it.
         val restarts = !info.live && pastStart
         return EpisodeButtons(previous = before || restarts, next = next, previousRestarts = restarts, episode = info.episode)

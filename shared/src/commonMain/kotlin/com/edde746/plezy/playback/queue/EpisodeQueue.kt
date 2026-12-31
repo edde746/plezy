@@ -136,6 +136,9 @@ class EpisodeQueue(
         if (playbackState.isItemInActiveQueue(item)) playbackState.setCurrentItem(item) else playbackState.clearShuffle()
     }
 
+    /** Whether [loadAdjacent] may find something before or after [item]: an episode, or an item the queue holds. */
+    fun mayHaveAdjacent(item: MediaItem): Boolean = item.kind == MediaKind.EPISODE || playbackState.isItemInActiveQueue(item)
+
     /** The player moved on to [item] (next, previous, a queue entry): the queue's cursor follows when it holds it. */
     fun onItemChanged(item: MediaItem) = playbackState.setCurrentItem(item)
 

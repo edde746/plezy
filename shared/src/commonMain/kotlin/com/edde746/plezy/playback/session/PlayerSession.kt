@@ -224,12 +224,14 @@ data class QueueEntry(
  * @param resolving the session is still getting the video's playable URL from its server; shown apart from buffering.
  * @param opensPaused the video was paused while it opens and opens that way: the OS media controls show it paused.
  *   Only a URL's session says so ([UrlPlaybackSession]).
- * @param episode the video is one of a series' episodes: the controls show the previous and next buttons, as for an
- *   item of a [queue] ([com.edde746.plezy.presentation.player.EpisodeButtons]).
+ * @param episode the video is one of a series' episodes: the controls' previous and next buttons name an episode
+ *   ([com.edde746.plezy.presentation.player.EpisodeButtons]).
  * @param nextEpisode what plays next, when there is a next episode; null again as another item opens, until its own
  *   lookup lands.
  * @param hasPreviousEpisode there is an episode before this one ([PlayerSession.playPreviousEpisode]); false again as
  *   another item opens, until its own lookup lands.
+ * @param adjacentPending an episode or a queue's item plays and what is before and after it isn't known yet: its lookup
+ *   hasn't landed, or failed. False for a video alone.
  * @param skipping what the player does with intros, recaps and credits ([SkipModes]); a change to the settings reaches
  *   it while the video plays.
  * @param videoClick what a click on the video does with a mouse, followed while the video plays as [skipping] is.
@@ -286,6 +288,7 @@ data class SessionInfo(
     val episode: Boolean = false,
     val nextEpisode: NextEpisode? = null,
     val hasPreviousEpisode: Boolean = false,
+    val adjacentPending: Boolean = false,
     val failure: PlaybackFailure? = null,
     val skipping: SkipModes = SkipModes(),
     val videoClick: VideoClickAction = VideoClickAction.PAUSE,
