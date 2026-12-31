@@ -531,6 +531,8 @@ internal class AppCast(
             }
             if (dispatched == null) return Log.w(TAG) { "No player command for $command" }
             active.lifecycle.onAsked(dispatched)
+            // Whoever watches here didn't pause it: the controls say so.
+            if (command == CastCommand.TogglePause && !ui.paused) active.store.dispatch(PlayerCommand.ShowControls)
             active.store.dispatch(dispatched)
         }
 

@@ -49,10 +49,10 @@ final class HoldSpeedTests: PlezyUITestCase {
         func position() -> Double { field("position", engine).flatMap(Double.init) ?? 0 }
         if !waitUntil(60, { position() >= 3 }) { return fail("the video never played: \(reading(engine))") }
 
-        // Paused for the seek: a tap in the middle pauses once the controls are down, and brings them up to stay, where
-        // over a playing video they hide within seconds.
+        // Paused for the seek: the controls then stay up, where over a playing video they hide within seconds.
         if !waitUntil(15, { field("controls", element("player.state")) == "false" }) { return fail("the controls never hid") }
         element("player.video").tap()
+        require("player.playPause", timeout: 5, "Pause").tap()
         let scrub = require("player.scrub", timeout: 5, "the timeline")
         let total = (scrub.value as? String ?? "").split(separator: "/").last.map(Self.seconds) ?? 0
         if total < 120 { return fail("the timeline shows no length to seek in: \(scrub.value ?? "none")") }

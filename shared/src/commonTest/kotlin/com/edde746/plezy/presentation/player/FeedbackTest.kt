@@ -117,26 +117,17 @@ class FeedbackTest {
         assertEquals(1, session.nextEpisodes)
     }
 
-    @Test
-    fun aPauseWithTheControlsHiddenBringsThemUpAndFlashesNothingOverThem() = playerTest {
-        hiddenAt(600.0)
-        press(InputKey.MEDIA_PAUSE)
-        assertTrue(state.controlsVisible, "the pause brings the controls up")
-        assertNull(state.transportFlash, "their Play/Pause says it: no message over it")
-    }
-
-    /** A play with the controls down flashes its glyph, each time anew. */
+    /** A pause or play with the controls down flashes its glyph, each time anew. */
     @Test
     fun aRepeatedTransportCommandFlashesAgain() = playerTest(InputProfile.TV) {
         playing()
         press(InputKey.MEDIA_PAUSE)
-        dispatch(PlayerCommand.HideControls)
+        assertEquals(TransportFlash(paused = true, serial = 1), state.transportFlash)
         press(InputKey.MEDIA_PLAY_PAUSE)
         assertEquals(TransportFlash(paused = false, serial = 2), state.transportFlash)
         advance(800.milliseconds)
         assertNull(state.transportFlash)
         press(InputKey.MEDIA_PAUSE)
-        dispatch(PlayerCommand.HideControls)
         press(InputKey.MEDIA_PLAY)
         assertEquals(TransportFlash(paused = false, serial = 4), state.transportFlash)
     }

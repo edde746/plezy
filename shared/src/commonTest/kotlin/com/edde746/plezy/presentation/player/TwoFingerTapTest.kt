@@ -21,11 +21,11 @@ class TwoFingerTapTest {
     }
 
     @Test
-    fun aTwoFingerTapPausesAndThePauseBringsTheControlsUp() = touchTest {
+    fun aTwoFingerTapPausesAndLeavesTheControlsDown() = touchTest {
         twoFingerTap()
         assertEquals(listOf(true), engine.paused)
         assertEquals(null, state.menu)
-        assertTrue(state.controlsVisible, "a paused picture shows its controls")
+        assertFalse(state.controlsVisible, "nothing covers the frame paused on")
     }
 
     @Test

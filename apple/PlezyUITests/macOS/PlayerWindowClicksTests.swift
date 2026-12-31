@@ -180,9 +180,10 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
     }
 
     /// Paused, the controls stay up: while the video plays they hide 3 s after the pointer rests, which on a busy machine
-    /// comes between a control's hover and the click.
+    /// comes between a control's hover and the click. The pause itself brings none up.
     private func pause() {
         app.typeKey(.space, modifierFlags: [])
+        raiseControls()
         if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { fail("Space doesn't pause the video") }
     }
 

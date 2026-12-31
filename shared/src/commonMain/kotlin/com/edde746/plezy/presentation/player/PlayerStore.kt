@@ -96,9 +96,11 @@ import kotlin.time.TimeSource
  *
  * - The controls hide by themselves as [PlayerChrome] has it: 5 s after the last input on a touch screen and with a
  *   remote driving the player ([PlayerChoices.playerNavigation], on for TV and in Force TV mode), 3 s with a mouse;
- *   while paused too, but with a remote. Picture in picture, a menu or the content strip, a scrub, a pointer pressed
+ *   while paused they stay as they are. Picture in picture, a menu or the content strip, a scrub, a pointer pressed
  *   on them, a failure, loading (no first frame) and an assistive technology that moves through them one at a time
- *   ([onAssistiveTechnologyChanged]) keep them up; the end of the file shows them.
+ *   ([onAssistiveTechnologyChanged]) keep them up; the end of the file shows them, and so does a pause that isn't the
+ *   viewer's. The viewer's own play or pause with them hidden leaves them hidden and flashes its symbol
+ *   ([PlayerUiState.transportFlash]).
  * - Keys ([onKey]): Back, Escape and Backspace act as they come up; a remote's left and right seek with the controls
  *   down and on a focused timeline, accelerating while held, one seek per press or hold ([SeekBurst]), up and down
  *   bring the controls up; Select presses the skip button while the controls are down, else shows them and toggles
@@ -298,6 +300,11 @@ class PlayerStore internal constructor(
     private var wasEnded = false
     /** The loaded file was paused when [syncChrome] last ran. */
     private var wasPaused = false
+    /**
+     * The viewer paused with the controls hidden, and the pause hasn't landed yet (the file still opens, the room
+     * hasn't answered): it leaves them hidden. Another's pause, a play, another file or a room lost meanwhile ends it.
+     */
+    private var hiddenPause = false
     /** The subtitle track the subtitle shortcut hid ([toggleSubtitles]), while hidden. */
     private var hiddenSubtitle: Long? = null
 
@@ -894,7 +901,7 @@ class PlayerStore internal constructor(
      */
     internal fun onPlaybackAllowedChanged() {
         if (released) return
-        update {}
+        update { if (!host.playbackAllowed) endHiddenTransport() }
         if (!host.playbackAllowed && watch?.routesControls != true) setPaused(true)
     }
 
@@ -1345,7 +1352,7 @@ class PlayerStore internal constructor(
         val pausing = command == PlayerCommand.Pause || command == PlayerCommand.TogglePause && !wasPaused
         if (pausing && !system) mutableUserPauses.tryEmit(Unit)
         val resuming = command == PlayerCommand.Play || command == PlayerCommand.TogglePause && wasPaused
-        if (!system && (pausing || resuming)) onUserTransport(play = resuming)
+        if (system) endHiddenTransport() else if (pausing || resuming) onUserTransport(play = resuming)
         // A stop on this device for one who doesn't control the room's playback is this device's alone, and so is the
         // Play that ends it.
         val stopped = watch?.takeIf { it.stoppedHere }
@@ -1367,9 +1374,9 @@ class PlayerStore internal constructor(
             }
         }
         when (command) {
-            PlayerCommand.TogglePause -> if (engineState.eof || paused.resolve(engineState.paused)) playOrStartOver() else setPaused(true)
+            PlayerCommand.TogglePause -> if (engineState.eof || paused.resolve(engineState.paused)) playOrStartOver() else setPaused(true, viewers = true)
             PlayerCommand.Play -> playOrStartOver()
-            PlayerCommand.Pause -> setPaused(true)
+            PlayerCommand.Pause -> setPaused(true, viewers = !system)
             // Whoever controls the room's playback, or anyone outside a room: the system's pause is Pause, its resume
             // Play.
             PlayerCommand.SystemPause -> execute(PlayerCommand.Pause, system = true)
@@ -1738,11 +1745,12 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * A play or pause the viewer gave, accepted: while the controls are hidden its glyph flashes in the middle
-     * ([PlayerUiState.transportFlash]); a play from a pause first seeks back the profile's rewind on resume
+     * A play or pause the viewer gave, accepted: while the controls are hidden they stay hidden and its glyph flashes in
+     * the middle ([PlayerUiState.transportFlash]); a play from a pause first seeks back the profile's rewind on resume
      * ([SessionInfo.rewindOnResumeSeconds]), never live, at the end or in a room the room's player plays.
      */
     private fun onUserTransport(play: Boolean) = update {
+        hiddenPause = !play && !controlsVisible()
         if (!controlsVisible()) {
             flashSerial += 1
             transportFlash = TransportFlash(paused = !play, serial = flashSerial)
@@ -1862,6 +1870,8 @@ class PlayerStore internal constructor(
      * without seeking.
      */
     private fun onWatchUi(ui: PlayerWatchUi?) {
+        // The room's answer to a pause may never come.
+        if (ui?.canControl != true || ui.reconnecting != watchUi?.reconnecting) endHiddenTransport()
         watchUi = ui
         // The room went (left, ended, kicked): its session sheet goes with it.
         if (ui == null && menu == PlayerMenu.WATCH_TOGETHER) menu = null
@@ -1915,10 +1925,12 @@ class PlayerStore internal constructor(
         if (menu == page) menu = null
     }
 
-    private fun setPaused(paused: Boolean) = update {
+    /** [viewers]: a pause the viewer gave, or the room's answer to it. */
+    private fun setPaused(paused: Boolean, viewers: Boolean = false) = update {
         this.paused.request(paused)
         engine.setPaused(paused)
-        if (paused) endedInScrub = false
+        if (paused) endedInScrub = false else hiddenPause = false
+        if (paused && !viewers) endHiddenTransport()
         // Paused while the sleep timer asks: that is the answer, and the timer is done.
         if (paused && sleep.asking != null) {
             sleep.cancel()
@@ -2488,8 +2500,10 @@ class PlayerStore internal constructor(
      * technology, a scrub), the play state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
-     * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
-     * stay while paused: a frozen picture never shows without its play button. The end of the file shows them too.
+     * A pause the viewer didn't give here (the sleep timer, a room, the system) shows the controls, which stay while
+     * paused; the viewer's own leaves hidden controls hidden ([hiddenPause]), the picture clear to look at, and so do
+     * the engine's late reports of a quick pause and play while the last one's symbol flashes. The end of the file
+     * shows them too.
      */
     private fun syncChrome() {
         fun holdIf(hold: ChromeHold, on: Boolean) = if (on) chrome.hold(hold) else chrome.release(hold)
@@ -2511,9 +2525,10 @@ class PlayerStore internal constructor(
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
         chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
-        if (ended && !wasEnded || pausedNow && !wasPaused) chrome.show()
+        if (ended && !wasEnded || pausedNow && !wasPaused && !hiddenPause && transportFlash == null) chrome.show()
         wasEnded = ended
         wasPaused = pausedNow
+        if (ended || pausedNow) hiddenPause = false
     }
 
     /**
@@ -2540,6 +2555,12 @@ class PlayerStore internal constructor(
     private fun keepAwake(status: PlaybackStatus, paused: Boolean): Boolean =
         !released && (!paused || info.resolving && session.opensPlaying()) && (visible || pictureInPicture) &&
             (status == PlaybackStatus.PLAYING || status.isLoading)
+
+    /** What pauses now isn't the viewer: their own pause or play with the controls hidden no longer keeps them so. */
+    private fun endHiddenTransport() {
+        hiddenPause = false
+        transportFlash = null
+    }
 
     private fun controlsVisible(): Boolean = lock == null && chrome.visible
 
@@ -2935,6 +2956,7 @@ class PlayerStore internal constructor(
      */
     private fun pauseForSleep() {
         endedInScrub = false
+        endHiddenTransport()
         val room = watch?.takeIf { it.routesControls }
         when {
             stopsHereAlone() -> stopHere()
@@ -3150,7 +3172,10 @@ class PlayerStore internal constructor(
         // Previous, autoplay, a queue's entry): the controls name it for their usual time from its first frame.
         val previous = info.item
         val another = previous != null && new.item != null && new.item.id != previous.id
-        if (failed || another) chrome.show()
+        if (failed || another) {
+            endHiddenTransport()
+            chrome.show()
+        }
         info = new
         if (another) resetSubtitleSearch()
         watchLiveUnasked()
@@ -3399,7 +3424,7 @@ class PlayerStore internal constructor(
             error = info.failure?.let(PlayerStates::error),
             osd = osd,
             osdIcon = osdIcon,
-            // With the controls up their Play/Pause already shows the state: a pause brings them up.
+            // With the controls up their Play/Pause already shows the state.
             transportFlash = transportFlash.takeUnless { controlsVisible() },
             rotationLocked = rotationLocked.takeIf { config.profile == InputProfile.TOUCH },
             alwaysOnTop = alwaysOnTop.takeIf { host.keepsOnTop },
@@ -3600,7 +3625,7 @@ class PlayerStore internal constructor(
 
         override suspend fun pause() {
             if (released) return
-            setPaused(true)
+            setPaused(true, viewers = hiddenPause)
             awaitEngine { it.paused }
         }
 

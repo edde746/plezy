@@ -1,5 +1,6 @@
 package com.edde746.plezy.playback.session
 
+import com.edde746.plezy.input.VideoClickAction
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.playback.PlaybackFailure
@@ -26,9 +27,10 @@ import kotlinx.coroutines.launch
 /**
  * Plays one URL with no server behind it: the app's `--url` launch, which the harness's device runs use. The title is
  * the URL's file name; it plays from its start with this device's decoding and cache options ([playbackOptions], read
- * as the file loads) and subtitle style; nothing is reported or remembered. An engine error is the failure, and
- * [retry] loads the URL again at the last position. Starts playing as it is made; it opens paused after a pause
- * asked for meanwhile, or while [playbackAllowed] says video may not play (a car's driving restrictions).
+ * as the file loads) and subtitle style, a click on the video showing and hiding the controls (the setting's default);
+ * nothing is reported or remembered. An engine error is the failure, and [retry] loads the URL again at the last
+ * position. Starts playing as it is made; it opens paused after a pause asked for meanwhile, or while
+ * [playbackAllowed] says video may not play (a car's driving restrictions).
  */
 class UrlPlaybackSession(
     private val output: PlayerEngine,
@@ -41,7 +43,7 @@ class UrlPlaybackSession(
     private val scope = parentScope.childScope()
     private val mutableEngineState = MutableStateFlow(EngineState())
     override val engineState: StateFlow<EngineState> = mutableEngineState.asStateFlow()
-    private val mutableInfo = MutableStateFlow(SessionInfo(title = fileName(url)))
+    private val mutableInfo = MutableStateFlow(SessionInfo(title = fileName(url), videoClick = VideoClickAction.CONTROLS))
     override val info: StateFlow<SessionInfo> = mutableInfo.asStateFlow()
     private val states = Channel<EngineState>(Channel.UNLIMITED)
 

@@ -369,6 +369,22 @@ class MediaControlsTest {
     }
 
     @Test
+    fun theOsControlsPauseLeavesHiddenControlsHiddenAndTheSystemsShowsThem() = controlsTest {
+        player.playing(position = 100.0, duration = 600.0)
+        for (pause in listOf(MediaCommand.Pause, MediaCommand.TogglePause)) {
+            dispatch(PlayerCommand.HideControls)
+            perform(pause)
+            assertTrue(player.state.paused, "$pause")
+            assertFalse(player.state.controlsVisible, "$pause")
+            assertEquals(true, player.state.transportFlash?.paused, "$pause")
+            perform(MediaCommand.Play)
+            assertFalse(player.state.controlsVisible)
+        }
+        perform(MediaCommand.SystemPause)
+        assertTrue(player.state.controlsVisible)
+    }
+
+    @Test
     fun releaseHidesTheControlsAndIgnoresLateCommands() = controlsTest {
         player.playing()
         controls.release()

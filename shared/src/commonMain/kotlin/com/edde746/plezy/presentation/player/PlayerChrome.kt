@@ -33,8 +33,8 @@ enum class ChromeHold {
  *
  * - While playing they hide [hideDelay] after they showed or the viewer last used them, once there is a first frame
  *   and nothing holds them ([ChromeHold]); the timer only hides them if the video still plays then.
- * - While paused they stay until dismissed, as the system players' do: a frozen picture always shows its controls
- *   and its play button. Playing again starts the timer.
+ * - While paused they stay as they are: shown until dismissed, hidden until something shows them. Playing again starts
+ *   the timer.
  * - Taking a hold shows them and stops the timer; letting the last one go restarts it for the play state.
  * - A mouse moving over the player shows them and restarts the timer, at most every [POINTER_THROTTLE] while they
  *   show. The mouse leaving the player hides them at once while playing, unless in picture in picture; with a pointer

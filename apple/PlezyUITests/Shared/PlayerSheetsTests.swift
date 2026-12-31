@@ -755,8 +755,8 @@ final class PlayerSheetsTests: PlezyUITestCase {
         try openPlaying()
         XCUIRemote.shared.press(.playPause)
         if !enginePlays(false) { return fail("Play/Pause doesn't pause: \(stateReading)") }
-        XCUIRemote.shared.press(.menu)
-        if !waitUntil(3, { self.state("controls") == "false" }) { return fail("Back doesn't take the controls down: \(stateReading)") }
+        shot("paused controls down")
+        if state("controls") != "false" { return fail("Play/Pause with the controls down brings them up: \(stateReading)") }
         guard let start = enginePosition(), start < 10 else { return fail("the paused video stands past 10 s: \(stateReading)") }
         let steps: [(XCUIRemote.Button, Double, String)] = [
             (.right, 10, "Right"), (.right, 20, "Right again"), (.right, 30, "Right a third time"), (.left, 20, "Left"),
@@ -981,6 +981,49 @@ final class PlayerSheetsTests: PlezyUITestCase {
         return text.split(separator: " ").first { $0.hasPrefix("position=") }.flatMap { Double($0.dropFirst(9)) }
     }
     #endif
+
+    /// With the controls down the viewer's pause and play leave them down, the paused picture clear: Space on the Mac,
+    /// the remote's Play/Pause on Apple TV, a tap with two fingers on iPhone and iPad.
+    func testAPauseWithTheControlsDownLeavesThemDown() throws {
+        guard let play = ProcessInfo.processInfo.environment["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
+        }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
+        #endif
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play])
+        require("player.video", timeout: 90, "the player opening on \(play)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        if !waitUntil(30, { self.state("controls") == "false" && self.livePosition() >= 3 }) {
+            return fail("the video never played with its controls down: \(stateReading)")
+        }
+        // The shots are the screen's: the window's would move the Mac's pointer, which brings the controls up.
+        shot("playing controls down", of: XCUIScreen.main)
+        toggle()
+        // The pause lands and its symbol goes before the first look.
+        sleep(2)
+        let paused = livePosition()
+        shot("paused controls down", of: XCUIScreen.main)
+        if state("controls") != "false" { fail("the pause brought the controls up: \(stateReading)") }
+        // Past every timer of the controls.
+        sleep(8)
+        if livePosition() != paused { fail("the video stands at \(livePosition()) s, paused at \(paused) s") }
+        if state("controls") != "false" { fail("the controls came up while paused: \(stateReading)") }
+        shot("paused controls down later", of: XCUIScreen.main)
+        toggle()
+        if !waitUntil(10, { self.livePosition() > paused + 1 }) { fail("the video doesn't play on: \(stateReading)") }
+        if state("controls") != "false" { fail("playing on brought the controls up: \(stateReading)") }
+
+        func toggle() {
+            #if os(macOS)
+            app.typeKey(" ", modifierFlags: [])
+            #elseif os(tvOS)
+            XCUIRemote.shared.press(.playPause)
+            #else
+            element("player.video").twoFingerTap()
+            #endif
+        }
+    }
 
     #if os(macOS)
     /// Escape is Back on the Mac, staged as on the other desktops: with the controls up the first hides them, the next

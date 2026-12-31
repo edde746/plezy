@@ -13,6 +13,7 @@ import com.edde746.plezy.cast.CastState
 import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.memoryConnection
 import com.edde746.plezy.cast.senderHandshake
+import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
@@ -443,6 +444,27 @@ class AppCastReceiverTest {
             graph.setForeground(true)
             runCurrent()
             assertTrue(engine.state.paused, "the sender paused it last")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Pause shows the hidden controls and its Play leaves them to hide`() = runTest {
+        with(casting("movie-1")) {
+            val store = assertNotNull(app.player.value).store
+            engine.play(100.0)
+            store.dispatch(PlayerCommand.HideControls)
+            runCurrent()
+            assertFalse(store.state.value.controlsVisible)
+
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            assertTrue(store.state.value.controlsVisible, "whoever watches sees that it is paused")
+
+            store.dispatch(PlayerCommand.HideControls)
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused)
+            assertFalse(store.state.value.controlsVisible)
             app.close()
         }
     }
