@@ -2731,6 +2731,7 @@
       "systemOutput": "系統預設",
       "audioNormalization": "響度標準化",
       "audioChannels": "音訊聲道",
+      "centerBoost": "中置聲道增強",
       "on": "開啟",
       "off": "關閉"
     },

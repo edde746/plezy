@@ -123,6 +123,7 @@ import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.settings.SettingSymbols
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
@@ -433,7 +434,7 @@ private fun PlayerMenuContent(
                 ChoiceList(outputs, state.selectedEntry, initial, onCommand, modifier, contentLabels = true)
             }
         }
-        PlayerMenu.VIDEO_FIT, PlayerMenu.ZOOM, PlayerMenu.AUDIO_CHANNELS, PlayerMenu.DOLBY_VISION_CONVERSION, PlayerMenu.HTTP_STATUS -> ChoiceList(
+        PlayerMenu.VIDEO_FIT, PlayerMenu.ZOOM, PlayerMenu.AUDIO_CHANNELS, PlayerMenu.CENTER_BOOST, PlayerMenu.DOLBY_VISION_CONVERSION, PlayerMenu.HTTP_STATUS -> ChoiceList(
             state.openOption?.choices.orEmpty(),
             state.selectedEntry,
             initial,
@@ -576,6 +577,7 @@ private val PlayerOptionId.icon
         PlayerOptionId.AUDIO_OUTPUT -> PlezyIcons.Speaker
         PlayerOptionId.AUDIO_NORMALIZATION -> PlezyIcons.GraphicEq
         PlayerOptionId.AUDIO_CHANNELS -> PlezyIcons.SurroundSound
+        PlayerOptionId.CENTER_BOOST -> SettingSymbols.RecordVoiceOver
         PlayerOptionId.SPEED -> PlezyIcons.Speed
         PlayerOptionId.VERSIONS -> PlezyIcons.VideoLibrary
         PlayerOptionId.HDR, PlayerOptionId.HDR_TONE_MAPPING -> PlezyIcons.LightMode

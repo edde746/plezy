@@ -2773,6 +2773,7 @@
       "systemOutput": "Sistem defoltu",
       "audioNormalization": "Səsin gurluğunu normallaşdır",
       "audioChannels": "Səs kanalları",
+      "centerBoost": "Mərkəz kanal gücləndirilməsi",
       "on": "Açıq",
       "off": "Bağlı"
     },

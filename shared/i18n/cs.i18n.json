@@ -2802,6 +2802,7 @@
       "systemOutput": "Výchozí v systému",
       "audioNormalization": "Normalizovat hlasitost",
       "audioChannels": "Zvukové kanály",
+      "centerBoost": "Zesílení středového kanálu",
       "on": "Zapnuto",
       "off": "Vypnuto"
     },

@@ -99,7 +99,10 @@ internal val testPlayerOptions: List<PlayerOption> = run {
     )
 }
 
-/** The audio menu's settings as the store lists them: normalization off, the audio mixed down to stereo (adjusted). */
+/**
+ * The audio menu's settings as the store lists them: normalization off, the audio mixed down to stereo (adjusted), its
+ * center channel lifted 3 dB (adjusted).
+ */
 internal val testAudioOptions: List<PlayerOption> = run {
     val text = T.player.options
     val limits = T.settings
@@ -117,6 +120,11 @@ internal val testAudioOptions: List<PlayerOption> = run {
                 channels(AudioChannels.SURROUND_51, limits.audioChannelLimitSurround51, limits.audioChannelLimitSurround51Description),
                 channels(AudioChannels.STEREO, limits.audioChannelLimitStereo, limits.audioChannelLimitStereoDescription),
             ),
+            on = null, toggle = null,
+        ),
+        PlayerOption(
+            PlayerOptionId.CENTER_BOOST, text.centerBoost, limits.downmixCenterBoostValue("3"), adjusted = true, PlayerMenu.CENTER_BOOST,
+            (0..12).map { OptionChoice(limits.downmixCenterBoostValue("$it"), null, selected = it == 3, PlayerCommand.SetCenterBoost(it)) },
             on = null, toggle = null,
         ),
     )

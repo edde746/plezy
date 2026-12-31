@@ -48,6 +48,7 @@ class PlayerRulesTest {
                 PlayerMenu.SHADERS to PlayerMenu.OPTIONS,
                 PlayerMenu.SLEEP_TIMER to PlayerMenu.OPTIONS,
                 PlayerMenu.AUDIO_CHANNELS to PlayerMenu.AUDIO,
+                PlayerMenu.CENTER_BOOST to PlayerMenu.AUDIO,
                 PlayerMenu.AUDIO_OUTPUT to PlayerMenu.AUDIO,
                 PlayerMenu.WATCH_TOGETHER to PlayerMenu.WATCH_TOGETHER,
                 PlayerMenu.TRACKS to PlayerMenu.TRACKS,

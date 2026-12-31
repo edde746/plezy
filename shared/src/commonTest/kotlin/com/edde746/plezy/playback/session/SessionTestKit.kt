@@ -139,7 +139,10 @@ internal class ScriptedEngine : PlayerEngine {
     override fun setMuted(muted: Boolean) = report { it.copy(muted = muted) }
     override fun setVideoLayout(layout: VideoLayout) = Unit
     override fun setAudioNormalization(enabled: Boolean) = Unit
-    override fun setAudioChannels(channels: AudioChannels, downmix: Downmix) = Unit
+    override fun setAudioChannels(channels: AudioChannels, downmix: Downmix) {
+        mixes += channels to downmix
+    }
+    val mixes = mutableListOf<Pair<AudioChannels, Downmix>>()
     override fun setShaders(paths: List<String>) = Unit
     override fun setAmbientLighting(shaderPath: String?) = Unit
     override fun setAudioDevice(name: String) = Unit

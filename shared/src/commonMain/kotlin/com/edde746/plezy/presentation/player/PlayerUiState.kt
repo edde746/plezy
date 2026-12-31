@@ -179,6 +179,7 @@ data class PlayerUiState(
         PlayerMenu.SHADERS -> T.player.options.shaders
         PlayerMenu.SLEEP_TIMER -> T.player.options.sleepTimer
         PlayerMenu.AUDIO_CHANNELS -> T.player.options.audioChannels
+        PlayerMenu.CENTER_BOOST -> T.player.options.centerBoost
         PlayerMenu.AUDIO_OUTPUT -> T.player.options.audioOutput
         PlayerMenu.WATCH_TOGETHER -> T.watchTogether.title
         PlayerMenu.TRACKS -> when {
@@ -697,6 +698,7 @@ enum class PlayerOptionId {
     AUDIO_OUTPUT,
     AUDIO_NORMALIZATION,
     AUDIO_CHANNELS,
+    CENTER_BOOST,
     SPEED,
     VERSIONS,
     HDR,

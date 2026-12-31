@@ -154,7 +154,8 @@ import kotlin.time.TimeSource
  * - The options ([PlayerUiState.options]): the picture's fit and zoom ([VideoLayout]; a pinch zooms on touch screens,
  *   and a picture-in-picture window always shows the whole picture,
  *   [onPictureInPictureChanged]), the shaders ([ShaderPreset], where the platform has [shaderFiles]), the sleep timer
- *   ([SleepTimer]), auto-play of the next episode, the audio output, loudness normalization and the audio channels.
+ *   ([SleepTimer]), auto-play of the next episode, the audio output, loudness normalization, the audio channels and the
+ *   center channel's boost.
  *   The fit, the zoom and the shader preset are the title's ([PlayerPreferences.picture]: kept per library or title as
  *   their scopes say), applied as a title opens where they differ from the previous title's, so a change kept nowhere
  *   lasts into the next episode; a fit picked, a zoom stepped or pinched and a preset picked or toggled on are kept
@@ -1519,6 +1520,11 @@ class PlayerStore internal constructor(
                 channels = command.channels
                 preferences.setAudioChannels(command.channels)
                 closePage(PlayerMenu.AUDIO_CHANNELS)
+            }
+            is PlayerCommand.SetCenterBoost -> update {
+                downmix = downmix.copy(centerBoostDb = command.db)
+                preferences.setCenterBoost(command.db)
+                closePage(PlayerMenu.CENTER_BOOST)
             }
             is PlayerCommand.SetAudioDevice -> update {
                 audioDevice.request(command.name)
@@ -3436,6 +3442,7 @@ class PlayerStore internal constructor(
                     audioDevice = audioDevice.resolve(engineState.audioDevice),
                     audioNormalization = normalization,
                     audioChannels = channels,
+                    centerBoost = downmix.centerBoostDb,
                     locale = locale,
                     passthroughSupported = config.audioPassthrough,
                     passthroughOn = config.audioPassthroughOn,

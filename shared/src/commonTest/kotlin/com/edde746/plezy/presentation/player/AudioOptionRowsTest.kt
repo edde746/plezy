@@ -19,6 +19,7 @@ class AudioOptionRowsTest {
         audioDevice = "auto",
         audioNormalization = false,
         audioChannels = AudioChannels.ORIGINAL,
+        centerBoost = 0,
         locale = "en",
         passthroughSupported = passthroughSupported,
         passthroughOn = passthroughOn,
@@ -46,6 +47,21 @@ class AudioOptionRowsTest {
             details(passthrough = true),
         )
         assertEquals(listOf(settings.audioChannelLimitOriginalDescription, settings.audioChannelLimitSurround51Description, null), details(passthrough = false))
+    }
+
+    /** As in Settings: only a stereo mix takes the boost, 0 to 12 dB. */
+    @Test
+    fun theCenterBoostFollowsTheChannelsWhileTheyAreMixedToStereo() {
+        fun rows(channels: AudioChannels) = PlayerOptions.audio(audio().copy(audioChannels = channels, centerBoost = 4))
+        assertNull(rows(AudioChannels.ORIGINAL).of(PlayerOptionId.CENTER_BOOST))
+        assertNull(rows(AudioChannels.SURROUND_51).of(PlayerOptionId.CENTER_BOOST))
+        val stereo = rows(AudioChannels.STEREO)
+        assertEquals(listOf(PlayerOptionId.AUDIO_NORMALIZATION, PlayerOptionId.AUDIO_CHANNELS, PlayerOptionId.CENTER_BOOST), stereo.map { it.id })
+        val boost = stereo.last()
+        assertEquals(T.player.options.centerBoost, boost.label)
+        assertEquals("4 dB", boost.value)
+        assertEquals((0..12).map { "$it dB" }, boost.choices.map { it.label })
+        assertEquals("4 dB", boost.choices.single { it.selected }.label)
     }
 
     @Test

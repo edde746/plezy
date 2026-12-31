@@ -2774,6 +2774,7 @@
       "systemOutput": "Systemstandard",
       "audioNormalization": "Normalisér lydstyrke",
       "audioChannels": "Lydkanaler",
+      "centerBoost": "Forstærkning af centerkanal",
       "on": "Til",
       "off": "Fra"
     },

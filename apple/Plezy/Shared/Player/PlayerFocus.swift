@@ -146,7 +146,7 @@ enum PlayerFocus: Hashable {
         // The selected track, speed or choice (`PlayerUiState.selectedEntry`); the first
         // of a page that lists apart (the version and quality, the subtitle search, the file info) and of the room's.
         case .audio, .subtitles, .speed, .videoFit, .zoom, .shaders, .sleepTimer,
-             .audioChannels, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo,
+             .audioChannels, .centerBoost, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo,
              .dolbyVisionConversion, .httpStatus:
             .menuItem(Int(state.selectedEntry))
         }

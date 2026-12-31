@@ -14,6 +14,7 @@ import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SkipModes
 import dev.edde746.mpv.engine.AudioChannels
 import dev.edde746.mpv.engine.AudioDevice
+import dev.edde746.mpv.engine.Downmix
 import dev.edde746.mpv.engine.DynamicRange
 import dev.edde746.mpv.engine.EngineFeatures
 import dev.edde746.mpv.engine.SkipKind
@@ -592,6 +593,23 @@ class OptionsTest {
             option(PlayerOptionId.AUDIO_CHANNELS)?.choices?.map { it.detail },
             "no passthrough here: stereo says nothing of it",
         )
+    }
+
+    @Test
+    fun theCenterBoostGoesToTheEngineAtOnceAndIsKept() = playerTest(preferences = PlayerChoices(audioChannels = AudioChannels.STEREO, downmix = Downmix(normalize = false))) {
+        playing()
+        assertEquals("0 dB", option(PlayerOptionId.CENTER_BOOST)?.value)
+        choose(PlayerOptionId.CENTER_BOOST, "6 dB")
+        assertEquals(Downmix(centerBoostDb = 6, normalize = false), engine.downmixes.last(), "the rest of the mix as it was")
+        assertEquals(AudioChannels.STEREO, engine.channels.last())
+        assertEquals(6, preferences.choices.value.downmix.centerBoostDb)
+        assertEquals("6 dB", option(PlayerOptionId.CENTER_BOOST)?.value)
+        assertNull(state.menu, "a pick closes the page")
+
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.AUDIO))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.CENTER_BOOST))
+        dispatch(PlayerCommand.Back)
+        assertEquals(PlayerMenu.AUDIO, state.menu)
     }
 
     @Test

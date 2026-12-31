@@ -17,6 +17,8 @@ import com.edde746.plezy.presentation.player.SleepSetting
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.settings.AppSettings
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.Downmix
 import dev.edde746.mpv.engine.DynamicRange
 import dev.edde746.mpv.engine.VideoInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -55,6 +57,29 @@ class AppSessionPlayTest {
         assertSame(platform.playbacks.single().engine, active.engine)
         assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
         assertEquals(FIRST.url, platform.playbacks.single().scripted.loads.single().url)
+        app.close()
+    }
+
+    /** The player's center boost and Settings' are one value: a pick in the player is stored, a change there reaches it. */
+    @Test
+    fun theCenterBoostPickedInThePlayerIsTheSetting() = runTest {
+        val platform = FakeAppPlatform()
+        val graph = testGraph()
+        graph.data.deviceSettings.set(AppSettings.audioChannelLimit, AudioChannels.STEREO)
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        val store = assertNotNull(app.player.value).store
+        store.dispatch(PlayerCommand.SetCenterBoost(6))
+        runCurrent()
+        assertEquals(6, graph.data.deviceSettings.value(AppSettings.downmixCenterBoost))
+        val engine = platform.playbacks.single().scripted
+        assertEquals(AudioChannels.STEREO to Downmix(centerBoostDb = 6), engine.mixes.last())
+
+        graph.data.deviceSettings.set(AppSettings.downmixCenterBoost, 3)
+        runCurrent()
+        assertEquals(AudioChannels.STEREO to Downmix(centerBoostDb = 3), engine.mixes.last())
+        assertEquals("3 dB", store.state.value.audioOptions.last().value)
         app.close()
     }
 

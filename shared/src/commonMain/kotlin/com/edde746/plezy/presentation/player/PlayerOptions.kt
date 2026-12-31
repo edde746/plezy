@@ -6,6 +6,7 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
+import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import dev.edde746.mpv.engine.Anime4kQuality
@@ -13,6 +14,7 @@ import dev.edde746.mpv.engine.ArtCnnVariant
 import dev.edde746.mpv.engine.AudioChannels
 import dev.edde746.mpv.engine.AudioDevice
 import dev.edde746.mpv.engine.AudioRendering
+import dev.edde746.mpv.engine.Downmix
 import dev.edde746.mpv.engine.ShaderPreset
 import dev.edde746.mpv.engine.VideoFit
 import dev.edde746.mpv.engine.VideoLayout
@@ -72,6 +74,8 @@ internal object PlayerOptions {
         val audioDevice: String,
         val audioNormalization: Boolean,
         val audioChannels: AudioChannels,
+        /** The center channel's boost in a stereo mix, in dB. */
+        val centerBoost: Int,
         val locale: String,
         /** The device offers passthrough: the stereo limit says it turns passthrough off. */
         val passthroughSupported: Boolean = false,
@@ -110,7 +114,8 @@ internal object PlayerOptions {
     /**
      * The audio menu's settings, after its tracks and the audio delay: the audio output (where the engine lists outputs),
      * how the system renders the audio (where it says), loudness normalization (saying it turns passthrough off where
-     * passthrough is on) and the audio channels.
+     * passthrough is on), the audio channels and, as in Settings, the center channel's boost while they are mixed down
+     * to stereo, the only mix it is part of.
      */
     fun audio(values: AudioValues): List<PlayerOption> = listOfNotNull(
         values.audioDevices?.let { audioOutput(it, values.audioDevice) },
@@ -123,6 +128,7 @@ internal object PlayerOptions {
             PlayerCommand.SetAudioNormalization(!values.audioNormalization),
         ).copy(detail = if (values.passthroughOn) T.settings.audioChannelLimitStereoDescription else null),
         audioChannels(values.audioChannels, values.passthroughSupported),
+        if (values.audioChannels == AudioChannels.STEREO) centerBoost(values.centerBoost) else null,
     )
 
     /** The aspect button ([PlayerUiState.videoFit]): the fit and the fits it cycles through. */
@@ -343,6 +349,19 @@ internal object PlayerOptions {
             adjusted = channels != AudioChannels.ORIGINAL,
             PlayerMenu.AUDIO_CHANNELS,
             AudioChannels.entries.map { OptionChoice(label(it), detail(it), selected = it == channels, PlayerCommand.SetAudioChannels(it)) },
+        )
+    }
+
+    /** The center channel's boost, each whole dB Settings takes, shown as there. */
+    private fun centerBoost(current: Int): PlayerOption {
+        fun label(db: Int) = T.settings.downmixCenterBoostValue(db.toString())
+        return page(
+            PlayerOptionId.CENTER_BOOST,
+            T.player.options.centerBoost,
+            label(current),
+            adjusted = current != AppSettings.downmixCenterBoost.default,
+            PlayerMenu.CENTER_BOOST,
+            (0..Downmix.MAX_CENTER_BOOST_DB).map { OptionChoice(label(it), detail = null, selected = it == current, PlayerCommand.SetCenterBoost(it)) },
         )
     }
 

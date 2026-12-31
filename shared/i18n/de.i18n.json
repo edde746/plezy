@@ -2776,6 +2776,7 @@
       "systemOutput": "Systemstandard",
       "audioNormalization": "Lautstärke normalisieren",
       "audioChannels": "Audiokanäle",
+      "centerBoost": "Verstärkung des Center-Kanals",
       "on": "An",
       "off": "Aus"
     },

@@ -2774,6 +2774,7 @@
       "systemOutput": "Systeemstandaard",
       "audioNormalization": "Volume normaliseren",
       "audioChannels": "Audiokanalen",
+      "centerBoost": "Versterking middenkanaal",
       "on": "Aan",
       "off": "Uit"
     },

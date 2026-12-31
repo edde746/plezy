@@ -2773,6 +2773,7 @@
       "systemOutput": "System default",
       "audioNormalization": "Normalize loudness",
       "audioChannels": "Audio channels",
+      "centerBoost": "Center channel boost",
       "on": "On",
       "off": "Off"
     },

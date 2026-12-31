@@ -2773,6 +2773,7 @@
       "systemOutput": "Tizim standarti",
       "audioNormalization": "Ovoz balandligini meʼyorlashtirish",
       "audioChannels": "Audio kanallari",
+      "centerBoost": "Markaziy kanalni kuchaytirish",
       "on": "Yoqilgan",
       "off": "Oʻchirilgan"
     },

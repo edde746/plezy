@@ -78,6 +78,7 @@ class FakeEngine(private val state: MutableStateFlow<EngineState>) : PlayerEngin
     val layouts = mutableListOf<VideoLayout>()
     val normalizations = mutableListOf<Boolean>()
     val channels = mutableListOf<AudioChannels>()
+    val downmixes = mutableListOf<Downmix>()
     val audioDevices = mutableListOf<String>()
     val statsWanted = mutableListOf<Boolean>()
     val shaders = mutableListOf<List<String>>()
@@ -166,6 +167,7 @@ class FakeEngine(private val state: MutableStateFlow<EngineState>) : PlayerEngin
 
     override fun setAudioChannels(channels: AudioChannels, downmix: Downmix) {
         this.channels += channels
+        downmixes += downmix
     }
 
     override fun setShaders(paths: List<String>) {
@@ -486,6 +488,10 @@ class FakePreferences(stored: PlayerChoices, picture: PictureChoices) : PlayerPr
 
     override fun setAudioChannels(channels: AudioChannels) {
         choices.update { it.copy(audioChannels = channels) }
+    }
+
+    override fun setCenterBoost(db: Int) {
+        choices.update { it.copy(downmix = it.downmix.copy(centerBoostDb = db)) }
     }
 
     override fun setShowPlaybackInfo(enabled: Boolean) {

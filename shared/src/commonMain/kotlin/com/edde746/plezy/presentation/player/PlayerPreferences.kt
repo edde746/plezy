@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.Flow
 /**
  * The player's options that outlive a playback: the picture's fit and zoom and the shader preset, kept per library or
  * title as their scopes say ([picture], `ScopedPlayerPrefs.boxFitMode`, `videoZoom`, `shaderPreset`), the imported
- * shaders, loudness normalization and the audio channels, kept as this device's settings (`customShaderPresets`,
- * `audioNormalization`, `audioChannelLimit`). The sleep timer stays with the player; the audio output stays with the
- * playback. With them, whether swipes up and down
+ * shaders, loudness normalization, the audio channels and the center channel's boost, kept as this device's settings
+ * (`customShaderPresets`, `audioNormalization`, `audioChannelLimit`, `downmixCenterBoost`). The sleep timer stays with
+ * the player; the audio output stays with the playback. With them, whether swipes up and down
  * the edges change the brightness and the volume and a pinch zooms (`AppSettings.gestureBrightnessSwipe`,
  * `GestureVolumeSwipe`, `GesturePinchToZoom`), which Settings sets, the brightness a swipe last settled on for the
  * next playback to open at (`AppSettings.rememberBrightnessLevel`, `rememberedBrightnessLevel`), the keys'
@@ -49,6 +49,9 @@ interface PlayerPreferences {
 
     fun setAudioNormalization(enabled: Boolean)
     fun setAudioChannels(channels: AudioChannels)
+
+    /** Keeps the center channel's boost in a stereo mix, in [db] ([PlayerChoices.downmix]). */
+    fun setCenterBoost(db: Int)
 
     /** Keeps the rotation lock; the platforms' players follow the setting. */
     fun setRotationLocked(locked: Boolean)

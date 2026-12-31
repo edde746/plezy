@@ -2820,6 +2820,7 @@
       "systemOutput": "Par défaut du système",
       "audioNormalization": "Normaliser le volume",
       "audioChannels": "Canaux audio",
+      "centerBoost": "Renforcement du canal central",
       "on": "Activé",
       "off": "Désactivé"
     },

@@ -55,6 +55,61 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #endif
     }
 
+    /// With the audio mixed to stereo the audio menu offers the center channel's boost after Audio channels, 0 to 12 dB,
+    /// and a pick reaches mpv's mix (-3 dB plus the boost) at once and shows there once the menu opens again.
+    func testAudioMenuOffersTheCenterBoost() throws {
+        try openPlayer(settings: ["audio_channel_limit=stereo"])
+        raiseControls()
+        activate("player.audio")
+        #if os(tvOS)
+        let boost = require("player.option.centerBoost", timeout: 5, "the audio card holds Center Channel Boost")
+        func focusBoost() {
+            for _ in 0..<20 where !boost.hasFocus { XCUIRemote.shared.press(.down) }
+            // The focus look's animation ends before the shot.
+            sleep(1)
+        }
+        focusBoost()
+        shot("center boost row")
+        XCUIRemote.shared.press(.select)
+        if !waitUntil(5, { self.element("player.menu.item.0").label.hasPrefix("0 dB") }) { fail("the page doesn't start at 0 dB") }
+        for _ in 0..<6 { XCUIRemote.shared.press(.down) }
+        if !waitUntil(3, { self.element("player.menu.item.6").hasFocus }) { fail("Down doesn't reach 6 dB") }
+        sleep(1)
+        shot("center boost page")
+        XCUIRemote.shared.press(.select)
+        requireBoostInTheMix()
+        raiseControls()
+        activate("player.audio")
+        focusBoost()
+        if !boost.label.contains("6 dB"), (boost.value as? String)?.contains("6 dB") != true { fail("the row reads '\(boost.label)' after picking 6 dB") }
+        shot("center boost picked")
+        dismissMenu()
+        #else
+        shotOfMenu("center boost row")
+        open(entry("Center Channel Boost", "the audio menu holds Center Channel Boost"))
+        shotOfMenu("center boost page")
+        pick(entry("6 dB", "the boost offers 6 dB"))
+        requireBoostInTheMix()
+        raiseControls()
+        activate("player.audio")
+        let boost = entry("Center Channel Boost", "the audio menu holds Center Channel Boost")
+        #if os(iOS)
+        // A Mac menu's tree carries neither the row's value nor the check: its shot shows them.
+        if !boost.label.contains("6 dB") { fail("the row reads '\(boost.label)' after picking 6 dB") }
+        #endif
+        open(boost)
+        shotOfMenu("center boost picked")
+        _ = entry("12 dB", "the boost goes to 12 dB")
+        dismissMenu()
+        #endif
+    }
+
+    /// mpv mixes the center channel at 6 dB over its own -3 dB.
+    private func requireBoostInTheMix() {
+        let mix = { self.engineSetting("audio-swresample-o") }
+        if !waitUntil(5, { mix() == "center_mix_level=1.4125" }) { fail("picking 6 dB mixes with '\(mix())'") }
+    }
+
     /// Previous and Next show with an episode either way (Weather Loop's Part 33, amid its season) and not with nothing
     /// to play: a movie alone (Codec Numbered Chapters), a show of one episode (Bars and Tone Live).
     func testPreviousAndNextOnlyWithSomethingToPlayEitherWay() throws {
