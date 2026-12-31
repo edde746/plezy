@@ -3928,8 +3928,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         final hasDescription = description != null && description.isNotEmpty;
         final hasEpisodeTitle = episodeTitle != null && episodeTitle.isNotEmpty;
         final episodeTitleBlockHeight = hasEpisodeTitle ? episodeTitleLineHeight + episodeTitleGap : 0.0;
-        // Genres belong to the show, not the focused episode, and do not change
-        // while browsing; they live in the details sheet (#2217).
+        // The details sheet and the announcement carry every genre; the
+        // metadata line shows the first few (see [_buildTvDetailMetadataLine]).
         final genres = metadata.genres ?? const <String>[];
         var summaryMaxLines = 0;
         var logoHeight = 0.0;
@@ -4263,7 +4263,13 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       fontWeight: .w700,
       letterSpacing: 0.1,
     );
-    final parts = _tvDetailMetadataParts(metadata);
+    final parts = [
+      ..._tvDetailMetadataParts(metadata),
+      // The title's genres, also while an episode is focused: a show opens on
+      // its episode rail. Last and first to be shed, so they never displace
+      // another field (#2828).
+      for (final genre in (metadata.genres ?? const <String>[]).take(3)) MetadataLineText(genre, dropPriority: 5),
+    ];
     if (parts.isEmpty) return const SizedBox.shrink();
 
     return FittedMetadataLine(

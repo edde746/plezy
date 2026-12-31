@@ -1036,6 +1036,66 @@ void main() {
     expect(find.descendant(of: find.byType(MediaCard), matching: find.text('Episode 2')), findsOneWidget);
   });
 
+  testWidgets('TV detail metadata line ends with up to three genres and sheds them first (#2828)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await SettingsService.getInstance();
+    tester.view.physicalSize = const Size(2600, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final movie = MediaItem.plex(
+      id: 'movie_1',
+      serverId: ServerId('server_1'),
+      kind: MediaKind.movie,
+      title: 'Genre Movie',
+      year: 2017,
+      contentRating: 'PG-13',
+      durationMs: 6360000,
+      genres: const ['Drama', 'Crime', 'Noir', 'Thriller'],
+      ratings: const [MediaRatingSource(source: 'imdb', value: 7.4)],
+    );
+    final provider = testMultiServer(
+      clients: [_FakeMediaServerClient(show: movie, childrenByParent: const {})],
+    ).provider;
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: ChangeNotifierProvider<MultiServerProvider>.value(
+            value: provider,
+            child: withProfileNavigationScope(child: MediaDetailScreen(metadata: movie)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final xs = [
+      for (final text in ['1h 46min', '7.4', 'Drama', 'Crime', 'Noir']) tester.getTopLeft(find.text(text)).dx,
+    ];
+    expect(xs, orderedEquals([...xs]..sort()));
+    expect(find.text('Thriller'), findsNothing);
+    // The announcement keeps the full list, once.
+    final label = tester.getSemantics(find.bySemanticsIdentifier('tv_detail_information')).label;
+    expect('Drama'.allMatches(label), hasLength(1));
+    expect(label, contains('Drama, Crime, Noir, Thriller'));
+
+    // Too narrow for everything: genres go, every other field stays.
+    tester.view.physicalSize = const Size(1300, 1080);
+    await tester.pump();
+    await tester.pump();
+    for (final text in ['2017', 'PG-13', '1h 46min', '7.4']) {
+      expect(find.text(text), findsOneWidget, reason: '"$text" must outlast the genres');
+    }
+    expect(find.text('Noir'), findsNothing);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
   testWidgets('TV detail hero, rail cards, and Play all follow the focused episode', (tester) async {
     final semantics = tester.ensureSemantics();
     await SettingsService.getInstance();
@@ -1140,9 +1200,9 @@ void main() {
     );
     expect(tester.getSemantics(information).label, contains('The Show, The One Where the Title Matters, S1 E1'));
 
-    // Genres are the show's and never change while browsing: not a hero row.
-    // They stay in the announcement because the sheet the block opens has them.
-    expect(find.text('Drama  •  Mystery'), findsNothing);
+    // Genres are the show's: they trail the episode's own fields where there is
+    // room (#2828), and the announcement always has them.
+    expect(find.descendant(of: metadataLine, matching: find.text('Drama')), findsOneWidget);
     expect(tester.getSemantics(information).label, contains('Drama, Mystery'));
 
     // Rail cards sit inside their own show: the episode title is the headline
