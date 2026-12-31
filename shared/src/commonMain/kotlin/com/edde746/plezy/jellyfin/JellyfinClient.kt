@@ -84,7 +84,7 @@ class JellyfinClient(
     private val scope: CoroutineScope,
     /** Live TV favourites, kept per connection: the server only flags them, the order is local. */
     favorites: LiveTvFavoriteRepository,
-    codecs: VideoCodecSupport = VideoCodecSupport(),
+    codecs: () -> VideoCodecSupport = { VideoCodecSupport() },
     specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
     onConnectionUpdated: suspend (JellyfinConnection) -> Unit = {},
     onAllEndpointsExhausted: (() -> Unit)? = null,

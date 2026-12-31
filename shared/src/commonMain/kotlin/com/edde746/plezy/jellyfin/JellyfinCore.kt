@@ -51,7 +51,8 @@ class JellyfinCore(
     connection: JellyfinConnection,
     http: HttpClient,
     val identity: JellyfinDeviceIdentity,
-    val codecs: VideoCodecSupport = VideoCodecSupport(),
+    /** Read for each negotiation: the user's choice of codecs can change while the client lives. */
+    val codecs: () -> VideoCodecSupport = { VideoCodecSupport() },
     /** The persisted response cache, keyed by [cacheServerId] and the endpoint; null keeps nothing. */
     val store: ApiCacheStore? = null,
     /** A switch to another of the connection's URLs; persisted ones are for the caller to store. */

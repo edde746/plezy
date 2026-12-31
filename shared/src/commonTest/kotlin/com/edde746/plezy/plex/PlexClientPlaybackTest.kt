@@ -12,6 +12,7 @@ import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.jellyfin.VideoCodecSupport
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -677,6 +678,22 @@ class PlexClientPlaybackTest {
 
         assertEquals("Transcode", run.result.playMethod)
         assertFalse("hevc" in run.decisions.single().query("X-Plex-Client-Profile-Extra")!!)
+    }
+
+    @Test
+    fun `vc1 plays from the file until it is refused itself`() = runTest {
+        suspend fun run(codec: String, vararg refused: String) = initializeCappedPlayback(
+            TranscodeQualityPreset.ORIGINAL,
+            bitrateKbps = 25000,
+            height = 1080,
+            videoCodec = codec,
+            environment = PlexClientEnvironment(isVideoCodecRefused = VideoCodecSupport(refused = refused.toList())::refuses),
+        ).result.playMethod
+
+        assertEquals("DirectPlay", run("vc1"))
+        assertEquals("DirectPlay", run("vc1", "av1", "hevc"))
+        assertEquals("Transcode", run("vc1", "vc1"))
+        assertEquals("DirectPlay", run("wmv3", "vc1"))
     }
 
     @Test

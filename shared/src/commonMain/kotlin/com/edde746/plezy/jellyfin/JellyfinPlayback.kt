@@ -259,7 +259,8 @@ internal class JellyfinPlayback(
         val audioPreset = options.audioQualityPreset ?: AudioQualityPreset.ORIGINAL
         val wantsOriginal = if (isTrack) audioPreset.isOriginal else preset.isOriginal
         val sourceCodec = bundle.selectedSource.objects("MediaStreams").firstOrNull { it.str("Type").equals("Video", ignoreCase = true) }?.str("Codec")
-        val sourceCodecRefused = !isTrack && core.codecs.refuses(sourceCodec)
+        val codecs = core.codecs()
+        val sourceCodecRefused = !isTrack && codecs.refuses(sourceCodec)
         val transcodes = !wantsOriginal || options.forceTranscode || sourceCodecRefused
         val requestedAudioStreamId = if (options.selectedAudioStreamId == null) {
             options.preferredAudioTrack?.let { findSourceAudioTrackForIntent(it, mediaInfo.audioTracks)?.id }
@@ -291,6 +292,7 @@ internal class JellyfinPlayback(
                 enableDirectStream = if (options.forceTranscode) false else null,
                 audioProfile = isTrack,
                 maxResolution = maxResolution,
+                codecs = codecs,
             )
             chosenSource = selectNegotiatedSource(negotiation.array("MediaSources"), bundle.selectedSourceId)
         } catch (e: CancellationException) {
@@ -444,6 +446,7 @@ internal class JellyfinPlayback(
         allowAudioStreamCopy: Boolean? = null,
         isLiveTv: Boolean = false,
         audioProfile: Boolean = false,
+        codecs: VideoCodecSupport = core.codecs(),
         /** The profile to negotiate with instead of the playback one ([JellyfinDeviceProfile.download]). */
         deviceProfile: JsonObject? = null,
     ): JsonObject {
@@ -464,7 +467,7 @@ internal class JellyfinPlayback(
         val body = buildJsonObject {
             put("UserId", core.userId)
             negotiation.forEach { (key, value) -> put(key, value) }
-            put("DeviceProfile", deviceProfile ?: JellyfinDeviceProfile.build(core.dialect, core.codecs, maxStreamingBitrate, maxResolution, isLiveTv, audioProfile))
+            put("DeviceProfile", deviceProfile ?: JellyfinDeviceProfile.build(core.dialect, codecs, maxStreamingBitrate, maxResolution, isLiveTv, audioProfile))
         }
         val response = core.post(
             "/Items/${JellyfinCore.segment(itemId)}/PlaybackInfo",

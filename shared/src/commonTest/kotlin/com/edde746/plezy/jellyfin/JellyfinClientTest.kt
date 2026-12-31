@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
+import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -12,6 +13,8 @@ import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.servers.MediaBrowserClientEvents
 import com.edde746.plezy.servers.MediaBrowserConnection
@@ -327,13 +330,14 @@ class JellyfinConnectorTest {
     @AfterTest
     fun closeData() = data.close()
 
-    private fun connector(server: JellyfinTestServer, scope: CoroutineScope) = JellyfinConnector(
+    private fun connector(server: JellyfinTestServer, scope: CoroutineScope, codecs: () -> VideoCodecSupport = { VideoCodecSupport() }) = JellyfinConnector(
         http = server.http,
         identity = { JellyfinDeviceIdentity("Plezy Linux", "Test Box", "1.2.3", it.deviceId) },
         cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
         scope = scope,
         favorites = data.liveTvFavorites,
         persist = { _, _ -> true },
+        codecs = codecs,
     )
 
     private class Events : MediaBrowserClientEvents {
@@ -346,6 +350,30 @@ class JellyfinConnectorTest {
         override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) {
             updates += updated
         }
+    }
+
+    @Test fun aCodecRefusedOrAcceptedAgainCountsFromTheNextPlayback() = runTest {
+        val source = """"Id":"src-1","Container":"mkv","MediaStreams":[{"Index":0,"Type":"Video","Codec":"vc1"}]"""
+        val server = JellyfinTestServer { req ->
+            when (req.path) {
+                "/Items/item-1" -> FakeResponse(body = """{"Id":"item-1","Type":"Movie","Name":"Movie","MediaSources":[{$source}]}""")
+                "/Items/item-1/PlaybackInfo" -> {
+                    val answer = if ("vc1" in req.body) """"SupportsDirectPlay":true""" else """"SupportsDirectPlay":false,"TranscodingUrl":"/Videos/item-1/master.m3u8""""
+                    FakeResponse(body = """{"PlaySessionId":"s1","MediaSources":[{$source,$answer}]}""")
+                }
+                else -> FakeResponse(404, "")
+            }
+        }
+        var refused = emptyList<String>()
+        val client = connector(server, this) { VideoCodecSupport(refused = refused) }.createClient(server.connection(), Events())
+        val item = MediaItem(id = "item-1", backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE)
+        suspend fun playMethod() = client.getPlaybackInitialization(PlaybackInitializationOptions(item, selectedMediaIndex = 0)).playMethod
+
+        assertEquals("DirectPlay", playMethod())
+        refused = listOf("vc1")
+        assertEquals("Transcode", playMethod())
+        refused = emptyList()
+        assertEquals("DirectPlay", playMethod())
     }
 
     @Test fun aLoadTheServerAnswersWith401IsReportedAsARefusal() = runTest {
