@@ -57,17 +57,23 @@ struct PlayerTVPanel: View {
 
     // MARK: The tabs across the bottom
 
-    /// The tabs there are: the chapters and the queue where the video has them.
+    /// The tabs there are: Info first where the item has metadata, then the chapters and the queue where the video has them.
     static func tabs(_ state: PlayerUiState) -> [PlayerPanelTab] {
         var tabs = [PlayerPanelTab]()
+        if state.infoBanner != nil { tabs.append(.info) }
         if !state.chapters.isEmpty { tabs.append(.chapters) }
         if !state.queue.isEmpty { tabs.append(.queue) }
         return tabs
     }
 
-    /// Opens the panel across the bottom on `tab` (the chapters or the queue), or switches it there.
+    /// Opens the panel across the bottom on `tab`, or switches it there.
     static func open(_ tab: PlayerPanelTab, state: PlayerUiState, store: PlayerStore) {
-        store.dispatch(command: PlayerCommandOpenMenu(menu: tab == .chapters ? .chapters : .queue))
+        let menu: PlayerMenu = switch tab {
+        case .info: .info
+        case .chapters: .chapters
+        default: .queue
+        }
+        store.dispatch(command: PlayerCommandOpenMenu(menu: menu))
     }
 
     private var tabs: some View {
@@ -91,6 +97,10 @@ struct PlayerTVPanel: View {
             .focusSection()
             Group {
                 switch tab {
+                case .info:
+                    if let banner = state.infoBanner {
+                        InfoBannerContent(banner: banner, store: store, focus: focus)
+                    }
                 case .chapters:
                     PanelItems(items: state.chapters.map(PanelItems.Item.init), playing: !state.paused, focus: focus) { index in
                         if let command = state.chapters[index].command { store.dispatch(command: command) }
@@ -120,7 +130,11 @@ struct PlayerTVPanel: View {
     }
 
     private func label(_ tab: PlayerPanelTab) -> String {
-        tab == .chapters ? T.shared.videoControls.chapters : T.shared.videoControls.queue
+        switch tab {
+        case .info: T.shared.videoControls.infoTab
+        case .chapters: T.shared.videoControls.chapters
+        default: T.shared.videoControls.queue
+        }
     }
 
     /// Up from the tabs closes the panel.
@@ -408,6 +422,7 @@ private extension PlayerPanelTab {
     /// The tab's accessibility identifier: `player.panel.chapters`.
     var identifier: String {
         switch self {
+        case .info: "info"
         case .chapters: "chapters"
         case .queue: "queue"
         case .subtitles: "subtitles"
@@ -855,6 +870,85 @@ private struct PanelFocus: ViewModifier {
 extension EnvironmentValues {
     /// The rows are the list a page opened from, shown beside it (`MenuCard`).
     @Entry var panelBackdrop = false
+}
+
+/// The Info tab's content: the item's poster, title, summary, metadata and genres, as the system player's info panel
+/// shows. Focus starts on the summary so the remote can scroll it.
+private struct InfoBannerContent: View {
+    let banner: InfoBannerState
+    let store: PlayerStore
+    let focus: FocusState<PlayerFocus?>.Binding
+
+    private static let posterWidth: CGFloat = 240
+    private static let posterHeight: CGFloat = 360
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 40) {
+            RemoteImage(url: banner.posterUrl) { failed in
+                if failed { ArtworkPlaceholder(kind: .movie) }
+            }
+            .frame(width: Self.posterWidth, height: Self.posterHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text(banner.title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Palette.onVideo)
+                    .lineLimit(1)
+                if let subtitle = banner.subtitle {
+                    Text(subtitle)
+                        .font(.headline)
+                        .foregroundStyle(Palette.onVideoSecondary)
+                        .lineLimit(1)
+                }
+                if let summary = banner.summary {
+                    ScrollView {
+                        Text(summary)
+                            .font(.callout)
+                            .foregroundStyle(Palette.onVideo.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxHeight: 180)
+                    .focusable()
+                    .focused(focus, equals: .panelItem(0))
+                }
+                Spacer(minLength: 0)
+                if !banner.metadata.isEmpty || !banner.qualityBadges.isEmpty {
+                    HStack(spacing: 10) {
+                        if !banner.metadata.isEmpty {
+                            Text(banner.metadata.joined(separator: "  "))
+                                .font(.caption)
+                                .foregroundStyle(Palette.onVideoSecondary)
+                                .lineLimit(1)
+                        }
+                        ForEach(banner.qualityBadges, id: \.self) { badge in
+                            Text(badge)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Palette.onVideoSecondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .strokeBorder(Palette.onVideoSecondary.opacity(0.6), lineWidth: 1)
+                                )
+                        }
+                    }
+                }
+                if !banner.genres.isEmpty {
+                    Text(banner.genres.joined(separator: T.shared.detail.listSeparator))
+                        .font(.caption)
+                        .foregroundStyle(Palette.onVideoSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Self.posterHeight)
+        }
+        .padding(.horizontal, PlayerMetrics.panelPadding)
+        .padding(.vertical, 32)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.info.panel")
+    }
 }
 
 private extension View {

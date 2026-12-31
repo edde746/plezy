@@ -3485,6 +3485,7 @@ class PlayerStore internal constructor(
             settingsHighlighted = abs(zoom - 1.0) > ZOOM_HIGHLIGHT_EPSILON || (shaderFiles != null && shader != ShaderPreset.Off),
             sleepTimer = if (sleep.counting || sleep.atEndOfVideo) PlayerStates.sleepBanner(sleep.atEndOfVideo, sleep.secondsLeft) else null,
             playbackInfo = if (infoShown && !pictureInPicture) PlaybackInfoState(PlaybackInfoReader.visible(infoAutoHide, controlsVisible())) else null,
+            infoBanner = PlayerStates.infoBanner(info),
         )
     }
 

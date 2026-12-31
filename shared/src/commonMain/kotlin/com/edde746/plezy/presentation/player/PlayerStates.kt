@@ -394,6 +394,26 @@ internal object PlayerStates {
 
     private fun wholeSeconds(seconds: Double): Double = if (seconds.isFinite() && seconds > 0) floor(seconds) else 0.0
 
+    /** The info banner from [SessionInfo.item]'s metadata; null for a URL's video or before the item loads. */
+    fun infoBanner(info: SessionInfo): InfoBannerState? {
+        val item = info.item ?: return null
+        val metadata = listOfNotNull(
+            item.kind.label,
+            item.year?.toString(),
+            com.edde746.plezy.model.formatContentRating(item.contentRating).takeIf { it.isNotEmpty() },
+            item.durationMs?.takeIf { it > 0 }?.let(::formatDurationTextual),
+        )
+        return InfoBannerState(
+            title = item.displayTitle,
+            subtitle = item.displaySubtitle,
+            summary = item.summary?.takeIf { it.isNotBlank() },
+            metadata = metadata,
+            genres = item.genres.orEmpty(),
+            posterUrl = info.posterUrl ?: info.artworkUrl,
+            qualityBadges = com.edde746.plezy.presentation.detail.mediaQualityLabels(item, info.versionIndex),
+        )
+    }
+
     /** Delays are kept to the millisecond. */
     const val DELAY_EPSILON = 0.0005
 
@@ -404,3 +424,17 @@ internal object PlayerStates {
 
 /** One row of [PlayerStates.qualities]: its [preset], its [label], and whether it is the one [selected]. */
 data class QualityRow(val preset: TranscodeQualityPreset, val label: String, val selected: Boolean)
+
+/**
+ * The info banner for the panel across the bottom on Apple TV: the item's title, summary, metadata and poster, as the
+ * system player's info panel shows. Null when the item has no metadata (a URL's video).
+ */
+data class InfoBannerState(
+    val title: String,
+    val subtitle: String?,
+    val summary: String?,
+    val metadata: List<String>,
+    val genres: List<String>,
+    val posterUrl: String?,
+    val qualityBadges: List<String>,
+)

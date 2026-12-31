@@ -44,6 +44,7 @@ enum class PlayerMenu {
     CHAPTERS,
     QUEUE,
     CONTENT_STRIP,
+    INFO,
 
     /** A development build's option pages: Dolby Vision Profile 7's conversion, and the HTTP status to simulate. */
     DOLBY_VISION_CONVERSION,

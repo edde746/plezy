@@ -166,7 +166,7 @@ struct PlayerMenuContent {
         // TV panel, `PlayerSheets`).
         case .options, .speed, .customSpeed, .videoFit, .zoom, .shaders, .sleepTimer, .audioChannels, .centerBoost, .audioOutput,
              .subtitleDelay, .audioDelay, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo, .chapters, .queue, .contentStrip,
-             .dolbyVisionConversion, .httpStatus:
+             .dolbyVisionConversion, .httpStatus, .info:
             entries = state.openOption.map { Self.choices($0.choices, store: store) } ?? []
         }
     }
@@ -215,7 +215,7 @@ extension PlayerMenu {
         case .subtitles: .subtitleDelay
         case .speed, .customSpeed, .subtitleDelay, .audioDelay, .options, .videoFit, .zoom,
              .shaders, .sleepTimer, .audioChannels, .centerBoost, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions,
-             .fileInfo, .chapters, .queue, .contentStrip, .dolbyVisionConversion, .httpStatus:
+             .fileInfo, .chapters, .queue, .contentStrip, .dolbyVisionConversion, .httpStatus, .info:
             nil
         }
     }
@@ -225,7 +225,7 @@ extension PlayerMenu {
     var isNativeMenu: Bool {
         switch self {
         case .audioDelay, .subtitleDelay, .customSpeed, .watchTogether, .tracks, .subtitleSearch, .fileInfo, .chapters, .queue,
-             .contentStrip:
+             .contentStrip, .info:
             false
         case .audio, .subtitles, .speed, .options, .videoFit, .zoom, .shaders,
              .sleepTimer, .audioChannels, .centerBoost, .audioOutput, .versions, .dolbyVisionConversion, .httpStatus:

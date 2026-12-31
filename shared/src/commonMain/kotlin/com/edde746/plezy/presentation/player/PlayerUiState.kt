@@ -155,6 +155,7 @@ data class PlayerUiState(
     val videoFit: PlayerOption? = null,
     val choice: ChoiceState? = null,
     val playbackInfo: PlaybackInfoState? = null,
+    val infoBanner: InfoBannerState? = null,
     val playPauseFocus: Int = 0,
     val seekSeconds: Int = 10,
     val assistiveTechnology: Boolean = false,
@@ -196,6 +197,7 @@ data class PlayerUiState(
         PlayerMenu.CONTENT_STRIP -> if (chapters.isEmpty() && queue.isNotEmpty()) T.videoControls.queue else T.videoControls.chapters
         PlayerMenu.DOLBY_VISION_CONVERSION -> T.settings.dvConversionMode
         PlayerMenu.HTTP_STATUS -> PlayerOptions.HTTP_STATUS_LABEL
+        PlayerMenu.INFO -> T.videoControls.infoTab
     }
 
     /**

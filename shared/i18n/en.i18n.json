@@ -841,6 +841,7 @@
     },
     "chapters": "Chapters",
     "noChaptersAvailable": "No chapters available",
+    "infoTab": "Info",
     "queue": "Queue",
     "noQueueItems": "No items in queue",
     "noAudioDevicesAvailable": "No audio devices available",

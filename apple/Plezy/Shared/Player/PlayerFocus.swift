@@ -141,6 +141,7 @@ enum PlayerFocus: Hashable {
         case .subtitleDelay, .audioDelay: .delayDecrease
         case .customSpeed: .speedDecrease
         case .options: state.menuOptions.first.map { .option($0.id) } ?? .menuItem(0)
+        case .info: .panelTab(.info)
         case .chapters, .contentStrip: .panelItem(state.chapters.firstIndex(where: \.current) ?? 0)
         case .queue: .panelItem(state.queue.firstIndex(where: \.current) ?? 0)
         // The selected track, speed or choice (`PlayerUiState.selectedEntry`); the first

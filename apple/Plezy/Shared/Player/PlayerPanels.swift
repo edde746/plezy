@@ -7,6 +7,7 @@ import PlezyKit
 /// The chapters and the queue are the tabs of the panel across the bottom, as AVKit's info panel has them; each other
 /// menu opens a card of its own above its button.
 enum PlayerPanelTab: Hashable {
+    case info
     case chapters
     case queue
     case subtitles
@@ -19,6 +20,7 @@ enum PlayerPanelTab: Hashable {
         case .subtitles, .tracks, .subtitleSearch: self = .subtitles
         case .chapters, .contentStrip: self = .chapters
         case .queue: self = .queue
+        case .info: self = .info
         case nil: return nil
         // The options, and the room panel, a page of the Options tab on Apple TV.
         case .options, .speed, .customSpeed, .subtitleDelay, .audioDelay, .videoFit, .zoom,
@@ -28,7 +30,7 @@ enum PlayerPanelTab: Hashable {
     }
 
     /// A tab of the panel across the bottom (`PlayerTVPanel`), not a menu's card above its button.
-    var isPanelTab: Bool { self == .chapters || self == .queue }
+    var isPanelTab: Bool { self == .info || self == .chapters || self == .queue }
 }
 
 /// The prompt button (`PlayerUiState.prompt`): the skip button (`player.skip`, "Skip intro" after a fast-forward
