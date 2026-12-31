@@ -164,6 +164,7 @@ class PlexClientHttpContractTest {
             for (key in listOf("includeChapters", "includeMarkers", "includeStreams", "includeGuids")) assertEquals("1", query[key])
             assertNull(query["checkFiles"])
             assertNull(query["asyncRefreshLocalMediaAgent"])
+            assertNull(query["asyncRefreshAnalysis"])
         }
         assertNotNull(store.get(scope, "/library/metadata/5"))
         client.close()
@@ -175,7 +176,7 @@ class PlexClientHttpContractTest {
         |"Stream":[{"streamType":1,"id":10,"codec":"h264"}]}]}]}]}}""".trimMargin()
 
     @Test
-    fun `the detail page read lets the server refresh the item from its folder after answering`() = runTest {
+    fun `the detail page read lets the server refresh and analyse the item after answering`() = runTest {
         val queries = mutableListOf<Map<String, String>>()
         val client = testPlexClient({ request ->
             queries += request.url.parameters.entries().associate { it.key to it.value.single() }
@@ -186,7 +187,7 @@ class PlexClientHttpContractTest {
 
         assertEquals(420_000L, page.item?.durationMs)
         assertEquals("1", queries.single()["asyncRefreshLocalMediaAgent"])
-        assertNull(queries.single()["asyncRefreshAnalysis"])
+        assertEquals("1", queries.single()["asyncRefreshAnalysis"])
         client.close()
     }
 
@@ -198,16 +199,41 @@ class PlexClientHttpContractTest {
         val client = testPlexClient({ request ->
             val query = request.url.parameters.entries().associate { it.key to it.value.single() }
             queries += query
-            jsonResponse(if ("asyncRefreshLocalMediaAgent" in query) unanalysed else analysedMovie)
+            jsonResponse(if ("asyncRefreshAnalysis" in query) unanalysed else analysedMovie)
         }, store)
 
         val page = client.fetchItemWithOnDeck("6", backgroundRefresh = true)
 
-        assertEquals(listOf("1", null), queries.map { it["asyncRefreshLocalMediaAgent"] })
+        assertEquals(listOf("1", null), queries.map { it["asyncRefreshAnalysis"] })
+        assertEquals(listOf<String?>("1", "1"), queries.map { it["asyncRefreshLocalMediaAgent"] })
         assertEquals(420_000L, page.item?.durationMs)
         assertEquals("h264", page.item?.mediaVersions?.single()?.videoCodec)
         val cached = store.get(scope, "/library/metadata/6")?.get("MediaContainer")?.jsonObject?.get("Metadata")?.jsonArray?.single()?.jsonObject
         assertEquals("420000", cached?.get("duration")?.jsonPrimitive?.content)
+        client.close()
+    }
+
+    @Test
+    fun `a detail page read whose second part stays unanalysed waits for the plain read and caches that row`() = runTest {
+        fun movie(secondPart: String) = """{"MediaContainer":{"Metadata":[{"ratingKey":"6","type":"movie","title":"Movie","duration":420000,
+            |"Media":[{"id":1,"duration":420000,"videoCodec":"h264","Part":[
+            |{"id":1,"key":"/library/parts/1/file.mkv","duration":210000,"Stream":[{"streamType":1,"id":10,"codec":"h264"}]},
+            |{"id":2,"key":"/library/parts/2/file.mkv"$secondPart}]}]}]}}""".trimMargin()
+        val queries = mutableListOf<Map<String, String>>()
+        val client = testPlexClient({ request ->
+            val query = request.url.parameters.entries().associate { it.key to it.value.single() }
+            queries += query
+            val whole = ""","duration":210000,"Stream":[{"streamType":1,"id":20,"codec":"h264"}]"""
+            jsonResponse(movie(if ("asyncRefreshLocalMediaAgent" in query) "" else whole))
+        }, store)
+
+        client.fetchItemWithOnDeck("6", backgroundRefresh = true)
+
+        assertEquals(listOf("1" to "1", "1" to null, null to null), queries.map { it["asyncRefreshLocalMediaAgent"] to it["asyncRefreshAnalysis"] })
+        val cached = store.get(scope, "/library/metadata/6")?.get("MediaContainer")?.jsonObject?.get("Metadata")?.jsonArray?.single()?.jsonObject
+        val part = cached?.get("Media")?.jsonArray?.single()?.jsonObject?.get("Part")?.jsonArray?.last()?.jsonObject
+        assertEquals("210000", part?.get("duration")?.jsonPrimitive?.content)
+        assertEquals("20", part?.get("Stream")?.jsonArray?.single()?.jsonObject?.get("id")?.jsonPrimitive?.content)
         client.close()
     }
 
