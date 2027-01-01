@@ -237,11 +237,7 @@ class MusicScreens(
      * artist's screen is [artistScreen].
      */
     internal fun menuActions(item: MediaItem, albumScreen: String? = null, artistScreen: String? = null): List<MusicMenuAction> {
-        val artistId = when (item.kind) {
-            MediaKind.ALBUM -> item.parentId
-            MediaKind.TRACK -> item.grandparentId
-            else -> null
-        }
+        val artistId = item.linkedArtistId
         val online = ServerId.tryParse(item.serverId)?.let(serverOnline) == true
         return buildList {
             add(MusicMenuAction.PLAY)
@@ -263,7 +259,7 @@ class MusicScreens(
             MusicMenuAction.INSTANT_MIX -> scope.launch { playInstantMix(item) }
             MusicMenuAction.GO_TO_ALBUM -> if (serverId != null && item.parentId != null) openAlbum(serverId, item.parentId)
             MusicMenuAction.GO_TO_ARTIST -> {
-                val artistId = if (item.kind == MediaKind.ALBUM) item.parentId else item.grandparentId
+                val artistId = item.linkedArtistId
                 if (serverId != null && artistId != null) openArtist(serverId, artistId)
             }
         }

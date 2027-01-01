@@ -1112,6 +1112,17 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun fetchPlayableDescendantsOfAnArtistOnlyOnOthersAlbumsAreTheirTracks() = runTest {
+        val (browse, _) = browse()
+        server.handler = { req ->
+            if ("ContributingArtistIds" in req.query) page(listOf("""{"Id":"track-1","Type":"Audio","Name":"Track"}"""), total = 1) else empty
+        }
+
+        assertEquals(listOf("track-1"), browse.fetchPlayableDescendants("artist-1").map { it.id })
+        assertEquals("artist-1", server.requests.last().query["ContributingArtistIds"])
+    }
+
+    @Test
     fun fetchPlayableFolderDescendantsIncludesGenericVideoButNeverAudio() = runTest {
         val (browse, _) = browse()
         server.handler = { page(listOf("""{"Id":"video-1","Name":"Home Video","Type":"Video"}"""), total = 1) }

@@ -2,6 +2,9 @@ package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRole
+import com.edde746.plezy.model.fromJson
+import com.edde746.plezy.model.toJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -79,6 +82,7 @@ class JellyfinMusicMapperTest {
         val item = map(
             audio.with(
                 "Artists" to JsonArray(listOf(JsonPrimitive("Artist One"), JsonPrimitive("Artist Two"))),
+                "ArtistItems" to Json.parseToJsonElement("""[{"Name":"Artist One","Id":"one"},{"Name":"Artist Two","Id":"two"}]"""),
                 "AlbumArtist" to "Various Artists",
                 "AlbumArtists" to Json.parseToJsonElement("""[{"Name":"Various Artists","Id":"va-1"}]"""),
             ),
@@ -87,6 +91,10 @@ class JellyfinMusicMapperTest {
         assertEquals("Artist One, Artist Two", item.trackArtistTitle)
         assertEquals("Various Artists", item.albumArtistTitle)
         assertEquals("va-1", item.grandparentId)
+        assertEquals(MediaRole(id = "one", tag = "Artist One"), item.trackArtist)
+        assertEquals("one", item.linkedArtistId, "the artist line opens the first artist it shows")
+        assertEquals(item, MediaItem.fromJson(item.toJson()))
+        assertEquals("va-1", map(audio.with("ArtistItems" to null, "AlbumArtists" to Json.parseToJsonElement("""[{"Name":"Various Artists","Id":"va-1"}]"""))).linkedArtistId)
     }
 
     @Test fun trackWithoutEmbeddedArtFallsBackToAlbumPrimary() {

@@ -47,6 +47,8 @@ data class MediaItem(
     val grandparentThumbPath: String? = null,
     val grandparentArtPath: String? = null,
     val grandparentBackdropPaths: List<String>? = null,
+    /** Jellyfin and Emby only: a track's performer, the first of several. Plex names one ([originalTitle]) without an id. */
+    val trackArtist: MediaRole? = null,
     val thumbPath: String? = null,
     val artPath: String? = null,
     val backdropPaths: List<String>? = null,
@@ -253,6 +255,14 @@ data class MediaItem(
 
     /** A track's performing artist: its own when it differs from the album artist's. */
     val trackArtistTitle: String? get() = if (kind == MediaKind.TRACK) originalTitle ?: albumArtistTitle else null
+
+    /** The artist an album's or a track's artist line opens: a track's performer, else the album artist. */
+    val linkedArtistId: String?
+        get() = when (kind) {
+            MediaKind.TRACK -> trackArtist?.id ?: grandparentId
+            MediaKind.ALBUM -> parentId
+            else -> null
+        }
 
     /** Home videos: movies by kind (their actions stay) that render as clips. */
     private val isHomeVideo: Boolean get() = kind == MediaKind.MOVIE && subtype == ContentTypes.CLIP

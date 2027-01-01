@@ -9,6 +9,7 @@ import com.edde746.plezy.model.LyricLine
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.music.InstantMixOutcome
 import com.edde746.plezy.music.MusicPlayContext
@@ -121,6 +122,29 @@ class MusicUiTest {
         assertEquals(Route.MusicArtist(SERVER, "ar"), h.navigator.current)
         h.screens.runMenuAction(track, MusicMenuAction.GO_TO_ALBUM)
         assertEquals(Route.MusicAlbum(SERVER, "album_t"), h.navigator.current)
+    }
+
+    @Test
+    fun aCompilationTracksArtistIsTheOneShownNotTheAlbums() = runTest(UnconfinedTestDispatcher()) {
+        val h = MusicHarness(backgroundScope)
+        val track = musicTrack("t", artist = "Various Artists", trackArtist = "Michael Jackson")
+            .copy(trackArtist = MediaRole(id = "mj", tag = "Michael Jackson"))
+
+        h.screens.runMenuAction(track, MusicMenuAction.GO_TO_ARTIST)
+        assertEquals(Route.MusicArtist(SERVER, "mj"), h.navigator.current)
+        assertFalse(MusicMenuAction.GO_TO_ARTIST in h.screens.menuActions(track, artistScreen = "mj"))
+        assertTrue(MusicMenuAction.GO_TO_ARTIST in h.screens.menuActions(track, artistScreen = track.grandparentId))
+
+        h.navigator.back()
+        h.playback.playing(track)
+        val nowPlaying = h.screens.nowPlaying()
+        nowPlaying.openArtist()
+        assertEquals(Route.MusicArtist(SERVER, "mj"), h.navigator.current)
+        nowPlaying.close()
+
+        // Plex names the performer without an id: the album artist opens.
+        h.screens.runMenuAction(track.copy(trackArtist = null), MusicMenuAction.GO_TO_ARTIST)
+        assertEquals(Route.MusicArtist(SERVER, "artist_t"), h.navigator.current)
     }
 
     @Test

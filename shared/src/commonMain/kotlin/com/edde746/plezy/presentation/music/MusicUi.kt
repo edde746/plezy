@@ -42,7 +42,7 @@ internal fun MediaItem.toTrackUi(backend: MediaBackend?): MusicTrackUi = MusicTr
     title = title.orEmpty(),
     artist = trackArtistTitle?.takeIf { it.isNotEmpty() },
     artwork = backend.squareArtwork(this),
-    artistLinked = grandparentId != null && backend != null,
+    artistLinked = linkedArtistId != null && backend != null,
 )
 
 /**

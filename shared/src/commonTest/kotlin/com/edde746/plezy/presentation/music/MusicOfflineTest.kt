@@ -6,6 +6,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.MediaRole
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.presentation.browse.LoadState
@@ -50,7 +51,8 @@ class MusicOfflineTest {
 
         override fun albumTracks(albumGlobalKey: String) = tracks.filter { musicGlobalKey(it.serverId!!, it.parentId!!) == albumGlobalKey }
 
-        override fun artistTracks(serverId: String, artistId: String) = tracks.filter { it.serverId == serverId && it.grandparentId == artistId }
+        override fun artistTracks(serverId: String, artistId: String) =
+            tracks.filter { it.serverId == serverId && (it.grandparentId == artistId || it.trackArtist?.id == artistId) }
 
         override fun artwork(item: MediaItem) = "/art/${item.id}.jpg"
 
@@ -132,6 +134,19 @@ class MusicOfflineTest {
         assertEquals(listOf(true), h.playback.offlinePlays)
         store.close()
     }
+
+    @Test
+    fun offlineAPerformerOfACompilationHasItsDownloadedTracksUnderTheirName() =
+        test(offline = true, downloads = FakeMusicDownloads(listOf(sine[0].copy(trackArtist = MediaRole(id = "guest", tag = "Guest"))))) { h, _, _ ->
+            val store = h.screens.artist(Route.MusicArtist(SERVER, "guest"))
+            val state = store.state.value
+            assertEquals(LoadState.CONTENT, state.load)
+            assertEquals("Guest", state.header?.title)
+            val card = state.sections.single().cards.single()
+            assertEquals("Plezy Test Artist", card.caption)
+            assertEquals("artist_1", store.card(card.id)?.parentId, "the album stays its own artist's")
+            store.close()
+        }
 
     @Test
     fun offlineAnAlbumWithNothingDownloadedIsEmpty() = test(offline = true) { h, _, _ ->

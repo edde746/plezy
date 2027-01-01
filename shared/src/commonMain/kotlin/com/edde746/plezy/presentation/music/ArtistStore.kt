@@ -166,7 +166,7 @@ class ArtistStore internal constructor(private val screens: MusicScreens, privat
             id = route.id,
             backend = first.backend,
             kind = MediaKind.ARTIST,
-            title = first.grandparentTitle,
+            title = first.trackArtist?.takeIf { it.id == route.id }?.tag ?: first.grandparentTitle,
             thumbPath = first.grandparentThumbPath,
             serverId = route.serverId,
         )
@@ -178,7 +178,7 @@ class ArtistStore internal constructor(private val screens: MusicScreens, privat
                 backend = track.backend,
                 kind = MediaKind.ALBUM,
                 title = track.albumTitle,
-                parentId = route.id,
+                parentId = track.grandparentId,
                 parentTitle = track.grandparentTitle,
                 year = track.year,
                 thumbPath = track.parentThumbPath,

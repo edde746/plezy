@@ -11,6 +11,7 @@ import com.edde746.plezy.model.MediaKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 
@@ -20,7 +21,7 @@ class JellyfinMusicTest {
 
     @Test
     fun artistAlbumsAndAlbumTracksUseLeafFields() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[],"TotalRecordCount":0}""") }
+        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[{"Id":"item-1","Type":"MusicAlbum"}],"TotalRecordCount":1}""") }
         val music = JellyfinMusic(server.core())
         music.fetchArtistAlbums(artist)
         music.fetchAlbumTracks("album-1")
@@ -42,17 +43,67 @@ class JellyfinMusicTest {
         assertEquals(
             mapOf(
                 "userId" to "user-1",
-                "AlbumIds" to "album-1",
+                "ParentId" to "album-1",
                 "IncludeItemTypes" to "Audio",
                 "Recursive" to "true",
                 "SortBy" to "ParentIndexNumber,IndexNumber,SortName",
                 "SortOrder" to "Ascending",
                 "Fields" to "UserData,PremiereDate,OriginalTitle,SortName",
+                "StartIndex" to "0",
+                "Limit" to "200",
                 "EnableImageTypes" to "Primary,Backdrop,Logo",
                 "ImageTypeLimit" to "3",
             ),
             server.requests[1].query,
         )
+    }
+
+    /** Jellyfin 10.11's `AlbumIds` matches by title, 12's only the album folder's own files; below a library folder is everything. */
+    @Test
+    fun anAlbumHasItsOwnTracksAlone() = runTest {
+        fun track(id: String, album: String?) = """{"Id":"$id","Type":"Audio","Album":"Greatest Hits"${album?.let { ""","AlbumId":"$it"""" } ?: ""}}"""
+        val cocker = listOf(track("cocker-cd1", "cocker"), track("cocker-cd2", "cocker"))
+        val petty = listOf(track("petty-1", "petty"))
+        val loose = track("loose", null)
+        fun answer(rows: List<String>) = FakeResponse(body = """{"Items":[${rows.joinToString(",")}]}""")
+        val jellyfin = JellyfinTestServer { request ->
+            when (request.query["ParentId"]) {
+                "cocker" -> answer(cocker)
+                "petty" -> answer(petty)
+                "library" -> answer(cocker + petty + loose)
+                else -> answer(cocker + petty)
+            }
+        }
+        val music = JellyfinMusic(jellyfin.core())
+        assertEquals(listOf("cocker-cd1", "cocker-cd2"), music.fetchAlbumTracks("cocker").map { it.id })
+        assertEquals(listOf("petty-1"), music.fetchAlbumTracks("petty").map { it.id })
+        assertEquals(emptyList(), music.fetchAlbumTracks("library"))
+
+        // A long album comes page by page; a big library folder costs one page.
+        val long = JellyfinTestServer { request ->
+            val album = request.query.getValue("ParentId")
+            val rows = List(450) { track("t$it", if (album == "library" && it % 2 == 0) "other" else "long") }
+            answer(rows.drop(request.query.getValue("StartIndex").toInt()).take(request.query.getValue("Limit").toInt()))
+        }
+        assertEquals(List(450) { "t$it" }, JellyfinMusic(long.core()).fetchAlbumTracks("long").map { it.id })
+        assertEquals(3, long.requests.size)
+        assertEquals(emptyList(), JellyfinMusic(long.core()).fetchAlbumTracks("library"))
+        assertEquals(4, long.requests.size)
+
+        val emby = JellyfinTestServer { answer(petty) }
+        assertEquals(listOf("petty-1"), JellyfinMusic(emby.core(MediaBrowserDialect.EMBY)).fetchAlbumTracks("petty").map { it.id })
+        assertEquals("petty", emby.requests.single().query["AlbumIds"])
+        assertFalse("ParentId" in emby.requests.single().query)
+    }
+
+    @Test
+    fun anArtistOnlyOnOthersAlbumsHasThose() = runTest {
+        val server = JellyfinTestServer { request ->
+            FakeResponse(body = if ("ContributingArtistIds" in request.query) """{"Items":[{"Id":"compilation","Type":"MusicAlbum"}]}""" else """{"Items":[]}""")
+        }
+        assertEquals(listOf("compilation"), JellyfinMusic(server.core()).fetchArtistAlbums(artist).map { it.id })
+        assertEquals("artist-1", server.requests.last().query["ContributingArtistIds"])
+        assertFalse("AlbumArtistIds" in server.requests.last().query)
     }
 
     @Test

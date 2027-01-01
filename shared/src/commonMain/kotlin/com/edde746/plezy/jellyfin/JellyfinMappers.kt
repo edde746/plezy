@@ -249,6 +249,7 @@ object JellyfinMappers {
             indexEnd = item.int("IndexNumberEnd"),
             grandparentId = item.str("SeriesId") ?: (if (kind == MediaKind.TRACK) firstAlbumArtistId(item) else null),
             grandparentTitle = item.str("SeriesName") ?: (if (kind == MediaKind.TRACK) item.str("AlbumArtist") else null),
+            trackArtist = if (kind == MediaKind.TRACK) firstArtist(item) else null,
             grandparentThumbPath = item.str("SeriesId")?.let { itemImagePath(it, "Primary", item.str("SeriesPrimaryImageTag")) },
             grandparentArtPath = grandparentBackdrops.firstOrNull(),
             grandparentBackdropPaths = grandparentBackdrops.ifEmpty { null },
@@ -484,6 +485,11 @@ object JellyfinMappers {
     }
 
     private fun firstAlbumArtistId(item: JsonObject): String? = item.objects("AlbumArtists").firstOrNull()?.str("Id")
+
+    private fun firstArtist(item: JsonObject): MediaRole? = item.objects("ArtistItems").firstNotNullOfOrNull { artist ->
+        val id = artist.str("Id")?.ifEmpty { null } ?: return@firstNotNullOfOrNull null
+        MediaRole(id = id, tag = artist.str("Name").orEmpty())
+    }
 
     /** A compilation track's own performers, only when they differ from the album artist. */
     private fun trackArtistsOriginalTitle(item: JsonObject): String? {

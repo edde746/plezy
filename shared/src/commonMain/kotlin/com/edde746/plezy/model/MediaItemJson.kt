@@ -47,6 +47,7 @@ fun MediaItem.toJson(): JsonObject {
         putOpt("grandparentThumbPath", grandparentThumbPath)
         putOpt("grandparentArtPath", grandparentArtPath)
         putStrings("grandparentBackdropPaths", grandparentBackdropPaths)
+        putOpt("trackArtist", trackArtist?.toJson())
         putOpt("thumbPath", thumbPath)
         putOpt("artPath", artPath)
         putStrings("backdropPaths", backdropPaths)
@@ -127,6 +128,7 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         grandparentThumbPath = json.string("grandparentThumbPath"),
         grandparentArtPath = json.string("grandparentArtPath"),
         grandparentBackdropPaths = json.strings("grandparentBackdropPaths"),
+        trackArtist = (json["trackArtist"] as? JsonObject)?.let { MediaRole.fromJson(it) },
         thumbPath = json.string("thumbPath"),
         artPath = json.string("artPath"),
         backdropPaths = json.strings("backdropPaths"),

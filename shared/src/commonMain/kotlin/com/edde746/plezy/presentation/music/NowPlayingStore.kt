@@ -272,11 +272,11 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
 
     fun clearUpcoming() = playback.clearUpcoming()
 
-    /** The artist line: the current track's artist opens. */
+    /** The artist line: the artist it names opens (the first of several). */
     fun openArtist() {
         val track = currentTrack ?: return
         val serverId = track.serverId ?: return
-        val artistId = track.grandparentId ?: return
+        val artistId = track.linkedArtistId ?: return
         screens.openArtist(serverId, artistId)
     }
 

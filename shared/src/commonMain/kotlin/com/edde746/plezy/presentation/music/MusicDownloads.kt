@@ -27,7 +27,7 @@ interface MusicDownloads {
     /** [albumGlobalKey]'s completed tracks, in disc and track order. */
     fun albumTracks(albumGlobalKey: String): List<MediaItem>
 
-    /** The completed tracks of [artistId] on [serverId]. */
+    /** The completed tracks of [artistId] on [serverId]: those on their albums, and those they perform on others'. */
     fun artistTracks(serverId: String, artistId: String): List<MediaItem>
 
     /** [item]'s stored artwork (a local file), or null. */
@@ -61,7 +61,7 @@ class ControllerMusicDownloads(private val controller: DownloadsController, priv
     override fun albumTracks(albumGlobalKey: String): List<MediaItem> = controller.getDownloadedTracksForAlbum(albumGlobalKey)
 
     override fun artistTracks(serverId: String, artistId: String): List<MediaItem> =
-        controller.downloadedTracks.filter { it.serverId == serverId && it.grandparentId == artistId }
+        controller.downloadedTracks.filter { it.serverId == serverId && (it.grandparentId == artistId || it.trackArtist?.id == artistId) }
 
     override fun artwork(item: MediaItem): String? =
         ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.thumbPath) }

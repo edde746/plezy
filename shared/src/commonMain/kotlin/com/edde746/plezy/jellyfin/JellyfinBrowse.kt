@@ -673,10 +673,12 @@ internal class JellyfinBrowse(
     /**
      * Every playable descendant (movies, episodes, tracks), so play-all of a collection plays a series' episodes and an
      * album or artist its tracks. Music links artists by tag, not folder, so a tag-only artist has no descendants:
-     * retried once by album-artist credit, tracks only.
+     * retried by album-artist credit, then (an artist only on others' albums) by track credit, tracks only.
      */
     suspend fun fetchPlayableDescendants(parentId: String): List<MediaItem> =
-        allPlayableDescendants(parentId, PLAYABLE_DESCENDANT_TYPES).ifEmpty { allPlayableDescendants(parentId, "Audio", byAlbumArtist = true) }
+        allPlayableDescendants(parentId, PLAYABLE_DESCENDANT_TYPES)
+            .ifEmpty { allPlayableDescendants(parentId, "Audio", under = "AlbumArtistIds") }
+            .ifEmpty { allPlayableDescendants(parentId, "Audio", under = "ContributingArtistIds") }
 
     /** A folder row's playable videos, generic `Video`/`MusicVideo` included; never audio. */
     suspend fun fetchPlayableFolderDescendants(parentId: String): List<MediaItem> = allPlayableDescendants(parentId, PLAYABLE_FOLDER_DESCENDANT_TYPES)
@@ -688,15 +690,15 @@ internal class JellyfinBrowse(
     suspend fun fetchPlayableDescendantsPage(parentId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem> =
         playableDescendantsPage(parentId, start, size, PLAYABLE_DESCENDANT_TYPES)
 
-    private suspend fun allPlayableDescendants(parentId: String, includeItemTypes: String, byAlbumArtist: Boolean = false): List<MediaItem> =
-        drainPages(PAGED_LIST_PAGE_SIZE) { start, size -> playableDescendantsPage(parentId, start, size, includeItemTypes, byAlbumArtist) }
+    private suspend fun allPlayableDescendants(parentId: String, includeItemTypes: String, under: String = "ParentId"): List<MediaItem> =
+        drainPages(PAGED_LIST_PAGE_SIZE) { start, size -> playableDescendantsPage(parentId, start, size, includeItemTypes, under) }
 
     private suspend fun playableDescendantsPage(
         parentId: String,
         start: Int?,
         size: Int?,
         includeItemTypes: String,
-        byAlbumArtist: Boolean = false,
+        under: String = "ParentId",
         randomOrder: Boolean = false,
     ): LibraryPage<MediaItem> {
         val offset = start ?: 0
@@ -705,7 +707,7 @@ internal class JellyfinBrowse(
             "/Items",
             listOf(
                 "userId" to core.userId,
-                (if (byAlbumArtist) "AlbumArtistIds" else "ParentId") to parentId,
+                under to parentId,
                 "Recursive" to "true",
                 "IncludeItemTypes" to includeItemTypes,
                 "SortBy" to if (randomOrder) "Random" else null,
