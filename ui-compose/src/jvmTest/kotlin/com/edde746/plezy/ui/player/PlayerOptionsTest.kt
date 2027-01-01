@@ -141,6 +141,21 @@ class PlayerOptionsTest {
         runOnIdle { assertEquals(PlayerCommand.SetAudioChannels(AudioChannels.SURROUND_51), commands.last()) }
     }
 
+    /** On TV the center boost's page opens on the boost that is on, and every one down to 12 dB is within the D-pad's reach. */
+    @Test
+    fun onTvTheCenterBoostsPageReachesEveryValue() = runComposeUiTest {
+        val limits = T.settings
+        var state by mutableStateOf(testPlayerState(menu = PlayerMenu.CENTER_BOOST))
+        player(FormFactor.TV, dispatcher, onCommand = { commands += it }) { state }
+        onNodeWithText(limits.downmixCenterBoostValue("3")).assertIsFocused()
+        repeat(9) { press(Key.DirectionDown) }
+        onNodeWithText(limits.downmixCenterBoostValue("12")).assertIsFocused()
+        press(Key.DirectionCenter)
+        runOnIdle { assertEquals(PlayerCommand.SetCenterBoost(12), commands.last()) }
+        state = state.copy(menu = PlayerMenu.AUDIO)
+        onNodeWithText(T.player.options.centerBoost).assertIsFocused()
+    }
+
     /** On a touch screen and on TV alike a page has a back button beside its title, to the options. */
     @Test
     fun aPageGoesBackByItsButtonOnTouchScreensAndTv() {

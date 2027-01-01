@@ -194,9 +194,9 @@ interface MediaBackend {
     /**
      * The item and its on-deck episode. [onItemReady] may paint early: called only strictly before the whole lookup
      * settles, never for a null item. [backgroundRefresh] is the detail page's own load, which shows at once: a server
-     * that refreshes an item from its folder before answering (Plex, after a new sidecar subtitle or artwork) does that
-     * after answering instead, so what it finds shows on the next load. The item still comes whole (durations, versions,
-     * streams). Every other read waits as the server does.
+     * that refreshes an item from its folder or analyses its files again before answering (Plex, after a new sidecar
+     * subtitle or artwork, or an update of the server) does that after answering instead, so what it finds shows on the
+     * next load. The item still comes whole (durations, versions, streams). Every other read waits as the server does.
      */
     suspend fun fetchItemWithOnDeck(id: String, backgroundRefresh: Boolean = false, onItemReady: ((MediaItem) -> Unit)? = null): ItemWithOnDeck
 
@@ -231,6 +231,13 @@ interface MediaBackend {
         plexGuid: String? = null,
         season: ExternalSeasonRef? = null,
     ): List<MediaItem>?
+
+    /**
+     * The library movies or shows with one of [ids] where no title is known to search for (a link's), read from the
+     * library's own ids: the first found, with the copies read along with it. As [findByExternalIds], null when this
+     * backend can't run it; it can take seconds on a large library.
+     */
+    suspend fun findByExternalIdsAlone(ids: ExternalIds, kind: MediaKind): List<MediaItem>? = null
 
     /** An absolute image URL; `""` for a null or empty [path]. [cover] sizes to cover the box rather than fit it. */
     fun thumbnailUrl(path: String?, width: Int? = null, height: Int? = null, cover: Boolean = true): String

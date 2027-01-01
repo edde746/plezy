@@ -309,6 +309,9 @@ class MusicPlaybackService(
         return intent
     }
 
+    /** The latest intent, without claiming one: [isPlayIntentCurrent] until a play or a stop follows. */
+    val playIntent: Int get() = playIntentGeneration
+
     override fun isPlayIntentCurrent(intent: Int): Boolean = !disposed && intent == playIntentGeneration
 
     override fun endPlayIntent(intent: Int) {

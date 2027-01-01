@@ -2731,6 +2731,7 @@
       "systemOutput": "시스템 기본값",
       "audioNormalization": "음량 평준화",
       "audioChannels": "오디오 채널",
+      "centerBoost": "센터 채널 부스트",
       "on": "켬",
       "off": "끔"
     },

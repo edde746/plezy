@@ -220,6 +220,12 @@ class DownloadsController internal constructor(
 
     suspend fun ensureInitialized() = initialized.await()
 
+    /** Returns once the active profile's downloads are read, after a switch those of the new one. */
+    suspend fun awaitLoaded() {
+        ensureInitialized()
+        profileScopedReload?.join()
+    }
+
     /** Supplies the offline state queueing and rule passes read; each transition counts in the activity snapshot. */
     fun setOfflineSource(source: OfflineModeSource?) {
         if (offlineSource !== source) {
@@ -1037,9 +1043,14 @@ class DownloadsController internal constructor(
         return videoSource.resolve(serverId, itemId, mediaIndex, mediaSourceId, allowAnyVersion = false)?.path
     }
 
-    /** The cached metadata of an item, read through the active profile's own scope (never a download creator's). */
-    suspend fun lookupOfflineMetadata(serverId: ServerId, itemId: String): MediaItem? =
-        manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)?.let(metadataStore::applyWatchState)
+    /**
+     * The cached metadata of an item, read through the active profile's own scope (never a download creator's); a show's
+     * counts are its downloaded episodes'.
+     */
+    suspend fun lookupOfflineMetadata(serverId: ServerId, itemId: String): MediaItem? {
+        val item = manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)?.let(metadataStore::applyWatchState)
+        return if (item?.isShow == true) withDownloadedLeafCounts(item, getDownloadedEpisodesForShow(buildGlobalKey(serverId, itemId))) else item
+    }
 
     // endregion
 

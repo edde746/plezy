@@ -15,7 +15,7 @@ enum PlayerPanelTab: Hashable {
 
     init?(_ state: PlayerUiState) {
         switch state.menu?.parent {
-        case .audio, .audioChannels, .audioOutput: self = .audio
+        case .audio, .audioChannels, .centerBoost, .audioOutput: self = .audio
         case .subtitles, .tracks, .subtitleSearch: self = .subtitles
         case .chapters, .contentStrip: self = .chapters
         case .queue: self = .queue

@@ -423,6 +423,24 @@ class DownloadsControllerMetadataTest {
     }
 
     @Test
+    fun anOfflineShowCountsItsDownloadedEpisodesNotTheServers() = runTest {
+        val dms = dms()
+        dms.jellyfinUser("user-a")
+        dms.pinJellyfin("user-a", "show-1", """{"Id":"show-1","Type":"Series","Name":"Show","RecursiveItemCount":10,"UserData":{"UnplayedItemCount":0,"Played":true}}""")
+        dms.pinJellyfin("user-a", "ep-1", episodeJson("ep-1", "One", played = true))
+        dms.pinJellyfin("user-a", "ep-2", episodeJson("ep-2", "Two"))
+        dms.jellyfinDownload("ep-1")
+        dms.jellyfinDownload("ep-2")
+        val h = controller(dms) { servers.register(jellyfinClient("user-a")) }
+        h.load()
+
+        val show = assertNotNull(h.controller.lookupOfflineMetadata(jf, "show-1"))
+
+        assertEquals(2 to 1, show.leafCount to show.viewedLeafCount)
+        assertEquals(false, show.isWatched)
+    }
+
+    @Test
     fun anOfflineDetailOfAServerThatNeverAnsweredShowsTheMarkQueuedForIt() = runTest {
         val dms = dms()
         dms.connection("srv", "plex")

@@ -10,7 +10,7 @@ import dev.edde746.mpv.engine.VideoFit
  * The player's menus. At most one is open; while it is, the controls stay up. [OPTIONS] is the settings sheet
  * (`PlayerUiState.options`); the pages after it hold one option's choices each, and Back from one returns to
  * [OPTIONS]. [AUDIO] lists the audio tracks, then the audio delay and the audio settings (`PlayerUiState.audioOptions`);
- * Back from an audio setting's page ([AUDIO_OUTPUT], [AUDIO_CHANNELS]) returns to [AUDIO].
+ * Back from an audio setting's page ([AUDIO_OUTPUT], [AUDIO_CHANNELS], [CENTER_BOOST]) returns to [AUDIO].
  * [WATCH_TOGETHER] is the room's session sheet (`PlayerUiState.watch`), opened from the options or the room pill; Back
  * returns to [OPTIONS] when it opened from there, else closes it, and it closes when the room goes.
  *
@@ -34,6 +34,7 @@ enum class PlayerMenu {
     SHADERS,
     SLEEP_TIMER,
     AUDIO_CHANNELS,
+    CENTER_BOOST,
     AUDIO_OUTPUT,
     WATCH_TOGETHER,
     TRACKS,
@@ -79,7 +80,7 @@ enum class PlayerMenu {
         val OPTION_PAGES = setOf(SPEED, VIDEO_FIT, ZOOM, SHADERS, SLEEP_TIMER, VERSIONS, FILE_INFO, DOLBY_VISION_CONVERSION, HTTP_STATUS)
 
         /** The audio settings' pages, opened from [AUDIO]. */
-        val AUDIO_PAGES = setOf(AUDIO_OUTPUT, AUDIO_CHANNELS)
+        val AUDIO_PAGES = setOf(AUDIO_OUTPUT, AUDIO_CHANNELS, CENTER_BOOST)
     }
 }
 
@@ -287,6 +288,9 @@ sealed interface PlayerCommand {
 
     /** The most channels the audio plays with; this device keeps it for the next video. */
     data class SetAudioChannels(val channels: AudioChannels) : PlayerCommand
+
+    /** How much a stereo mix lifts the center channel, in [db] (0 to 12); this device keeps it for the next video. */
+    data class SetCenterBoost(val db: Int) : PlayerCommand
 
     /** Play to the audio output [name] (`EngineState.audioDevices`); once the engine plays to it, kept for the players to come. */
     data class SetAudioDevice(val name: String) : PlayerCommand
@@ -509,6 +513,7 @@ private val PlayerCommand.kind: CommandKind
         is PlayerCommand.SetAutoPlayNext,
         is PlayerCommand.SetAudioNormalization,
         is PlayerCommand.SetAudioChannels,
+        is PlayerCommand.SetCenterBoost,
         is PlayerCommand.SetAudioDevice,
         is PlayerCommand.SetHdr,
         is PlayerCommand.SetDolbyVisionConversion,

@@ -33,10 +33,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.focusProperties
-import com.edde746.plezy.ui.navigation.LocalSideNavigation
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,13 +147,7 @@ fun HeaderScaffold(
     val end = if (actions == null) 0.dp else dimens.screenPadding
     val padding = PaddingValues(start = dimens.screenPadding, end = dimens.screenPadding - end)
     val compact = compactFilterRow()
-    val side = LocalSideNavigation.current != null
-    // Beside the rail or the TV column, Up and Down stay in the screen (the navigation is reached sideways): Down from
-    // Search's field, with nothing under it yet, went to the column's item below it.
-    val vertical = Modifier.focusProperties {
-        onExit = { if (side && (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down)) cancelFocusChange() }
-    }
-    Column(modifier.fillMaxSize().then(vertical).focusGroup()) {
+    Column(modifier.fillMaxSize()) {
         Row(
             headerModifier
                 // Drawn after the content, so the scroll edge lies over its top.

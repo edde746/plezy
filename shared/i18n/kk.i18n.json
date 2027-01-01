@@ -2773,6 +2773,7 @@
       "systemOutput": "Жүйелік әдепкі",
       "audioNormalization": "Дыбыс деңгейін нормалау",
       "audioChannels": "Аудио арналары",
+      "centerBoost": "Орталық арнаны күшейту",
       "on": "Қосулы",
       "off": "Өшірулі"
     },

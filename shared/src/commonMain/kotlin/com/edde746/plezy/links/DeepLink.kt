@@ -17,10 +17,14 @@ import com.edde746.plezy.profiles.Profile
  *
  * ```text
  * plezy://open
+ * plezy://open?server=<serverId>&id=<itemId>             (a title's page: named as `play` names it)
+ * plezy://open?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>
  * plezy://play?server=<serverId>&id=<itemId>[&mode=next|shuffle]
  * plezy://play?type=movie|show&tmdb=<n>|tvdb=<n>|imdb=tt<n>|plex=<hash>[&mode=next|shuffle]
+ * plezy://play?type=playlist&title=<title>[&server=<serverId>][&mode=next|shuffle]
  * plezy://play?content_id=plezy_<serverId>_<itemId>      (launcher shelf rows)
  * plezy://live?channel=<channel>[&server=<serverId>][&start=beginning|live]
+ * plezy://search[?query=<text>]
  * plezy://external-player/<result>/<session>?...           (external player return links)
  * ```
  *
@@ -37,14 +41,17 @@ sealed interface DeepLink {
     /** This link as a URL. Parsing the result yields an equal link. */
     fun toUrl(): String
 
-    /** `plezy://open`: bring the app forward, as [profile] when the link names one. */
-    data class Open(override val profile: String? = null) : DeepLink {
-        override fun toUrl(): String = url(OPEN, profileParam(profile))
+    /**
+     * `plezy://open`: bring the app forward, as [profile] when the link names one, and with a [target] show that title's
+     * page.
+     */
+    data class Open(override val profile: String? = null, val target: PlayTarget? = null) : DeepLink {
+        override fun toUrl(): String = url(OPEN, target?.params().orEmpty() + profileParam(profile))
     }
 
     /**
-     * `plezy://play`: play one title. [mode] is used when the target is a show or season; movies and episodes ignore
-     * it.
+     * `plezy://play`: play one title or playlist. [mode] is used when the target is a show, a season or a playlist;
+     * movies and episodes ignore it.
      */
     data class Play(val target: PlayTarget, val mode: PlayMode = PlayMode.NEXT, override val profile: String? = null) : DeepLink {
         override fun toUrl(): String = url(
@@ -82,6 +89,15 @@ sealed interface DeepLink {
     }
 
     /**
+     * `plezy://search`: show Search with [query] typed and searched, or empty and ready to type in without one. It only
+     * searches: it opens and plays none of what it finds. [query] is one line, as the search field holds it
+     * ([searchText]).
+     */
+    data class Search(val query: String? = null, override val profile: String? = null) : DeepLink {
+        override fun toUrl(): String = url(SEARCH, listOfNotNull(query?.let { "query" to it }) + profileParam(profile))
+    }
+
+    /**
      * `plezy://external-player/<result>/<session>`: an external player handing control back (x-callback-url). The
      * player appends its own query parameters, so the whole [url] is kept. It never names a profile.
      */
@@ -96,7 +112,14 @@ sealed interface DeepLink {
         private const val OPEN = "open"
         private const val PLAY = "play"
         private const val LIVE = "live"
+        private const val SEARCH = "search"
         private const val EXTERNAL_PLAYER = "external-player"
+
+        /** The longest text a search link may carry: every server is asked for it, and no title comes near it. */
+        private const val MAX_QUERY_LENGTH = 200
+
+        /** The parameters that name a title ([parseTarget]): an open link with any of them must name one whole. */
+        private val TITLE_PARAMS = listOf("content_id", "server", "id", "type", "tmdb", "tvdb", "imdb", "plex")
 
         /** [link] as a Plezy link, or null when it is not a well-formed one. */
         fun parse(link: String): DeepLink? {
@@ -113,12 +136,18 @@ sealed interface DeepLink {
             fun param(name: String): String? = params[name]?.trim()?.takeIf { it.isNotEmpty() }
             val profile = param("profile")
             return when (host) {
-                OPEN -> Open(profile)
+                OPEN -> parseOpen(::param, profile)
                 PLAY -> parsePlay(::param, profile)
                 LIVE -> parseLive(::param, profile)
+                SEARCH -> parseSearch(::param, profile)
                 EXTERNAL_PLAYER -> ExternalPlayerReturn(url)
                 else -> null
             }
+        }
+
+        private fun parseOpen(param: (String) -> String?, profile: String?): Open? {
+            if (TITLE_PARAMS.all { param(it) == null }) return Open(profile)
+            return Open(profile, parseTarget(param) ?: return null)
         }
 
         private fun parsePlay(param: (String) -> String?, profile: String?): Play? {
@@ -127,8 +156,14 @@ sealed interface DeepLink {
                 "shuffle" -> PlayMode.SHUFFLE
                 else -> return null
             }
-            val target = parseTarget(param) ?: return null
+            val target = parsePlaylist(param) ?: parseTarget(param) ?: return null
             return Play(target, mode, profile)
+        }
+
+        /** A playlist named by its title; with an `id` or without a title, null: [parseTarget] reads the rest. */
+        private fun parsePlaylist(param: (String) -> String?): PlayTarget.Playlist? {
+            if (param("type")?.lowercase() != "playlist" || param("id") != null) return null
+            return PlayTarget.Playlist(param("title") ?: return null, param("server")?.let(::ServerId))
         }
 
         private fun parseTarget(param: (String) -> String?): PlayTarget? {
@@ -175,6 +210,17 @@ sealed interface DeepLink {
             return Live(channel, param("server")?.let(::ServerId), start, profile)
         }
 
+        private fun parseSearch(param: (String) -> String?, profile: String?): Search? {
+            val text = searchText(param("query").orEmpty())
+            if (text.length > MAX_QUERY_LENGTH) return null
+            return Search(text.ifEmpty { null }, profile)
+        }
+
+        /** [text] as a search field can hold it: each run of spaces, line breaks and control characters is one space. */
+        private fun searchText(text: String): String =
+            text.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("")
+                .split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+
         private fun profileParam(profile: String?): List<Pair<String, String>> = listOfNotNull(profile?.let { "profile" to it })
 
         private fun url(host: String, params: List<Pair<String, String>>): String =
@@ -186,22 +232,28 @@ sealed interface DeepLink {
     }
 }
 
-/** How a link to a show or season picks what to play. */
+/** How a link to a show, a season or a playlist picks what to play. */
 enum class PlayMode {
-    /** The episode the viewer is on: the On Deck/Next Up episode, otherwise the first episode. */
+    /** The episode the viewer is on: the On Deck/Next Up episode, otherwise the first episode; a playlist from its top. */
     NEXT,
 
-    /** Every episode of the show in random order. */
+    /** Every episode of the show, or the whole playlist, in random order. */
     SHUFFLE,
 }
 
-/** What a [DeepLink.Play] names. */
+/** The title a [DeepLink.Play] plays or a [DeepLink.Open] shows. */
 sealed interface PlayTarget {
     fun params(): List<Pair<String, String>>
 
     /** One item on one server, of any backend. */
     data class Item(val serverId: ServerId, val itemId: String) : PlayTarget {
         override fun params(): List<Pair<String, String>> = listOf("server" to serverId.value, "id" to itemId)
+    }
+
+    /** The one playlist with this [title], ignoring case, on [serverId] or on any server. Only a play link names one. */
+    data class Playlist(val title: String, val serverId: ServerId? = null) : PlayTarget {
+        override fun params(): List<Pair<String, String>> =
+            listOfNotNull("type" to "playlist", "title" to title, serverId?.let { "server" to it.value })
     }
 
     /**

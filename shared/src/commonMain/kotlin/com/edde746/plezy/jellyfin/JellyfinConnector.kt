@@ -74,7 +74,7 @@ class JellyfinConnector(
             cache = cache,
             scope = scope,
             favorites = favorites,
-            codecs = codecs(),
+            codecs = codecs,
             specialsOrdering = specialsOrdering,
             onConnectionUpdated = events::onConnectionUpdated,
             onAllEndpointsExhausted = events::onAllEndpointsExhausted,

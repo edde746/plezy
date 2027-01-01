@@ -2731,6 +2731,7 @@
       "systemOutput": "システムのデフォルト",
       "audioNormalization": "音量の均一化",
       "audioChannels": "音声チャンネル",
+      "centerBoost": "センターチャンネルブースト",
       "on": "オン",
       "off": "オフ"
     },

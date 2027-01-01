@@ -73,13 +73,16 @@ internal val DETAIL_METADATA_QUERY: Map<String, Any?> =
 /** The same with the files checked: what playback and the file info read. */
 internal val FULL_METADATA_QUERY: Map<String, Any?> = DETAIL_METADATA_QUERY + ("checkFiles" to 1)
 
+/** The server looks for changes in the items' folders (a new sidecar subtitle or artwork) after answering. */
+private val BACKGROUND_FOLDER_REFRESH_QUERY: Map<String, Any?> = mapOf("asyncRefreshLocalMediaAgent" to 1)
+
 /**
- * A read by key answers at once, where the server otherwise first refreshes the items whose folder changed (a new
- * sidecar subtitle or artwork, and the analysis that comes with it), seconds or more on a slow disk: that refresh runs
- * after the answer, and the next read has what it found. A file never analysed is still analysed before the answer.
- * Servers that don't know the parameter ignore it.
+ * A read by key answers at once, where the server otherwise first refreshes the items whose folder changed and analyses
+ * the files it never analysed or analysed with an older version of itself, seconds or more on slow storage: that work
+ * runs after the answer, and the next read has what it found. A file never analysed comes without its duration and
+ * streams. Servers that don't know the parameters ignore them.
  */
-internal val BACKGROUND_REFRESH_QUERY: Map<String, Any?> = mapOf("asyncRefreshLocalMediaAgent" to 1)
+internal val BACKGROUND_REFRESH_QUERY: Map<String, Any?> = BACKGROUND_FOLDER_REFRESH_QUERY + ("asyncRefreshAnalysis" to 1)
 
 private fun isVideoHubItem(item: MediaItem) = item.kind in VIDEO_KINDS
 
@@ -325,8 +328,8 @@ private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHtt
 
 /**
  * The item's row, read from the server; with [backgroundRefresh] the server refreshes it after answering. An answer
- * whose media comes back unanalysed then is read again waiting for the server, so neither the caller nor the cache gets
- * a version without its duration and streams from it.
+ * whose media comes back unanalysed then is read again waiting for the analysis, and if that one does too, waiting for
+ * all of it, so neither the caller nor the cache gets a version without its duration and streams from it.
  */
 private suspend fun PlexClient.fetchMetadataWithImages(
     ratingKey: String,
@@ -343,9 +346,12 @@ private suspend fun PlexClient.fetchMetadataWithImages(
         cacheKey = endpoint,
         networkCall = {
             if (!backgroundRefresh) return@fetchWithCacheFallback http.get(endpoint, query, context.headers)
-            val response = http.get(endpoint, query + BACKGROUND_REFRESH_QUERY, context.headers)
-            val unanalysed = response.statusCode == 200 && hasUnanalysedMedia(response.data.mediaContainer()?.get("Metadata").firstObject())
-            if (unanalysed) http.get(endpoint, query, context.headers) else response
+            for (background in listOf(BACKGROUND_REFRESH_QUERY, BACKGROUND_FOLDER_REFRESH_QUERY)) {
+                val response = http.get(endpoint, query + background, context.headers)
+                val unanalysed = response.statusCode == 200 && hasUnanalysedMedia(response.data.mediaContainer()?.get("Metadata").firstObject())
+                if (!unanalysed) return@fetchWithCacheFallback response
+            }
+            http.get(endpoint, query, context.headers)
         },
         parseCache = { cached -> ItemWithOnDeck(metadataItemsFromCache(cached).firstOrNull(), null) },
         parseResponse = { response ->
@@ -379,7 +385,7 @@ internal suspend fun PlexClient.fetchItemsImpl(ids: List<String>): List<MediaIte
 
 /**
  * [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. With
- * [backgroundRefresh] the server's refresh of the item from its folder runs after the answer.
+ * [backgroundRefresh] the server refreshes the item from its folder and analyses it again after the answer.
  */
 internal suspend fun PlexClient.fetchItemWithOnDeckImpl(id: String, backgroundRefresh: Boolean): ItemWithOnDeck =
     lookupItem(id, includeOnDeck = true, cached = true, backgroundRefresh = backgroundRefresh)

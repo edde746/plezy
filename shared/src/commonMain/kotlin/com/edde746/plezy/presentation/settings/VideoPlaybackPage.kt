@@ -396,7 +396,7 @@ internal class VideoPlaybackPage(
         private val BUFFER_SIZES = listOf(64, 128, 256, 512, 1024)
 
         private const val H264 = "h264"
-        private val CODECS = listOf("av1" to "AV1", "hevc" to "HEVC", H264 to "H.264")
+        private val CODECS = listOf("av1" to "AV1", "hevc" to "HEVC", H264 to "H.264", "vc1" to "VC-1")
 
         private val READ: List<DeviceSetting<*>> = listOf(
             AppSettings.useExternalPlayer, AppSettings.selectedExternalPlayer,

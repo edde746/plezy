@@ -56,7 +56,7 @@ internal class PlaybackFixture(
         server.connection(dialect).copy(accessToken = accessToken, baseUrl = baseUrl),
         server.http,
         JellyfinDeviceIdentity("Plezy Linux", "Test Box", "1.2.3", "dev-1"),
-        codecs,
+        { codecs },
         server.store,
     )
     val cached = mutableMapOf<String, MediaItem>()
@@ -204,6 +204,17 @@ class JellyfinPlaybackTest {
         val hevcOnly = profileFor(hevc = true, av1 = false)
         assertEquals("hevc,h264", hevcOnly.firstCodecs("TranscodingProfiles"))
         assertEquals("hevc,h264,h265,vp8,vp9,mpeg4,mpeg2video,mpeg1video,vc1,wmv3,msmpeg4v3,theora", hevcOnly.firstCodecs("DirectPlayProfiles"))
+    }
+
+    @Test fun aRefusedVc1IsNotAdvertisedForDirectPlay() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val f = PlaybackFixture(dialect, codecs = VideoCodecSupport(refused = listOf("vc1")))
+            f.server.handler = { ok("""{"MediaSources":[]}""") }
+            f.playback.getPlaybackInfo("item-1")
+            val body = f.server.requests.single().json()
+            assertEquals("hevc,h264,h265,vp8,vp9,av1,mpeg4,mpeg2video,mpeg1video,wmv3,msmpeg4v3,theora", body.firstCodecs("DirectPlayProfiles"))
+            assertFalse("vc1" in body.firstCodecs("TranscodingProfiles"))
+        }
     }
 
     @Test fun embyNeverLeadsTheTranscodeListWithAv1() = runTest {

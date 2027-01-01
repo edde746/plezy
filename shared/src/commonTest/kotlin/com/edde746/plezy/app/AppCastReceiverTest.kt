@@ -13,6 +13,7 @@ import com.edde746.plezy.cast.CastState
 import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.memoryConnection
 import com.edde746.plezy.cast.senderHandshake
+import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
@@ -448,6 +449,27 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a linked senders Pause shows the hidden controls and its Play leaves them to hide`() = runTest {
+        with(casting("movie-1")) {
+            val store = assertNotNull(app.player.value).store
+            engine.play(100.0)
+            store.dispatch(PlayerCommand.HideControls)
+            runCurrent()
+            assertFalse(store.state.value.controlsVisible)
+
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            assertTrue(store.state.value.controlsVisible, "whoever watches sees that it is paused")
+
+            store.dispatch(PlayerCommand.HideControls)
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused)
+            assertFalse(store.state.value.controlsVisible)
+            app.close()
+        }
+    }
+
+    @Test
     fun `a linked senders Next plays the next episode on a phone in the background`() = runTest {
         with(casting("episode-1")) {
             graph.setForeground(false)
@@ -507,6 +529,23 @@ class AppCastReceiverTest {
             assertEquals(0.0, engine.state.positionSeconds)
             startsByItself(this)
             assertTrue(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Previous opens the episode before one opened directly held on a phone in the background`() = runTest {
+        with(casting("episode-2")) {
+            engine.play(2.0)
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Previous)
+            engine.open(600.0)
+            runCurrent()
+            assertEquals("episode-1", (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value?.item?.id)
+            assertTrue(engine.state.paused, "it might have been a restart")
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused, "the sender's Play")
             app.close()
         }
     }

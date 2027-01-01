@@ -916,9 +916,19 @@ class JellyfinBrowseTest {
         assertEquals(listOf("season-1"), seasons.map { it.id })
         val req = server.requests.single()
         assertEquals(
-            mapOf("userId" to "user-1", "Fields" to JellyfinCore.BROWSE_FIELDS, "EnableImageTypes" to "Primary,Backdrop,Logo", "ImageTypeLimit" to "3"),
+            mapOf("userId" to "user-1", "IsMissing" to "false", "Fields" to JellyfinCore.BROWSE_FIELDS, "EnableImageTypes" to "Primary,Backdrop,Logo", "ImageTypeLimit" to "3"),
             req.query,
         )
+    }
+
+    @Test
+    fun aSeriesWithOnlyMissingSeasonsHasNone() = runTest {
+        val (browse, _) = browse()
+        val missing = page(listOf("""{"Id":"season-1","Type":"Season","Name":"Season 1","IndexNumber":1,"LocationType":"Virtual"}"""))
+        server.handler = { req -> if (req.query["IsMissing"] == "false") page(emptyList()) else missing }
+
+        assertTrue(browse.fetchChildren("show-1").isEmpty())
+        assertTrue(browse.fetchChildrenPage("show-1").items.isEmpty())
     }
 
     @Test
@@ -995,6 +1005,7 @@ class JellyfinBrowseTest {
         assertEquals("20", seasons["StartIndex"])
         assertEquals("10", seasons["Limit"])
         assertEquals("true", seasons["EnableTotalRecordCount"])
+        assertEquals("false", seasons["IsMissing"])
         val query = server.requests.single { it.path == "/Items" }.query
         assertEquals("season-1", query["ParentId"])
         assertEquals("20", query["StartIndex"])

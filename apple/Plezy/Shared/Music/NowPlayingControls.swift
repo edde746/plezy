@@ -189,7 +189,8 @@ struct MusicSleepTimerMenu: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(SurfaceButtonStyle(fill: selected == 0 ? .clear : ToggleDisc.fill, radius: (size + 22) * unit / 2))
+        .buttonStyle(SurfaceStyle(fill: selected == 0 ? .clear : ToggleDisc.fill, radius: (size + 22) * unit / 2))
+        .arrowFocusable()
         #if os(macOS)
         .tooltip(T.shared.music.sleepTimer)
         #endif

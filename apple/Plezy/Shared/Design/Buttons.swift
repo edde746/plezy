@@ -107,7 +107,7 @@ extension View {
     /// on iOS and tvOS; on the Mac, whose form draws a button as a push button, a plain one.
     func formRowButtonStyle() -> some View {
         #if os(macOS)
-        buttonStyle(.plain)
+        arrowFocusButton().buttonStyle(.plain)
         #else
         self
         #endif
@@ -215,10 +215,11 @@ private struct GlassButtonStyle: ViewModifier {
             content.buttonStyle(.bordered)
         }
         #elseif os(macOS)
+        let button = content.arrowFocusButton()
         if #available(macOS 26, *) {
-            content.buttonStyle(.glass).tint(Color?.none).hoverHighlight(Capsule())
+            button.buttonStyle(.glass).tint(Color?.none).hoverHighlight(Capsule())
         } else {
-            content.buttonStyle(.bordered)
+            button.buttonStyle(.bordered)
         }
         #else
         if #available(tvOS 26, *), colorScheme != .light {
@@ -294,10 +295,10 @@ private struct RoundGlassControl: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        if shape == .capsule {
-            content.glassCapsule()
+        if menu {
+            glass(content).arrowFocusable()
         } else {
-            content.glassCircle()
+            glass(content.arrowFocusButton())
         }
         #elseif os(iOS)
         if shape == .capsule {
@@ -320,6 +321,15 @@ private struct RoundGlassControl: ViewModifier {
 
     #if os(tvOS)
     @Environment(\.collapsedLabelLine) private var labelLine
+    #elseif os(macOS)
+    @ViewBuilder
+    private func glass(_ control: some View) -> some View {
+        if shape == .capsule {
+            control.glassCapsule().arrowFocusShape(Capsule())
+        } else {
+            control.glassCircle().arrowFocusShape(Circle())
+        }
+    }
     #endif
 }
 
@@ -552,10 +562,11 @@ private struct ProminenceStyle: ViewModifier {
             content.buttonStyle(.borderedProminent)
         }
         #else
+        let button = content.arrowFocusButton()
         if #available(macOS 26, *) {
-            content.buttonStyle(.glassProminent).hoverHighlight(Capsule())
+            button.buttonStyle(.glassProminent).hoverHighlight(Capsule())
         } else {
-            content.buttonStyle(.borderedProminent)
+            button.buttonStyle(.borderedProminent)
         }
         #endif
     }

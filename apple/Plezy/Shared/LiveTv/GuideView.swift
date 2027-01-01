@@ -666,6 +666,7 @@ struct GuideHeaderTimeNavigation: View {
         #if os(tvOS)
         .roundGlassControl()
         #else
+        .arrowFocusButton()
         .headerGlassCapsule()
         .fixedSize()
         #endif

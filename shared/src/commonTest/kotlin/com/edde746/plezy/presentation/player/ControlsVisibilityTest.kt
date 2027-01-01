@@ -5,11 +5,13 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
+import com.edde746.plezy.input.KeySource
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.playback.PlaybackFailure
 import dev.edde746.mpv.engine.Chapter
 import dev.edde746.mpv.engine.EngineError
+import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,15 +85,221 @@ class ControlsVisibilityTest {
         assertFalse(state.controlsVisible)
     }
 
-    @Test
-    fun aPauseFromElsewhereBringsTheControlsUp() = playerTest(InputProfile.TV) {
+    /** Playing with the controls gone by themselves. */
+    private fun PlayerHarness.playingHidden() {
         playing()
         advance(10.seconds)
         assertFalse(state.controlsVisible)
+    }
+
+    /** The viewer's own pause and play with the controls hidden only flash their symbol: the paused picture stays clear. */
+    @Test
+    fun theViewersPauseAndPlayLeaveHiddenControlsHidden() {
+        val ways = listOf<Triple<String, InputProfile, PlayerHarness.() -> Unit>>(
+            Triple("Space", InputProfile.DESKTOP) { press(InputKey.SPACE) },
+            Triple("a keyboard's media key", InputProfile.DESKTOP) { press(InputKey.MEDIA_PLAY_PAUSE) },
+            Triple("a click on the video", InputProfile.DESKTOP) { input(InputEvent.Click(x = 0.5f)) },
+            Triple("a remote's Play/Pause", InputProfile.TV) {
+                input(InputEvent.KeyDown(InputKey.MEDIA_PLAY_PAUSE, source = KeySource.REMOTE))
+                input(InputEvent.KeyUp(InputKey.MEDIA_PLAY_PAUSE))
+            },
+            Triple("a headset's key", InputProfile.TOUCH) { press(InputKey.MEDIA_PLAY_PAUSE) },
+            Triple("a tap in the middle", InputProfile.TOUCH) { loneTap(CENTRE) },
+            Triple("two fingers", InputProfile.TOUCH) { twoFingerTap() },
+            Triple("a command (the Mac's menu, Magic Tap)", InputProfile.DESKTOP) { dispatch(PlayerCommand.TogglePause) },
+        )
+        for ((name, profile, act) in ways) playerTest(profile) {
+            playingHidden()
+            act()
+            assertTrue(state.paused, name)
+            assertFalse(state.controlsVisible, "$name pauses under hidden controls")
+            assertEquals(TransportFlash(paused = true, serial = 1), state.transportFlash, name)
+            advance(30.seconds)
+            assertFalse(state.controlsVisible, "$name: still hidden while paused")
+            assertNull(state.transportFlash, name)
+            assertFalse(state.keepAwake, name)
+
+            act()
+            assertFalse(state.paused, name)
+            assertFalse(state.controlsVisible, "$name plays on under hidden controls")
+            assertEquals(TransportFlash(paused = false, serial = 2), state.transportFlash, name)
+        }
+    }
+
+    @Test
+    fun aPauseThatIsntTheViewersBringsTheControlsUp() {
+        val ways = listOf<Pair<String, PlayerHarness.() -> Unit>>(
+            "the engine" to { engineState { it.copy(paused = true) } },
+            "the system" to { dispatch(PlayerCommand.SystemPause) },
+            "the app going to the background" to { store.pauseForBackground() },
+            "the sleep timer" to {
+                dispatch(PlayerCommand.SetSleepTimer(1))
+                advance(1.minutes + SleepTimer.STILL_WATCHING_SECONDS.seconds + 1.seconds)
+            },
+            "someone else in the room" to {
+                store.attachWatch(FakeWatch(canControl = true, canChangeEpisode = false).also { it.routesControls = true })
+                start { store.watchPlayer.pause() }
+            },
+        )
+        for ((name, pause) in ways) playerTest(InputProfile.TV) {
+            playingHidden()
+            pause()
+            assertTrue(state.paused, name)
+            assertTrue(state.controlsVisible, "$name paused it")
+            advance(30.seconds)
+            assertTrue(state.controlsVisible, "$name: they stay while paused")
+        }
+    }
+
+    /** In a room the viewer's pause lands once the room pauses this player: theirs stays hidden, the next one's shows. */
+    @Test
+    fun inARoomOnlyTheViewersOwnPauseLeavesTheControlsHidden() = playerTest(InputProfile.TV) {
+        val watch = FakeWatch(canControl = true, canChangeEpisode = false)
+        store.attachWatch(watch)
+        watch.routesControls = true
+        playingHidden()
+        press(InputKey.MEDIA_PLAY_PAUSE)
+        assertEquals(listOf("pause"), watch.presses)
+        assertFalse(state.paused, "the room hasn't paused it yet")
+        start { store.watchPlayer.pause() }
+        assertTrue(state.paused)
+        assertFalse(state.controlsVisible)
+
+        press(InputKey.MEDIA_PLAY)
+        start { store.watchPlayer.play() }
+        assertFalse(state.controlsVisible)
+        start { store.watchPlayer.pause() }
+        assertTrue(state.controlsVisible, "someone else paused it")
+    }
+
+    /** The room never answers the viewer's pause: the next one, which isn't theirs, shows the controls. */
+    @Test
+    fun aPauseTheRoomNeverAnsweredHidesNoOther() {
+        val others = listOf<Pair<String, PlayerHarness.(FakeWatch) -> Unit>>(
+            "the app going to the background" to { store.pauseForBackground() },
+            "the system, the room answering it" to {
+                dispatch(PlayerCommand.SystemPause)
+                start { store.watchPlayer.pause() }
+            },
+            "a car that forbids video" to {
+                host.playbackAllowed = false
+                store.onPlaybackAllowedChanged()
+                start { store.watchPlayer.pause() }
+            },
+            "the system, after the room is gone" to { watch ->
+                watch.routesControls = false
+                watch.state.value = null
+                advance(1.milliseconds)
+                dispatch(PlayerCommand.SystemPause)
+            },
+            "someone else, after a reconnection" to { watch ->
+                watch.state.update { it?.copy(reconnecting = "Reconnecting…") }
+                advance(1.milliseconds)
+                watch.state.update { it?.copy(reconnecting = null) }
+                advance(1.milliseconds)
+                start { store.watchPlayer.pause() }
+            },
+        )
+        for ((name, pause) in others) playerTest(InputProfile.TV) {
+            val watch = FakeWatch(canControl = true, canChangeEpisode = false)
+            store.attachWatch(watch)
+            watch.routesControls = true
+            playingHidden()
+            press(InputKey.MEDIA_PAUSE)
+            assertFalse(state.paused, name)
+            pause(watch)
+            assertTrue(state.paused, name)
+            assertTrue(state.controlsVisible, "$name paused it")
+        }
+    }
+
+    /** Pressed twice before the engine reports either: its late reports of both leave the controls hidden too. */
+    @Test
+    fun aQuickPauseAndPlayLeaveTheControlsHiddenAsTheEngineCatchesUp() = playerTest {
+        playingHidden()
+        engine.echo = false
+        press(InputKey.SPACE)
+        press(InputKey.SPACE)
         engineState { it.copy(paused = true) }
-        assertTrue(state.controlsVisible, "a media key, a room or a cast sender paused it")
-        advance(30.seconds)
+        assertFalse(state.controlsVisible)
+        engineState { it.copy(paused = false) }
+        assertFalse(state.controlsVisible)
+
+        engine.echo = true
+        press(InputKey.SPACE)
+        advance(5.seconds)
+        engine.echo = false
+        press(InputKey.SPACE)
+        press(InputKey.SPACE)
+        engineState { it.copy(paused = false) }
+        engineState { it.copy(paused = true) }
+        assertTrue(state.paused)
+        advance(5.seconds)
+        assertFalse(state.controlsVisible)
+
+        engine.echo = true
+        press(InputKey.SPACE)
+        dispatch(PlayerCommand.SystemPause)
+        assertTrue(state.controlsVisible, "the system's pause right after the viewer's play")
+    }
+
+    /** Paused as it opened, a file that never came: the next one's pause by the system shows the controls. */
+    @Test
+    fun aPauseOfAFileThatFailedHidesNoOther() = playerTest(InputProfile.TV) {
+        press(InputKey.MEDIA_PAUSE)
+        sessionInfo { it.copy(failure = PlaybackFailure.Engine(EngineError("HTTP error 404", httpStatus = 404))) }
+        sessionInfo { it.copy(failure = null) }
+        dispatch(PlayerCommand.HideControls)
+        engineState { it.copy(loaded = true, durationSeconds = 600.0, paused = true) }
         assertTrue(state.controlsVisible)
+    }
+
+    /** What the viewer's hidden pause leaves for later: the next pause that isn't theirs shows the controls, and so does the end. */
+    @Test
+    fun aHiddenPauseIsForItselfAlone() = playerTest(InputProfile.TV) {
+        playingHidden()
+        press(InputKey.MEDIA_PAUSE)
+        press(InputKey.MEDIA_PAUSE)
+        press(InputKey.MEDIA_PLAY)
+        dispatch(PlayerCommand.SystemPause)
+        assertTrue(state.controlsVisible, "the system paused it")
+
+        dispatch(PlayerCommand.HideControls)
+        press(InputKey.MEDIA_PLAY)
+        press(InputKey.MEDIA_PAUSE)
+        assertFalse(state.controlsVisible)
+        engineState { it.copy(eof = true) }
+        assertTrue(state.controlsVisible, "the end of the file")
+    }
+
+    /** Paused while it opens, the file comes up paused, its picture clear. */
+    @Test
+    fun aPauseWhileTheFileOpensLeavesTheControlsHiddenOnceItIsThere() = playerTest(InputProfile.TV) {
+        press(InputKey.MEDIA_PAUSE)
+        engineState { it.copy(loaded = true, durationSeconds = 600.0, paused = true) }
+        assertEquals(PlaybackStatus.PAUSED, state.status)
+        assertFalse(state.controlsVisible)
+    }
+
+    /** Over the paused picture what brings the controls up while playing still does, and they stay. */
+    @Test
+    fun pausedUnderHiddenControlsTheUsualInputsBringThemUp() {
+        val ways = listOf<Triple<String, InputProfile, PlayerHarness.() -> Unit>>(
+            Triple("the mouse", InputProfile.DESKTOP) { input(InputEvent.PointerMove) },
+            Triple("Tab", InputProfile.DESKTOP) { press(InputKey.TAB) },
+            Triple("a remote's Select", InputProfile.TV) { input(InputEvent.KeyDown(InputKey.SELECT, source = KeySource.REMOTE)) },
+            Triple("a remote's Up", InputProfile.TV) { input(InputEvent.KeyDown(InputKey.UP, source = KeySource.REMOTE)) },
+            Triple("a tap in a skip zone", InputProfile.TOUCH) { loneTap(FORWARD) },
+        )
+        for ((name, profile, show) in ways) playerTest(profile) {
+            playingHidden()
+            press(InputKey.MEDIA_PAUSE)
+            show()
+            assertTrue(state.controlsVisible, name)
+            assertTrue(state.paused, name)
+            advance(30.seconds)
+            assertTrue(state.controlsVisible, "$name: they stay while paused")
+        }
     }
 
     @Test

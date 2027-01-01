@@ -167,6 +167,61 @@ class JellyfinExternalIdLookupTest {
         }
     }
 
+    // findByExternalIdsAlone.
+
+    /** A library of [rows], newest first, that ignores a provider id asked for, as Jellyfin does, and serves pages and `Ids`. */
+    private fun library(request: RecordedRequest, rows: List<String>): FakeResponse {
+        request.query["Ids"]?.split(",")?.let { ids -> return items(*rows.filter { row -> ids.any { """"Id":"$it"""" in row } }.toTypedArray()) }
+        val start = request.query.getValue("StartIndex").toInt()
+        return items(*rows.drop(start).take(request.query.getValue("Limit").toInt()).toTypedArray())
+    }
+
+    @Test
+    fun `without a title the librarys own ids find the copies though the server ignores the ids asked for`() = runTest {
+        val rows = listOf(movie("other", 1), movie("movie-4k", 603), movie("movie-hd", 603), """{"Id":"bare","Type":"Movie","Name":"Bare"}""")
+        val server = testServer { library(it, rows) }
+
+        val matches = lookup(server.core(), mapOf("movie-hd" to ("library-hd" to "Movies")))
+            .findByExternalIdsAlone(ExternalIds(imdb = "tt0133093", tmdb = 603), MediaKind.MOVIE)!!
+
+        assertEquals(listOf("movie-4k" to null, "movie-hd" to "Movies"), matches.map { it.id to it.libraryTitle })
+        val read = server.requests.first().query
+        assertEquals("Movie", read["IncludeItemTypes"])
+        assertEquals("imdb.tt0133093,tmdb.603", read["AnyProviderIdEquals"])
+        assertEquals("ProviderIds", read["Fields"])
+        for (off in listOf("EnableImages", "EnableUserData", "EnableTotalRecordCount")) assertEquals("false", read[off], off)
+    }
+
+    @Test
+    fun `without a title a match on the second page is found and no later page is read`() = runTest {
+        val rows = List(2500) { movie("movie-$it", it) }
+        val server = testServer { library(it, rows) }
+
+        val matches = lookup(server.core()).findByExternalIdsAlone(ExternalIds(tmdb = 1700), MediaKind.MOVIE)!!
+
+        assertEquals("movie-1700", matches.single().id)
+        assertEquals(listOf("0", "1000", null), server.requests.map { it.query["StartIndex"] })
+    }
+
+    @Test
+    fun `without a title one no row has is not found once the library is read`() = runTest {
+        val rows = List(1000) { series("series-$it", it) }
+        val server = testServer { library(it, rows) }
+
+        assertEquals(emptyList(), lookup(server.core()).findByExternalIdsAlone(ExternalIds(tmdb = 5000), MediaKind.SHOW))
+        assertEquals(listOf("0", "1000"), server.requests.map { it.query["StartIndex"] })
+    }
+
+    @Test
+    fun `without a title it cannot run on no catalog id or another kind`() = runTest {
+        val server = testServer()
+        val lookup = lookup(server.core())
+
+        assertNull(lookup.findByExternalIdsAlone(ExternalIds(), MediaKind.MOVIE))
+        assertNull(lookup.findByExternalIdsAlone(ExternalIds(tmdb = 603), MediaKind.EPISODE))
+        assertEquals(emptyList(), server.requests)
+    }
+
     // fetchExternalIds.
 
     @Test

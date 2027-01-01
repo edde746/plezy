@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.Dispatchers
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import kotlin.concurrent.thread
@@ -138,7 +139,7 @@ class SwitchCoverTest {
 
     /** Runs [test] with a server on a local port that takes connections and never answers; it goes after. */
     private fun silentServer(test: (port: Int) -> Unit) {
-        ServerSocket(0).use { silent ->
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { silent ->
             val held = java.util.Collections.synchronizedList(mutableListOf<Socket>())
             thread(isDaemon = true) { runCatching { while (true) held += silent.accept() } }
             try {

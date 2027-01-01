@@ -208,13 +208,16 @@ struct DetailEpisodesSection: View {
         .accessibilityIdentifier("detail.episodes")
         #if os(macOS)
         .onChange(of: state.initialFocus?.episodeId, initial: true) { _, id in
-            if id != nil, NSApp.isFullKeyboardAccessEnabled { keyboard = true }
+            if id != nil, KeyFocus.shared.active { keyboard = true }
         }
         .onChange(of: focus.wrappedValue) { _, key in
             if key == Self.entry {
                 enter()
             } else if keyboard, !entering, !Self.inList(key) {
-                keyboard = false
+                // Nothing has it for a moment as the arrows move it from row to row (`ArrowFocusable`).
+                DispatchQueue.main.async {
+                    if !entering, !Self.inList(focus.wrappedValue) { keyboard = false }
+                }
             }
         }
         #endif
@@ -286,10 +289,10 @@ struct DetailEpisodesSection: View {
     }
 
     /// Where the keyboard comes into the list while its rows aren't buttons: a point at its top, in the key view loop
-    /// with the system's keyboard navigation on, as the first row is with it on.
+    /// while buttons are (`KeyFocus`), as the first row is with it on.
     @ViewBuilder
     private var keyboardEntry: some View {
-        if !keyboard, NSApp.isFullKeyboardAccessEnabled {
+        if !keyboard, KeyFocus.shared.active {
             Color.clear
                 .frame(height: 1)
                 .focusable()
@@ -306,6 +309,8 @@ struct DetailEpisodesSection: View {
         entering = true
         keyboard = true
         DispatchQueue.main.async {
+            // The new buttons first join the key view loop, where the arrows go on from.
+            NSApp.keyWindow?.recalculateKeyViewLoop()
             focus.wrappedValue = "ep/\(shown.id)"
             entering = false
         }

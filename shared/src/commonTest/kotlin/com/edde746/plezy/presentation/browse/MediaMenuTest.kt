@@ -57,6 +57,7 @@ import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.ToggleOfflineMode
+import com.edde746.plezy.servers.RecordingBackend
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.servers.watchActions
@@ -2088,6 +2089,31 @@ class MediaMenuTest {
         assertEquals(listOf(LibraryRefreshType.COLLECTIONS, LibraryRefreshType.COLLECTIONS), changes)
     }
 
+    @Test
+    fun aDownloadsMarkGoesToItsServerAtOnceAndWaitsForOneThatIsAway() = runTest {
+        val server = RecordingBackend("plex", BackendKind.PLEX)
+        clients.register(server)
+        val menu = menu()
+        val item = episode.copy(serverId = "plex")
+        fun mark() {
+            menu.opened(item, MenuPlace(offline = true))
+            menu.select(WATCH)
+            advanceUntilIdle()
+        }
+
+        // The app counts as offline while another server is all that is away: the download's own decides.
+        offlineMode.isOffline.value = true
+        mark()
+        assertEquals(listOf("ep-2"), server.watched)
+        assertEquals(T.messages.markedAsWatched, menu.message.value?.text)
+
+        clients.register(server, online = false)
+        offlineMode.isOffline.value = false
+        mark()
+        assertEquals(listOf("ep-2"), server.watched)
+        assertEquals(T.messages.markedAsWatchedOffline, menu.message.value?.text)
+    }
+
     private fun TestScope.menu(
         providers: List<MenuEntryProvider> = emptyList(),
         launchQueue: (QueueLaunch) -> PlayQueueLaunch = { throw AssertionError("no queue launch expected") },
@@ -2109,7 +2135,7 @@ class MediaMenuTest {
             hasMultipleProfiles = { multipleProfiles },
             fresh = watchState::apply,
             watchStateChanges = watchState.changes,
-            watchActions = watchActions(notifier, clients, offlineMode),
+            watchActions = watchActions(notifier, clients, offlineMode, profileId = "p"),
             deletions = deletions,
             libraryRefresh = refresh,
             removals = removals,

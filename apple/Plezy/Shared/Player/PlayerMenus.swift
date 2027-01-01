@@ -164,8 +164,8 @@ struct PlayerMenuContent {
         // An option's page; the options themselves, the delays, the version and quality, the file info, the subtitle
         // search, the chapters, the queue and the room panel list apart (`PlayerOptionsButton`, the delay popovers, the
         // TV panel, `PlayerSheets`).
-        case .options, .speed, .customSpeed, .videoFit, .zoom, .shaders, .sleepTimer, .audioChannels, .audioOutput, .subtitleDelay,
-             .audioDelay, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo, .chapters, .queue, .contentStrip,
+        case .options, .speed, .customSpeed, .videoFit, .zoom, .shaders, .sleepTimer, .audioChannels, .centerBoost, .audioOutput,
+             .subtitleDelay, .audioDelay, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo, .chapters, .queue, .contentStrip,
              .dolbyVisionConversion, .httpStatus:
             entries = state.openOption.map { Self.choices($0.choices, store: store) } ?? []
         }
@@ -214,7 +214,7 @@ extension PlayerMenu {
         case .audio: .audioDelay
         case .subtitles: .subtitleDelay
         case .speed, .customSpeed, .subtitleDelay, .audioDelay, .options, .videoFit, .zoom,
-             .shaders, .sleepTimer, .audioChannels, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions,
+             .shaders, .sleepTimer, .audioChannels, .centerBoost, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions,
              .fileInfo, .chapters, .queue, .contentStrip, .dolbyVisionConversion, .httpStatus:
             nil
         }
@@ -228,7 +228,7 @@ extension PlayerMenu {
              .contentStrip:
             false
         case .audio, .subtitles, .speed, .options, .videoFit, .zoom, .shaders,
-             .sleepTimer, .audioChannels, .audioOutput, .versions, .dolbyVisionConversion, .httpStatus:
+             .sleepTimer, .audioChannels, .centerBoost, .audioOutput, .versions, .dolbyVisionConversion, .httpStatus:
             true
         }
     }
@@ -247,6 +247,7 @@ extension PlayerOptionId {
         case .audioOutput: "hifispeaker"
         case .audioNormalization: "waveform"
         case .audioChannels: "speaker.wave.3"
+        case .centerBoost: "person.wave.2"
         case .speed: "gauge.with.dots.needle.67percent"
         case .versions: "slider.horizontal.3"
         case .hdr, .hdrToneMapping: "sun.max"

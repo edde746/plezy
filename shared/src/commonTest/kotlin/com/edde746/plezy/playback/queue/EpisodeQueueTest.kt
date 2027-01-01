@@ -554,6 +554,28 @@ class EpisodeQueueTest {
     }
 
     @Test
+    fun serverOrderOnPlexFindsTheEpisodeBeforeTheOnePlayedOnlyWhenAsked() = runTest {
+        // Specials after the seasons, as the lists and downloads have them.
+        for ((opened, before) in listOf("s1e10" to "s1e9", "s1e13" to "s1e12", "s0e1" to "s1e14")) {
+            playback.clearShuffle()
+            val queue = queue(recordedShowServer(SpecialsOrdering.RESPECT_SERVER))
+            val item = plexShowEpisode(opened)
+            queue.play(item)
+            assertTrue(queue.mayHaveEarlier(item), opened)
+            assertEquals(before, queue.earlierEpisode(item)?.id, opened)
+        }
+    }
+
+    @Test
+    fun airDateOnPlexHasNothingBeforeItsQueuesFirst() = runTest {
+        val queue = queue(recordedShowServer(SpecialsOrdering.AIR_DATE))
+        val first = plexShowEpisode(recordedAllLeavesQueue.first())
+
+        assertNull(queue.play(first).previous)
+        assertFalse(queue.mayHaveEarlier(first))
+    }
+
+    @Test
     fun airDateOnPlexPlaysTheShowsAllLeavesQueue() = runTest {
         val queue = queue(recordedShowServer(SpecialsOrdering.AIR_DATE))
 
@@ -728,6 +750,18 @@ class EpisodeQueueTest {
         queue.primeNext(jfMovie("other"))
 
         assertEquals(listOf("fetchItem:next", "fetchItem:other"), client.calls)
+    }
+
+    @Test
+    fun theEarlierEpisodeLooksAtTheFilePlayingOnly() = runTest {
+        // Episode 2 has a file of its own and one it shares with episode 1.
+        fun version(part: String, file: String) = MediaVersion("v-$part", parts = listOf(MediaPart(part, file = file)))
+        val e1 = jfEpisode("e1", "show").copy(mediaVersions = listOf(version("p1", "/e1-e2.mkv")))
+        val e2 = jfEpisode("e2", "show").copy(mediaVersions = listOf(version("p1", "/e1-e2.mkv"), version("p2", "/e2.mkv")))
+        val queue = queue(SeriesBackend(seriesEpisodes = listOf(e1, e2)))
+
+        assertSame(e1, queue.earlierEpisode(e2, playedPartId = "p2"))
+        assertNull(queue.earlierEpisode(e2, playedPartId = "p1"))
     }
 
     // Downloads (the offline path).

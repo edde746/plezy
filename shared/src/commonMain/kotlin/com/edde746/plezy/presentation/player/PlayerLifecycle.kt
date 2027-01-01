@@ -128,8 +128,9 @@ internal class PlayerLifecycle(
             PlayerCommand.Pause -> false
             PlayerCommand.TogglePause -> ui.paused
             PlayerCommand.NextEpisode if ui.episodes?.next == true || info.live && info.nextEpisode != null -> true
-            // Past the first seconds Previous only goes back to the start.
-            PlayerCommand.PreviousEpisode if ui.episodes?.let { it.previous && !it.previousRestarts } == true || info.live && info.hasPreviousEpisode -> true
+            // Past the first seconds Previous only goes back to the start, as it may where the episode before is still to be
+            // looked up: that one then opens held, and plays on the return.
+            PlayerCommand.PreviousEpisode if !info.mayHaveEarlier && ui.episodes?.let { it.previous && !it.previousRestarts } == true || info.live && info.hasPreviousEpisode -> true
             else -> return
         }
         wasPlaying = false

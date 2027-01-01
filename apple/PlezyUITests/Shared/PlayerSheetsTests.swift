@@ -55,6 +55,98 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #endif
     }
 
+    /// With the audio mixed to stereo the audio menu offers the center channel's boost after Audio channels, 0 to 12 dB,
+    /// and a pick reaches mpv's mix (-3 dB plus the boost) at once and shows there once the menu opens again.
+    func testAudioMenuOffersTheCenterBoost() throws {
+        try openPlayer(settings: ["audio_channel_limit=stereo"])
+        raiseControls()
+        activate("player.audio")
+        #if os(tvOS)
+        let boost = require("player.option.centerBoost", timeout: 5, "the audio card holds Center Channel Boost")
+        func focusBoost() {
+            for _ in 0..<20 where !boost.hasFocus { XCUIRemote.shared.press(.down) }
+            // The focus look's animation ends before the shot.
+            sleep(1)
+        }
+        focusBoost()
+        shot("center boost row")
+        XCUIRemote.shared.press(.select)
+        if !waitUntil(5, { self.element("player.menu.item.0").label.hasPrefix("0 dB") }) { fail("the page doesn't start at 0 dB") }
+        for _ in 0..<6 { XCUIRemote.shared.press(.down) }
+        if !waitUntil(3, { self.element("player.menu.item.6").hasFocus }) { fail("Down doesn't reach 6 dB") }
+        sleep(1)
+        shot("center boost page")
+        XCUIRemote.shared.press(.select)
+        requireBoostInTheMix()
+        raiseControls()
+        activate("player.audio")
+        focusBoost()
+        if !boost.label.contains("6 dB"), (boost.value as? String)?.contains("6 dB") != true { fail("the row reads '\(boost.label)' after picking 6 dB") }
+        shot("center boost picked")
+        dismissMenu()
+        #else
+        shotOfMenu("center boost row")
+        open(entry("Center Channel Boost", "the audio menu holds Center Channel Boost"))
+        shotOfMenu("center boost page")
+        pick(entry("6 dB", "the boost offers 6 dB"))
+        requireBoostInTheMix()
+        raiseControls()
+        activate("player.audio")
+        let boost = entry("Center Channel Boost", "the audio menu holds Center Channel Boost")
+        #if os(iOS)
+        // A Mac menu's tree carries neither the row's value nor the check: its shot shows them.
+        if !boost.label.contains("6 dB") { fail("the row reads '\(boost.label)' after picking 6 dB") }
+        #endif
+        open(boost)
+        shotOfMenu("center boost picked")
+        _ = entry("12 dB", "the boost goes to 12 dB")
+        dismissMenu()
+        #endif
+    }
+
+    /// mpv mixes the center channel at 6 dB over its own -3 dB.
+    private func requireBoostInTheMix() {
+        let mix = { self.engineSetting("audio-swresample-o") }
+        if !waitUntil(5, { mix() == "center_mix_level=1.4125" }) { fail("picking 6 dB mixes with '\(mix())'") }
+    }
+
+    /// Previous and Next show with an episode either way (Weather Loop's Part 33, amid its season) and not with nothing
+    /// to play: a movie alone (Codec Numbered Chapters), a show of one episode (Bars and Tone Live).
+    func testPreviousAndNextOnlyWithSomethingToPlayEitherWay() throws {
+        for (item, name, shown) in [
+            ("jellyfin:5c7da8863a30a38327014ba09bbd3158", "an episode amid its season", true),
+            ("jellyfin:53a72229cd0ed5cfd0cb5f9a1b251a35", "a movie alone", false),
+            ("jellyfin:6de88fc9f3f26f7bf0ea7d9edfd7716c", "the show's one episode", false),
+        ] {
+            try openPlayer(item: item)
+            raiseControls()
+            let buttons = ["player.previous", "player.next"].filter { element($0).exists }
+            shot("episode buttons \(name)")
+            if buttons.count != (shown ? 2 : 0) { fail("\(name) shows \(buttons): \(stateReading)") }
+        }
+    }
+
+    /// Previous on an episode opened directly (Maestro Show's S2E1), paused: past the first seconds it restarts, and back
+    /// at the start it plays the episode before, the last of season 1.
+    func testPreviousAtTheStartPlaysTheEpisodeBefore() throws {
+        try openPlayer(item: "jellyfin:ba3d9168d9919eb8f562795e860b7a1e")
+        let previous = element("player.previous")
+        raiseControls()
+        if previous.label != "Restart" { fail("past the first seconds Previous reads '\(previous.label)'") }
+        activate("player.previous")
+        raiseControls()
+        if !waitUntil(5, { previous.label == "Previous episode" && previous.isEnabled }) {
+            fail("back at the start Previous reads '\(previous.label)': \(stateReading)")
+        }
+        shot("previous at the start")
+        activate("player.previous")
+        if !waitUntil(20, { self.engineSetting("loads") == "2" }) { return fail("Previous opens nothing: \(stateReading)") }
+        raiseControls()
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Maestro Episode 3'")).firstMatch
+        if !title.exists(within: 10) { fail("Previous doesn't play S1 E3: \(stateReading)") }
+        shot("the episode before")
+    }
+
     /// The audio menu holds the audio settings after its tracks and sync (Normalize loudness, Audio channels, whose page
     /// offers the channel limits) and the options menu none of them. Apple TV: Menu on Audio channels' page goes back to
     /// its row in the audio card.
@@ -755,8 +847,8 @@ final class PlayerSheetsTests: PlezyUITestCase {
         try openPlaying()
         XCUIRemote.shared.press(.playPause)
         if !enginePlays(false) { return fail("Play/Pause doesn't pause: \(stateReading)") }
-        XCUIRemote.shared.press(.menu)
-        if !waitUntil(3, { self.state("controls") == "false" }) { return fail("Back doesn't take the controls down: \(stateReading)") }
+        shot("paused controls down")
+        if state("controls") != "false" { return fail("Play/Pause with the controls down brings them up: \(stateReading)") }
         guard let start = enginePosition(), start < 10 else { return fail("the paused video stands past 10 s: \(stateReading)") }
         let steps: [(XCUIRemote.Button, Double, String)] = [
             (.right, 10, "Right"), (.right, 20, "Right again"), (.right, 30, "Right a third time"), (.left, 20, "Left"),
@@ -807,12 +899,23 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(3, { self.state("menu") == "none" }) { fail("Back doesn't close the panel: \(stateReading)") }
     }
 
-    /// Previous, focused, restarts what plays past its first seconds ("Restart"); back at the start of the queue's first
-    /// item it turns off (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the
-    /// while: an off episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to
-    /// the video. `PLEZY_PLAY` must start the queue (nothing before it), as `--dev-play` of an episode does.
+    /// On a show's first episode (Maestro Show's Special), with nothing before it, Previous turns off back at the start
+    /// (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the while: an off
+    /// episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to the video.
     func testFocusStaysOnPreviousAsItTurnsOffAndOnAtARestart() throws {
-        try openPlaying()
+        try restartWithPreviousFocused("jellyfin:ea4cfa47d6764701aba006afcebc9686", atTheStart: "off/")
+    }
+
+    /// On an episode with one before it (Maestro Show's S1E3) Previous stays on through the restart, focused: "Previous
+    /// episode" back at the start, "Restart" 3 s later.
+    func testFocusStaysOnPreviousAsItStaysOnAtARestart() throws {
+        try restartWithPreviousFocused("jellyfin:dd7d821691e4c6d51961a8d25845beb1", atTheStart: "on/")
+    }
+
+    /// Plays [item] past its first seconds and restarts it with Previous, focused, which must then read "Previous episode"
+    /// with the state [atTheStart], then "Restart", on, and keep focus throughout.
+    private func restartWithPreviousFocused(_ item: String, atTheStart: String) throws {
+        try openPlaying(item, on: Self.testServer, from: 3)
         raiseControls()
         let previous = element("player.previous")
         guard previous.exists(within: 5) else { return fail("no Previous with the controls up: \(stateReading)") }
@@ -821,20 +924,22 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         // Focuses it and presses Select: the restart.
         activate("player.previous")
-        var sawOff = false
+        var sawStart = false
         let end = Date().addingTimeInterval(8)
         while Date() < end {
             let focused = focusedId
             if focused != "player.previous" {
                 shot("previous focus lost")
-                return fail("focus left Previous for \(focused) \(sawOff ? "after it turned off" : "at the restart"): \(stateReading)")
+                return fail("focus left Previous for \(focused) \(sawStart ? "back at the start" : "at the restart"): \(stateReading)")
             }
-            if state("episodes").hasPrefix("off/") { sawOff = true }
-            if sawOff, state("episodes").hasPrefix("on/"), previous.label == "Restart" { break }
+            let episodes = state("episodes")
+            if atTheStart == "on/", episodes.hasPrefix("off/") { return fail("Previous turned off at the restart: \(stateReading)") }
+            if episodes.hasPrefix(atTheStart), previous.label == "Previous episode" { sawStart = true }
+            if sawStart, state("episodes").hasPrefix("on/"), previous.label == "Restart" { break }
             // Focus is sampled through the restart: it must stay on Previous the whole time.
             Thread.sleep(forTimeInterval: 0.3)
         }
-        if !sawOff { fail("Previous never turned off back at the start (does PLEZY_PLAY start its queue?): \(stateReading)") }
+        if !sawStart { fail("Previous never read 'Previous episode' (\(atTheStart)) back at the start: \(stateReading)") }
         if !(state("episodes").hasPrefix("on/") && previous.label == "Restart") {
             fail("Previous didn't come back on as Restart within 8 s: '\(previous.label)', \(stateReading)")
         }
@@ -981,6 +1086,49 @@ final class PlayerSheetsTests: PlezyUITestCase {
         return text.split(separator: " ").first { $0.hasPrefix("position=") }.flatMap { Double($0.dropFirst(9)) }
     }
     #endif
+
+    /// With the controls down the viewer's pause and play leave them down, the paused picture clear: Space on the Mac,
+    /// the remote's Play/Pause on Apple TV, a tap with two fingers on iPhone and iPad.
+    func testAPauseWithTheControlsDownLeavesThemDown() throws {
+        guard let play = ProcessInfo.processInfo.environment["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
+        }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
+        #endif
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play])
+        require("player.video", timeout: 90, "the player opening on \(play)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        if !waitUntil(30, { self.state("controls") == "false" && self.livePosition() >= 3 }) {
+            return fail("the video never played with its controls down: \(stateReading)")
+        }
+        // The shots are the screen's: the window's would move the Mac's pointer, which brings the controls up.
+        shot("playing controls down", of: XCUIScreen.main)
+        toggle()
+        // The pause lands and its symbol goes before the first look.
+        sleep(2)
+        let paused = livePosition()
+        shot("paused controls down", of: XCUIScreen.main)
+        if state("controls") != "false" { fail("the pause brought the controls up: \(stateReading)") }
+        // Past every timer of the controls.
+        sleep(8)
+        if livePosition() != paused { fail("the video stands at \(livePosition()) s, paused at \(paused) s") }
+        if state("controls") != "false" { fail("the controls came up while paused: \(stateReading)") }
+        shot("paused controls down later", of: XCUIScreen.main)
+        toggle()
+        if !waitUntil(10, { self.livePosition() > paused + 1 }) { fail("the video doesn't play on: \(stateReading)") }
+        if state("controls") != "false" { fail("playing on brought the controls up: \(stateReading)") }
+
+        func toggle() {
+            #if os(macOS)
+            app.typeKey(" ", modifierFlags: [])
+            #elseif os(tvOS)
+            XCUIRemote.shared.press(.playPause)
+            #else
+            element("player.video").twoFingerTap()
+            #endif
+        }
+    }
 
     #if os(macOS)
     /// Escape is Back on the Mac, staged as on the other desktops: with the controls up the first hides them, the next

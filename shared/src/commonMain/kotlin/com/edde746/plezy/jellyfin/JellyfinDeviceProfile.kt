@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 
 /**
  * The decoders this device advertises: HEVC and AV1 only when the native decode probe accepts them and the user hasn't
- * refused them ([refused], the setting's codec ids). H.264 is always accepted.
+ * refused them ([refused], the setting's codec ids), VC-1 unless the user refused it. H.264 is always accepted.
  */
 data class VideoCodecSupport(val hevc: Boolean = true, val av1: Boolean = true, val refused: List<String> = emptyList()) {
     /** Transcode output preference, best first: av1, hevc, h264, each only when accepted. */
@@ -20,6 +20,7 @@ data class VideoCodecSupport(val hevc: Boolean = true, val av1: Boolean = true, 
     fun refuses(codec: String?): Boolean = when (codec?.lowercase()) {
         "av1" -> "av1" in refused
         "hevc", "h265", "hev1" -> "hevc" in refused
+        "vc1" -> "vc1" in refused
         else -> false
     }
 }
@@ -110,7 +111,7 @@ object JellyfinDeviceProfile {
     /** `h265` is Jellyfin's alternate spelling of `hevc` and travels with it. */
     fun directPlayVideoCodecs(codecs: VideoCodecSupport): String = listOfNotNull(
         "hevc".takeIf { codecs.hevc }, "h264", "h265".takeIf { codecs.hevc }, "vp8", "vp9", "av1".takeIf { codecs.av1 }, "mpeg4", "mpeg2video",
-        "mpeg1video", "vc1", "wmv3", "msmpeg4v3", "theora",
+        "mpeg1video", "vc1".takeIf { !codecs.refuses(it) }, "wmv3", "msmpeg4v3", "theora",
     ).joinToString(",")
 
     /** Emby has no AV1 encoder and no codec rotation, so AV1 must not lead its list. */

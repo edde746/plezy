@@ -2773,6 +2773,7 @@
       "systemOutput": "Rendszer alapértelmezése",
       "audioNormalization": "Hangerő normalizálása",
       "audioChannels": "Hangcsatornák",
+      "centerBoost": "Középső csatorna kiemelése",
       "on": "Be",
       "off": "Ki"
     },

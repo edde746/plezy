@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -99,6 +103,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.semantics.onLongClick
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import com.edde746.plezy.ui.components.menuGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -138,6 +144,7 @@ import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.fadeStops
 import dev.edde746.focus.focusEntry
+import dev.edde746.focus.focusHomeGroup
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.strings.T
@@ -209,6 +216,7 @@ private val ScrimFade = 24.dp
  * @param railExtra one more item after the first destination in the rail and the TV column (music's Now Playing).
  * @param atRoot the current destination shows its root: Back steps to the navigation only there; on a pushed screen
  *   it pops the screen first.
+ * @param screen the screen on top of the current destination's stack.
  * @param bottomAccessory docked at the content's foot, above the bottom bar or beside the rail (the music mini-player).
  * @param onLibrariesHold a hold on the bar's Libraries item ([holdGesture]); the rail's and the TV column's take none.
  */
@@ -223,6 +231,7 @@ fun NavigationScaffold(
     railExtra: RailExtra? = null,
     bottomAccessory: @Composable () -> Unit = {},
     atRoot: Boolean = true,
+    screen: Any? = null,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)? = null,
     barProfile: BarProfile? = null,
     onLibrariesHold: (() -> Unit)? = null,
@@ -252,10 +261,13 @@ fun NavigationScaffold(
     // A phone's top-level screen reaches up under the status bar (the window pads the app below the system bars, as
     // far whether they show or not: [appArea]).
     val density = LocalDensity.current
-    val statusBar = if (show && kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } else 0.dp
+    val appArea = WindowInsets.appArea
+    // Derived: the insets change on every frame of the keyboard's slide, their top doesn't.
+    val top by remember(appArea, density) { derivedStateOf { with(density) { appArea.getTop(this).toDp() } } }
+    val statusBar = if (show && kind == NavigationKind.BAR) top else 0.dp
     val overlap = remember(statusBar) { if (statusBar > 0.dp) StatusBarOverlap(statusBar) else null }
     // A phone's pushed screen starts below it, and may reach up under it ([UnderStatusBar]).
-    val room = if (kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } - statusBar else 0.dp
+    val room = if (kind == NavigationKind.BAR) top - statusBar else 0.dp
     val entry = nav.entry
     val tv = side != null && kind == NavigationKind.TV_SIDE
     // Back on the desktop's rail and the TV column (a screen's own Back, a stack's pop, comes first): from the screen it
@@ -275,11 +287,16 @@ fun NavigationScaffold(
         }
     }
     if (keyed) {
+        val firstScreen by rememberUpdatedState(screen.takeIf { selected == first })
         LaunchedEffect(nav.refocus) {
             if (nav.refocus == 0) return@LaunchedEffect
             // A frame for the first destination's item to take the entry.
             withFrameNanos { }
             entry.requestFocus()
+            // Another screen shown meanwhile (a link's) places its own focus.
+            val backTo = snapshotFlow { firstScreen }.filterNotNull().first()
+            snapshotFlow { firstScreen }.first { it != backTo }
+            nav.held = false
         }
         // The first destination's screen places its focus as its content arrives: until the next key or press, focus
         // stays on its item, where Back put it.
@@ -310,11 +327,21 @@ fun NavigationScaffold(
         if (start > 0.dp) Box(Modifier.width(start).fillMaxHeight().background(PlezyColors.Background))
         Column(Modifier.fillMaxSize().padding(start = start)) {
             Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
-                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side) { content() }
+                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side, LocalDock provides nav.dock.takeUnless { kind == NavigationKind.TV_SIDE }) { content() }
             }
-            bottomAccessory()
-            // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
-            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier)
+            // Up from the accessory, and an accessory that goes with focus in it (the music stopped), give focus back to the
+            // screen's element it came from.
+            val toScreen = Modifier.focusProperties {
+                onExit = {
+                    val back = requestedFocusDirection == FocusDirection.Up && nav.leftDown && nav.left != null
+                    nav.leftDown = false
+                    if (back) nav.back()
+                }
+            }
+            Box(Modifier.focusHomeGroup(nav::back).focusRequester(nav.dock).then(toScreen).focusGroup()) { bottomAccessory() }
+            if (show && kind == NavigationKind.BAR) {
+                UnderKeyboard { BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier) }
+            }
         }
         if (side != null) {
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
@@ -341,8 +368,14 @@ private class SideFocus {
     /** The screen's place: [screenGroup], left to the navigation and returned to from it. */
     val screen = FocusRequester()
 
+    /** The bottom accessory's place, under the screen. */
+    val dock = FocusRequester()
+
     /** The screen's element focus left the screen from last; null where none knows it. */
     var left: FocusPlace? = null
+
+    /** Focus went Down from [left]: Up returns to it, not to a place left some other way (a screen since closed). */
+    var leftDown = false
 
     /**
      * Focus back to the screen's element it left from, as an overlay closing gives it back ([FocusPlace.returnFocus]): to the
@@ -438,6 +471,13 @@ class SideNavigation internal constructor(val inset: Dp, val width: Dp, val focu
 
 /** The rail or the TV column beside the current screen; null without one (phones' bar, the player). */
 val LocalSideNavigation = staticCompositionLocalOf<SideNavigation?> { null }
+
+/**
+ * The bars docked under the current screen (the mini-player, the cast bar), for a screen's last element that keeps Down
+ * otherwise: focus moved there stays where it is while none shows. Null on TV, which docks none, and without a
+ * [NavigationScaffold].
+ */
+val LocalDock = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** How far the current screen's place lies from the window's start edge, under the rail or the TV column. */
 val navigationInset: Dp
@@ -766,8 +806,35 @@ private val BarIconSize = 24.dp
 private val BarMarkSize = 16.dp
 private val BarMarkOverhang = 4.dp
 
-/** The on-screen keyboard's height in px over the window; the window's IME inset unless provided (tests). */
-internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> Int)> { { WindowInsets.ime.getBottom(LocalDensity.current) } }
+/** Whether the on-screen keyboard is over the window; read again as that changes, not on each frame of its slide. */
+@Composable
+internal fun keyboardUp(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
+}
+
+/**
+ * The phone's [bar] at the app's foot, which stays where it is as the keyboard slides over it: it gives up the room the
+ * keyboard takes, so the screen above ends at the bar or at the keyboard, whichever is higher, in every frame. While the
+ * keyboard covers it wholly it is gone, and its focus and its open menu with it.
+ */
+@Composable
+private fun UnderKeyboard(bar: @Composable () -> Unit) {
+    // The keyboard's part over the app: the app ends above the system bars and a cutout anyway.
+    val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    val density = LocalDensity.current
+    // The bar's height as last measured, 0 before: it has its room back in the frame the keyboard uncovers it.
+    var height by remember { mutableIntStateOf(0) }
+    val covered by remember(keyboard, density) { derivedStateOf { height > 0 && keyboard.getBottom(density) >= height } }
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            if (placeable.height > 0) height = placeable.height
+            layout(placeable.width, (height - keyboard.getBottom(this)).coerceAtLeast(0)) { placeable.place(0, 0) }
+        },
+    ) { if (!covered) bar() }
+}
 
 /**
  * The rail: the destinations (and [extra] after the first) as icon and label, centred as a group, and [footer] (the
@@ -794,7 +861,7 @@ private fun Rail(
     val destinations = if (footer != null) all.filter { it != TopLevelDestination.SETTINGS } else all
     // While the keyboard is up the window is short (a fold's inner screen in landscape): the rail drops its footer and
     // packs its items, so the destinations stay in view rather than the footer taking the room.
-    val keyboard = LocalKeyboardHeight.current() > 0
+    val keyboard = keyboardUp()
     val footerHeight = if (footer != null && !keyboard) FooterHeight else 0.dp
     val label = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
     val count = destinations.size + if (extra != null) 1 else 0
@@ -812,7 +879,7 @@ private fun Rail(
     val dense by remember(window, roomy) { derivedStateOf { window.value.height < roomy } }
     val spacing = if (dense || keyboard) RailSpacing.DENSE else RailSpacing.ROOMY
     Column(
-        Modifier.width(RailWidth).fillMaxHeight().padding(vertical = spacing.margin).onFocusChanged { nav.focused = it.hasFocus }.focusEntry(nav.entry.takeIf { selected != null }).backToScreen(nav),
+        Modifier.width(RailWidth).fillMaxHeight().padding(vertical = spacing.margin).onFocusChanged { nav.focused = it.hasFocus }.then(EnteredSideways).focusEntry(nav.entry.takeIf { selected != null }).backToScreen(nav),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // As tall as the footer, so the group sits in the middle of the rail.
@@ -979,6 +1046,7 @@ private fun TvSideNavigation(
                     open = it.hasFocus
                     nav.focused = it.hasFocus
                 }
+                .then(EnteredSideways)
                 .focusEntry(nav.entry.takeIf { selected != null })
                 .backToScreen(nav),
         ) {
@@ -1010,6 +1078,15 @@ private fun TvSideNavigation(
 }
 
 /**
+ * The rail and the TV column are entered sideways, never by Up or Down from the screen beside them, whose focus then
+ * stays. They are as tall as the window but for their margins, so a control at the window's foot reaches below them and
+ * one at its top above them, and Compose's search for the nearest element up or down finds them there.
+ */
+private val EnteredSideways = Modifier.focusProperties {
+    onEnter = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() }
+}.focusGroup()
+
+/**
  * The screen's place as a focus group whose last focused element [backToScreen] returns to: kept as it leaves, by the
  * element itself ([SideFocus.left]) and by the group's child that had focus.
  */
@@ -1020,6 +1097,7 @@ private fun Modifier.screenGroup(nav: SideFocus): Modifier {
         onExit = {
             nav.screen.saveFocusedChild()
             nav.left = host?.focusedPlace()
+            nav.leftDown = requestedFocusDirection == FocusDirection.Down
         }
     }.focusGroup()
 }

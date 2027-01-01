@@ -96,9 +96,11 @@ import kotlin.time.TimeSource
  *
  * - The controls hide by themselves as [PlayerChrome] has it: 5 s after the last input on a touch screen and with a
  *   remote driving the player ([PlayerChoices.playerNavigation], on for TV and in Force TV mode), 3 s with a mouse;
- *   while paused too, but with a remote. Picture in picture, a menu or the content strip, a scrub, a pointer pressed
+ *   while paused they stay as they are. Picture in picture, a menu or the content strip, a scrub, a pointer pressed
  *   on them, a failure, loading (no first frame) and an assistive technology that moves through them one at a time
- *   ([onAssistiveTechnologyChanged]) keep them up; the end of the file shows them.
+ *   ([onAssistiveTechnologyChanged]) keep them up; the end of the file shows them, and so does a pause that isn't the
+ *   viewer's. The viewer's own play or pause with them hidden leaves them hidden and flashes its symbol
+ *   ([PlayerUiState.transportFlash]).
  * - Keys ([onKey]): Back, Escape and Backspace act as they come up; a remote's left and right seek with the controls
  *   down and on a focused timeline, accelerating while held, one seek per press or hold ([SeekBurst]), up and down
  *   bring the controls up; Select presses the skip button while the controls are down, else shows them and toggles
@@ -130,8 +132,8 @@ import kotlin.time.TimeSource
  *   the profile's countdown ([NextEpisode.countdownSeconds]) before the end, as one button with the next episode's code
  *   and name; with the session's [NextEpisode.autoplay] on it counts the countdown's last seconds before the end down
  *   and the end plays the next episode, and it only offers it otherwise.
- * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both always there, each
- *   disabled without an episode that way; in a room only the host changes the episode.
+ * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both there while there is
+ *   an episode either way, each disabled without one that way; in a room only the host changes the episode.
  * - Intros, recaps and credits from the chapters get a skip button ([SkipPrompt]) as the profile has them
  *   ([SessionInfo.skipping]): shown for a few seconds as they start and with the controls, or counting down to an
  *   automatic skip, at most once per segment and playback. The skip seeks exactly to the segment's end. Credits to the
@@ -152,7 +154,8 @@ import kotlin.time.TimeSource
  * - The options ([PlayerUiState.options]): the picture's fit and zoom ([VideoLayout]; a pinch zooms on touch screens,
  *   and a picture-in-picture window always shows the whole picture,
  *   [onPictureInPictureChanged]), the shaders ([ShaderPreset], where the platform has [shaderFiles]), the sleep timer
- *   ([SleepTimer]), auto-play of the next episode, the audio output, loudness normalization and the audio channels.
+ *   ([SleepTimer]), auto-play of the next episode, the audio output, loudness normalization, the audio channels and the
+ *   center channel's boost.
  *   The fit, the zoom and the shader preset are the title's ([PlayerPreferences.picture]: kept per library or title as
  *   their scopes say), applied as a title opens where they differ from the previous title's, so a change kept nowhere
  *   lasts into the next episode; a fit picked, a zoom stepped or pinched and a preset picked or toggled on are kept
@@ -298,6 +301,11 @@ class PlayerStore internal constructor(
     private var wasEnded = false
     /** The loaded file was paused when [syncChrome] last ran. */
     private var wasPaused = false
+    /**
+     * The viewer paused with the controls hidden, and the pause hasn't landed yet (the file still opens, the room
+     * hasn't answered): it leaves them hidden. Another's pause, a play, another file or a room lost meanwhile ends it.
+     */
+    private var hiddenPause = false
     /** The subtitle track the subtitle shortcut hid ([toggleSubtitles]), while hidden. */
     private var hiddenSubtitle: Long? = null
 
@@ -365,6 +373,8 @@ class PlayerStore internal constructor(
     private var savedShader = ShaderPreset.Off.id
     private var customShaders = emptyList<CustomShader>()
     private var shader: ShaderPreset = ShaderPreset.Off
+    /** What the viewer changed since the title opened: its stored options, read then, leave these ([followPicture]). */
+    private val picked = mutableSetOf<PictureOption>()
     /** The files the engine was last given, and the job resolving their paths. */
     private var appliedShaderFiles = emptyList<ShaderFile>()
     private var shaderJob: Job? = null
@@ -820,7 +830,7 @@ class PlayerStore internal constructor(
                 mutablePictureInPicture.value = active
                 // Picture in picture shows no bars: ambient lighting waits outside it.
                 watchLiveUnasked()
-                if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
+                ambientLighting?.onPictureInPicture(active)
             }
         }
     }
@@ -894,7 +904,7 @@ class PlayerStore internal constructor(
      */
     internal fun onPlaybackAllowedChanged() {
         if (released) return
-        update {}
+        update { if (!host.playbackAllowed) endHiddenTransport() }
         if (!host.playbackAllowed && watch?.routesControls != true) setPaused(true)
     }
 
@@ -1283,6 +1293,7 @@ class PlayerStore internal constructor(
         if (target != zoom) {
             update {
                 ambientLighting?.suspend()
+                picked += PictureOption.ZOOM
                 zoom = target
             }
         }
@@ -1345,7 +1356,7 @@ class PlayerStore internal constructor(
         val pausing = command == PlayerCommand.Pause || command == PlayerCommand.TogglePause && !wasPaused
         if (pausing && !system) mutableUserPauses.tryEmit(Unit)
         val resuming = command == PlayerCommand.Play || command == PlayerCommand.TogglePause && wasPaused
-        if (!system && (pausing || resuming)) onUserTransport(play = resuming)
+        if (system) endHiddenTransport() else if (pausing || resuming) onUserTransport(play = resuming)
         // A stop on this device for one who doesn't control the room's playback is this device's alone, and so is the
         // Play that ends it.
         val stopped = watch?.takeIf { it.stoppedHere }
@@ -1367,9 +1378,9 @@ class PlayerStore internal constructor(
             }
         }
         when (command) {
-            PlayerCommand.TogglePause -> if (engineState.eof || paused.resolve(engineState.paused)) playOrStartOver() else setPaused(true)
+            PlayerCommand.TogglePause -> if (engineState.eof || paused.resolve(engineState.paused)) playOrStartOver() else setPaused(true, viewers = true)
             PlayerCommand.Play -> playOrStartOver()
-            PlayerCommand.Pause -> setPaused(true)
+            PlayerCommand.Pause -> setPaused(true, viewers = !system)
             // Whoever controls the room's playback, or anyone outside a room: the system's pause is Pause, its resume
             // Play.
             PlayerCommand.SystemPause -> execute(PlayerCommand.Pause, system = true)
@@ -1442,6 +1453,7 @@ class PlayerStore internal constructor(
             PlayerCommand.Retry -> if (info.failure != null) update { session.retry() }
             is PlayerCommand.SetVideoFit -> update {
                 ambientLighting?.suspend()
+                picked += PictureOption.FIT
                 fit = command.fit
                 preferences.setVideoFit(info.item, command.fit)
                 closePage(PlayerMenu.VIDEO_FIT)
@@ -1451,6 +1463,7 @@ class PlayerStore internal constructor(
             PlayerCommand.ZoomOut -> setZoom(zoom - PlayerZoom.STEP)
             PlayerCommand.ResetZoom -> setZoom(1.0)
             is PlayerCommand.SetShaderPreset -> if (shaderFiles != null) update {
+                picked += PictureOption.SHADER
                 shader = runnable(ShaderPreset.of(command.id, customShaders))
                 if (shader != ShaderPreset.Off) ambientLighting?.offForShader()
                 savedShader = shader.id
@@ -1458,6 +1471,7 @@ class PlayerStore internal constructor(
                 closePage(PlayerMenu.SHADERS)
             }
             PlayerCommand.ToggleShaders -> if (shaderFiles != null) update {
+                picked += PictureOption.SHADER
                 shader = ShaderPreset.toggled(shader, runnable(ShaderPreset.of(savedShader, customShaders)), ShaderPreset.available(shaderFiles.renderer, customShaders))
                 if (shader != ShaderPreset.Off) {
                     savedShader = shader.id
@@ -1471,7 +1485,12 @@ class PlayerStore internal constructor(
             is PlayerCommand.ImportShader -> if (shaderFiles != null && importsCustomShaders()) importShader(shaderFiles, command.fileName, command.source)
             PlayerCommand.ShaderImportFailed -> if (shaderFiles != null && importsCustomShaders()) update { showOsd(T.player.options.shader.importFailed) }
             is PlayerCommand.DeleteShader -> if (shaderFiles != null) deleteShader(shaderFiles, command.id)
-            PlayerCommand.ToggleAmbientLighting -> ambientLighting?.let { ambient -> update { if (ambient.toggle()) onAmbientLightingOn() } }
+            PlayerCommand.ToggleAmbientLighting -> ambientLighting?.let { ambient ->
+                update {
+                    ambient.toggle()
+                    keepAmbientLightingAlone()
+                }
+            }
             // Set, the timer says so in a message, as the sheet's pick did ("Sleep timer set for 30 minutes").
             is PlayerCommand.SetSleepTimer -> update {
                 sleep.set(command.minutes)
@@ -1501,6 +1520,11 @@ class PlayerStore internal constructor(
                 channels = command.channels
                 preferences.setAudioChannels(command.channels)
                 closePage(PlayerMenu.AUDIO_CHANNELS)
+            }
+            is PlayerCommand.SetCenterBoost -> update {
+                downmix = downmix.copy(centerBoostDb = command.db)
+                preferences.setCenterBoost(command.db)
+                closePage(PlayerMenu.CENTER_BOOST)
             }
             is PlayerCommand.SetAudioDevice -> update {
                 audioDevice.request(command.name)
@@ -1738,11 +1762,12 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * A play or pause the viewer gave, accepted: while the controls are hidden its glyph flashes in the middle
-     * ([PlayerUiState.transportFlash]); a play from a pause first seeks back the profile's rewind on resume
+     * A play or pause the viewer gave, accepted: while the controls are hidden they stay hidden and its glyph flashes in
+     * the middle ([PlayerUiState.transportFlash]); a play from a pause first seeks back the profile's rewind on resume
      * ([SessionInfo.rewindOnResumeSeconds]), never live, at the end or in a room the room's player plays.
      */
     private fun onUserTransport(play: Boolean) = update {
+        hiddenPause = !play && !controlsVisible()
         if (!controlsVisible()) {
             flashSerial += 1
             transportFlash = TransportFlash(paused = !play, serial = flashSerial)
@@ -1862,6 +1887,8 @@ class PlayerStore internal constructor(
      * without seeking.
      */
     private fun onWatchUi(ui: PlayerWatchUi?) {
+        // The room's answer to a pause may never come.
+        if (ui?.canControl != true || ui.reconnecting != watchUi?.reconnecting) endHiddenTransport()
         watchUi = ui
         // The room went (left, ended, kicked): its session sheet goes with it.
         if (ui == null && menu == PlayerMenu.WATCH_TOGETHER) menu = null
@@ -1915,10 +1942,12 @@ class PlayerStore internal constructor(
         if (menu == page) menu = null
     }
 
-    private fun setPaused(paused: Boolean) = update {
+    /** [viewers]: a pause the viewer gave, or the room's answer to it. */
+    private fun setPaused(paused: Boolean, viewers: Boolean = false) = update {
         this.paused.request(paused)
         engine.setPaused(paused)
-        if (paused) endedInScrub = false
+        if (paused) endedInScrub = false else hiddenPause = false
+        if (paused && !viewers) endHiddenTransport()
         // Paused while the sleep timer asks: that is the answer, and the timer is done.
         if (paused && sleep.asking != null) {
             sleep.cancel()
@@ -1953,10 +1982,11 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * Ambient lighting came on: it draws the whole picture letterboxed, with no shader before it, so the shader goes
-     * off and the picture back to Fit at its own size, both for this player only.
+     * While ambient lighting is on it draws the whole picture letterboxed, with no shader before it, so the shader goes
+     * off and the picture back to Fit at its own size, both for this player only and whatever is stored for the title.
      */
-    private fun onAmbientLightingOn() {
+    private fun keepAmbientLightingAlone() {
+        if (ambientLighting?.enabled != true) return
         shader = ShaderPreset.Off
         fit = VideoFit.CONTAIN
         zoom = 1.0
@@ -2001,6 +2031,7 @@ class PlayerStore internal constructor(
     /** The zoom, kept for the title, shows as a message when no menu shows it (keys; a pinch shows it once it ends). */
     private fun setZoom(target: Double) = update {
         ambientLighting?.suspend()
+        picked += PictureOption.ZOOM
         zoom = VideoLayout.normalizeZoom(target)
         preferences.setVideoZoom(info.item, zoom)
         if (menu == null) showOsd(T.player.osd.zoom(PlayerOptions.zoomLabel(zoom)), OsdIcon.ZOOM)
@@ -2031,6 +2062,7 @@ class PlayerStore internal constructor(
             val custom = CustomShader("custom_$stored", name.dropLast(extension.length), stored)
             update {
                 customShaders = customShaders + custom
+                picked += PictureOption.SHADER
                 shader = ShaderPreset.Custom(custom)
                 ambientLighting?.offForShader()
                 savedShader = custom.id
@@ -2488,8 +2520,10 @@ class PlayerStore internal constructor(
      * technology, a scrub), the play state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
-     * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
-     * stay while paused: a frozen picture never shows without its play button. The end of the file shows them too.
+     * A pause the viewer didn't give here (the sleep timer, a room, the system) shows the controls, which stay while
+     * paused; the viewer's own leaves hidden controls hidden ([hiddenPause]), the picture clear to look at, and so do
+     * the engine's late reports of a quick pause and play while the last one's symbol flashes. The end of the file
+     * shows them too.
      */
     private fun syncChrome() {
         fun holdIf(hold: ChromeHold, on: Boolean) = if (on) chrome.hold(hold) else chrome.release(hold)
@@ -2511,9 +2545,10 @@ class PlayerStore internal constructor(
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
         chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
-        if (ended && !wasEnded || pausedNow && !wasPaused) chrome.show()
+        if (ended && !wasEnded || pausedNow && !wasPaused && !hiddenPause && transportFlash == null) chrome.show()
         wasEnded = ended
         wasPaused = pausedNow
+        if (ended || pausedNow) hiddenPause = false
     }
 
     /**
@@ -2540,6 +2575,12 @@ class PlayerStore internal constructor(
     private fun keepAwake(status: PlaybackStatus, paused: Boolean): Boolean =
         !released && (!paused || info.resolving && session.opensPlaying()) && (visible || pictureInPicture) &&
             (status == PlaybackStatus.PLAYING || status.isLoading)
+
+    /** What pauses now isn't the viewer: their own pause or play with the controls hidden no longer keeps them so. */
+    private fun endHiddenTransport() {
+        hiddenPause = false
+        transportFlash = null
+    }
 
     private fun controlsVisible(): Boolean = lock == null && chrome.visible
 
@@ -2935,6 +2976,7 @@ class PlayerStore internal constructor(
      */
     private fun pauseForSleep() {
         endedInScrub = false
+        endHiddenTransport()
         val room = watch?.takeIf { it.routesControls }
         when {
             stopsHereAlone() -> stopHere()
@@ -2949,7 +2991,6 @@ class PlayerStore internal constructor(
     // Upstream
 
     private fun onChoices(choices: PlayerChoices) = update {
-        ambientLighting?.saved = choices.ambientLighting
         normalization = choices.audioNormalization
         channels = choices.audioChannels
         downmix = choices.downmix
@@ -2989,12 +3030,16 @@ class PlayerStore internal constructor(
             alwaysOnTop = choices.alwaysOnTop
             if (choices.alwaysOnTop) host.setAlwaysOnTop(true)
         }
+        // Last: an imported shader's arrival may have started one above.
+        ambientLighting?.onSaved(choices.ambientLighting)
+        keepAmbientLightingAlone()
     }
 
     /**
      * As a title opens (once one resolved; with none, the global options), the picture options its scopes keep for it
      * apply where they differ from the previous title's as kept now: a change kept nowhere (the shader toggle's off, a
-     * fit while its scope keeps nothing) lasts into the next title, and a title that keeps another one switches.
+     * fit while its scope keeps nothing) lasts into the next title, and a title that keeps another one switches. What the
+     * viewer changes while the options are read stays, and so does ambient lighting ([keepAmbientLightingAlone]).
      */
     private suspend fun followPicture() {
         var opened = false
@@ -3004,15 +3049,19 @@ class PlayerStore internal constructor(
             .map { it.item }
             .distinctUntilChanged { old, new -> new == null || (old?.serverId == new.serverId && old?.id == new.id) }
             .collect { item ->
+                if (opened) picked.clear()
                 val before = if (opened) preferences.picture(previous) else null
                 val picture = preferences.picture(item)
                 opened = true
                 previous = item
                 update {
-                    savedShader = picture.shaderPreset
-                    if (picture.fit != before?.fit) fit = picture.fit
-                    if (picture.zoom != before?.zoom) zoom = VideoLayout.normalizeZoom(picture.zoom)
-                    if (picture.shaderPreset != before?.shaderPreset) shader = runnable(ShaderPreset.of(picture.shaderPreset, customShaders))
+                    if (PictureOption.FIT !in picked && picture.fit != before?.fit) fit = picture.fit
+                    if (PictureOption.ZOOM !in picked && picture.zoom != before?.zoom) zoom = VideoLayout.normalizeZoom(picture.zoom)
+                    if (PictureOption.SHADER !in picked) {
+                        savedShader = picture.shaderPreset
+                        if (picture.shaderPreset != before?.shaderPreset) shader = runnable(ShaderPreset.of(picture.shaderPreset, customShaders))
+                    }
+                    keepAmbientLightingAlone()
                 }
             }
     }
@@ -3065,8 +3114,11 @@ class PlayerStore internal constructor(
         engineState = new
         if (new.buffering != old.buffering) followBuffering(new.buffering)
         if (old.stats == null && new.stats != null) playbackInfo.statsArrived()
-        // A file's first frame: ambient lighting's stored setting comes back at the first one.
-        if (old.playbackRestarts == 0 && new.playbackRestarts > 0 && ambientLighting?.onFirstFrame() == true) onAmbientLightingOn()
+        // A file's first frame: ambient lighting's stored setting comes back at the first one, or once it was read.
+        if (old.playbackRestarts == 0 && new.playbackRestarts > 0) {
+            ambientLighting?.onFirstFrame()
+            keepAmbientLightingAlone()
+        }
         paused.onReport(old.paused, new.paused)
         muted.onReport(old.muted, new.muted)
         volume.onReport(old.volume, new.volume)
@@ -3150,7 +3202,10 @@ class PlayerStore internal constructor(
         // Previous, autoplay, a queue's entry): the controls name it for their usual time from its first frame.
         val previous = info.item
         val another = previous != null && new.item != null && new.item.id != previous.id
-        if (failed || another) chrome.show()
+        if (failed || another) {
+            endHiddenTransport()
+            chrome.show()
+        }
         info = new
         if (another) resetSubtitleSearch()
         watchLiveUnasked()
@@ -3387,6 +3442,7 @@ class PlayerStore internal constructor(
                     audioDevice = audioDevice.resolve(engineState.audioDevice),
                     audioNormalization = normalization,
                     audioChannels = channels,
+                    centerBoost = downmix.centerBoostDb,
                     locale = locale,
                     passthroughSupported = config.audioPassthrough,
                     passthroughOn = config.audioPassthroughOn,
@@ -3399,7 +3455,7 @@ class PlayerStore internal constructor(
             error = info.failure?.let(PlayerStates::error),
             osd = osd,
             osdIcon = osdIcon,
-            // With the controls up their Play/Pause already shows the state: a pause brings them up.
+            // With the controls up their Play/Pause already shows the state.
             transportFlash = transportFlash.takeUnless { controlsVisible() },
             rotationLocked = rotationLocked.takeIf { config.profile == InputProfile.TOUCH },
             alwaysOnTop = alwaysOnTop.takeIf { host.keepsOnTop },
@@ -3600,7 +3656,7 @@ class PlayerStore internal constructor(
 
         override suspend fun pause() {
             if (released) return
-            setPaused(true)
+            setPaused(true, viewers = hiddenPause)
             awaitEngine { it.paused }
         }
 
@@ -3725,3 +3781,6 @@ class PlayerStore internal constructor(
 
 /** The screen lock's unlock button ([PlayerStore.lockScreen]): hidden or shown. */
 private enum class UnlockStage { HIDDEN, SHOWN }
+
+/** One of a title's stored picture options ([PictureChoices]). */
+private enum class PictureOption { FIT, ZOOM, SHADER }

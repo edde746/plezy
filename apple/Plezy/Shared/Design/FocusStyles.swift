@@ -15,7 +15,7 @@ import SwiftUI
 ///   A text link (`outset`: an album's artist) is its words alone at rest; focused, the surface is a capsule, as Play's
 ///   and the alphabet's are, reaching `outset` past the words, which stay where they rest.
 /// - iOS, macOS: the surface dims while pressed and shows the focus ring while it has keyboard focus.
-struct SurfaceButtonStyle: ButtonStyle {
+struct SurfaceStyle: ButtonStyle {
     var fill: Color = Palette.surfaceContainer
     var radius: CGFloat = Radius.large
     var outset: EdgeInsets?
@@ -61,6 +61,21 @@ struct SurfaceButtonStyle: ButtonStyle {
         }
     }
 }
+
+#if os(macOS)
+/// `SurfaceStyle` on a button the arrows reach (`arrowFocusButton`).
+struct SurfaceButtonStyle: PrimitiveButtonStyle {
+    var fill: Color = Palette.surfaceContainer
+    var radius: CGFloat = Radius.large
+    var outset: EdgeInsets?
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration).arrowFocusButton().buttonStyle(SurfaceStyle(fill: fill, radius: radius, outset: outset))
+    }
+}
+#else
+typealias SurfaceButtonStyle = SurfaceStyle
+#endif
 
 extension EnvironmentValues {
     /// The content sits on a focused tvOS surface, which is white (`SurfaceButtonStyle`): colours chosen for the black
@@ -131,13 +146,52 @@ struct CardButtonStyleModifier: ViewModifier {
 }
 
 /// Dims the label while pressed; nothing else. Focus rings are drawn by the label where it knows its shape.
-struct PressDimButtonStyle: ButtonStyle {
+struct PressDimStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
+#if os(macOS)
+/// `PressDimStyle` on a button the arrows reach (`arrowFocusButton`).
+struct PressDimButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration).arrowFocusButton().buttonStyle(PressDimStyle())
+    }
+}
+#else
+typealias PressDimButtonStyle = PressDimStyle
+#endif
+
 extension View {
+    /// The Mac's arrows reach the button (`ArrowFocusable`), whatever the system's keyboard navigation. Set on the button
+    /// itself, before its style, which keeps its look; not on a menu (`arrowFocusable`).
+    func arrowFocusButton() -> some View {
+        #if os(macOS)
+        buttonStyle(ArrowFocusButtonStyle())
+        #else
+        self
+        #endif
+    }
+
+    /// The Mac's arrows reach the control, AppKit's own (a menu, a switch), as `arrowFocusButton` has them reach a button.
+    func arrowFocusable() -> some View {
+        #if os(macOS)
+        modifier(ArrowFocusable())
+        #else
+        self
+        #endif
+    }
+
+    /// The Mac's focus ring on the control follows `shape`, rather than its frame.
+    func arrowFocusShape(_ shape: some Shape) -> some View {
+        #if os(macOS)
+        contentShape(.focusEffect, shape)
+        #else
+        self
+        #endif
+    }
+
     /// Poster and tile buttons: see `CardButtonStyleModifier`.
     func cardButtonStyle(circular: Bool = false) -> some View {
         modifier(CardButtonStyleModifier(circular: circular))

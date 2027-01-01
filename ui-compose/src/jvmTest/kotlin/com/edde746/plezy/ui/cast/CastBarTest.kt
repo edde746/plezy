@@ -1,16 +1,24 @@
 package com.edde746.plezy.ui.cast
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.cast.CastLinkStatus
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.probe.FocusedProbe
+import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -45,6 +53,20 @@ class CastBarTest {
         onNodeWithContentDescription(T.common.play).assertDoesNotExist()
         onNodeWithContentDescription(T.common.pause).assertDoesNotExist()
         onNodeWithContentDescription(T.cast.controls.disconnect).assertExists()
+    }
+
+    @Test
+    fun `focus on pause moves to the bar as playback ends`() = runComposeUiTest {
+        var state by mutableStateOf(casting())
+        val probe = FocusedProbe()
+        setContent { CompositionLocalProvider(LocalLayoutProbe provides probe) { CastFrame(FormFactor.DESKTOP) { CastBar(state, sent.intents) } } }
+        onNodeWithText("Maestro Episode 2").requestFocus()
+        onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        assertEquals("cast.bar.playPause", probe.focused)
+        state = casting(playing = null)
+        waitForIdle()
+        assertEquals("cast.bar", probe.focused)
     }
 
     @Test

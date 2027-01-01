@@ -2773,6 +2773,7 @@
       "systemOutput": "Sistem varsayılanı",
       "audioNormalization": "Ses düzeyini dengele",
       "audioChannels": "Ses kanalları",
+      "centerBoost": "Merkez kanal yükseltme",
       "on": "Açık",
       "off": "Kapalı"
     },

@@ -6,10 +6,15 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LibraryLookupResult
+import com.edde746.plezy.servers.PlaylistLookupResult
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -19,6 +24,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * How a play link resolves: by item kind, with a download while its server is away, waiting for the server, and for a
@@ -44,7 +50,11 @@ class PlayLinkResolverTest {
         val clients = mutableMapOf<ServerId, Client>()
         val online = MutableStateFlow(setOf<ServerId>())
         var catalog = lookup(emptyList())
+        var playlists = PlaylistLookupResult(emptyList(), emptySet())
         val downloads = mutableMapOf<String, MediaItem>()
+
+        /** The profile's downloads are read once this ends. */
+        var downloadsLoad: suspend () -> Unit = {}
         val catalogQueries = mutableListOf<PlayTarget.Catalog>()
         var plexHash: (suspend (PlayTarget.Catalog) -> String?)? = null
 
@@ -60,7 +70,11 @@ class PlayLinkResolverTest {
                 hasOnlineServers = { online.value.isNotEmpty() },
                 serversChanged = online,
                 findCatalogCopies = { catalogQueries += it; catalog },
-                downloadedItem = { serverId, itemId -> downloads["$serverId:$itemId"] },
+                findPlaylists = { playlists },
+                downloadedItem = { serverId, itemId ->
+                    downloadsLoad()
+                    downloads["$serverId:$itemId"]
+                },
                 resolvePlexHash = plexHash,
             ),
             serverWait,
@@ -89,6 +103,48 @@ class PlayLinkResolverTest {
     fun playsAMovieOrAnEpisodeAsItIs() = runTest {
         servers.add(Client("s1").apply { itemsById["m1"] = item("m1", MediaKind.MOVIE, "s1") })
         assertPlays("m1", servers.resolver().resolve(itemLink("s1", "m1")))
+    }
+
+    private fun playlist(server: String, type: String = "video") = MediaPlaylist("pl", BackendKind.PLEX, "Night", type, serverId = server)
+
+    @Test
+    fun `plays a playlist by its id from the top or shuffled`() = runTest {
+        val music = playlist("s1", "audio")
+        servers.add(Client("s1").apply {
+            itemsById["pl"] = item("pl", MediaKind.PLAYLIST, "s1")
+            playlistMetadata = { music }
+        })
+        assertEquals(PlayLinkResolution.Playlist(music, shuffle = false), servers.resolver().resolve(itemLink("s1", "pl")))
+        assertEquals(PlayLinkResolution.Playlist(music, shuffle = true), servers.resolver().resolve(itemLink("s1", "pl", PlayMode.SHUFFLE)))
+    }
+
+    @Test
+    fun `plays the one playlist with a title as its own server types it and never one of several`() = runTest {
+        val link = DeepLink.Play(PlayTarget.Playlist("night"))
+        for (id in listOf("s1", "s2")) servers.add(Client(id).apply { playlistMetadata = { playlist(id, "audio") } })
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s2")), setOf(ServerId("s1")))
+        assertEquals(PlayLinkResolution.Playlist(playlist("s2", "audio"), shuffle = false), servers.resolver().resolve(link))
+
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s1"), playlist("s2")), emptySet())
+        assertFails(PlayLinkFailure.NOT_FOUND, servers.resolver().resolve(link))
+        servers.playlists = PlaylistLookupResult(emptyList(), emptySet())
+        assertFails(PlayLinkFailure.NOT_FOUND, servers.resolver().resolve(link))
+        servers.playlists = PlaylistLookupResult(emptyList(), setOf(ServerId("s1")))
+        assertFails(PlayLinkFailure.SERVER_UNAVAILABLE, servers.resolver().resolve(link))
+    }
+
+    @Test
+    fun `a playlist link naming a server waits for that one`() = runTest {
+        servers.add(Client("s1"))
+        servers.add(Client("s2").apply { playlistMetadata = { playlist("s2") } }, online = false)
+        servers.playlists = PlaylistLookupResult(listOf(playlist("s2")), emptySet())
+        val link = DeepLink.Play(PlayTarget.Playlist("Night", ServerId("s2")))
+        assertFails(PlayLinkFailure.SERVER_UNAVAILABLE, servers.resolver(serverWait = Duration.ZERO).resolve(link))
+        launch {
+            delay(1.seconds)
+            servers.online.value += ServerId("s2")
+        }
+        assertEquals(PlayLinkResolution.Playlist(playlist("s2"), shuffle = false), servers.resolver().resolve(link))
     }
 
     @Test
@@ -318,6 +374,74 @@ class PlayLinkResolverTest {
         servers.plexHash = { throw IllegalStateException("discover down") }
         assertPlays("a1", servers.resolver().resolve(movieLink))
         assertNull(servers.catalogQueries.single().plexGuid)
+    }
+
+    @Test
+    fun `finds a servers item itself and not what it would play`() = runTest {
+        servers.add(
+            Client("s1").apply {
+                for (kind in listOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON, MediaKind.EPISODE)) itemsById[kind.id] = item(kind.id, kind, "s1")
+                onDeck["show"] = item("next", MediaKind.EPISODE, "s1")
+                descendants["season"] = listOf(item("first", MediaKind.EPISODE, "s1", season = 1, episode = 1))
+            },
+        )
+        for (id in listOf("movie", "show", "season", "episode")) assertPlays(id, servers.resolver().find(PlayTarget.Item(ServerId("s1"), id)))
+        assertFails(PlayLinkFailure.NOT_FOUND, servers.resolver().find(PlayTarget.Item(ServerId("s1"), "gone")))
+    }
+
+    @Test
+    fun `an offline download is found once the downloads are loaded`() = runTest {
+        servers.add(Client("s1"), online = false)
+        servers.downloads["s1:m1"] = item("m1", MediaKind.MOVIE, "s1")
+        servers.downloadsLoad = { delay(5.seconds) }
+        assertPlays("m1", servers.resolver(serverWait = Duration.ZERO).resolve(itemLink("s1", "m1")), offline = true)
+        assertPlays("m1", servers.resolver().resolve(itemLink("s1", "m1")), offline = true)
+        assertEquals(10.seconds.inWholeMilliseconds, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a server that answers does not wait for the downloads to load`() = runTest {
+        servers.add(Client("s1").apply { itemsById["m1"] = item("m1", MediaKind.MOVIE, "s1") })
+        servers.downloadsLoad = { awaitCancellation() }
+        assertPlays("m1", servers.resolver().resolve(itemLink("s1", "m1")))
+
+        servers.online.value = emptySet()
+        launch {
+            delay(1.seconds)
+            servers.online.value = setOf(ServerId("s1"))
+        }
+        assertPlays("m1", servers.resolver().resolve(itemLink("s1", "m1")))
+        assertEquals(1.seconds.inWholeMilliseconds, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `finds a downloaded show while its server is away though it has no file to play`() = runTest {
+        servers.add(Client("s1"), online = false)
+        servers.downloads["s1:show"] = item("show", MediaKind.SHOW, "s1")
+        assertPlays("show", servers.resolver().find(PlayTarget.Item(ServerId("s1"), "show")), offline = true)
+        assertFails(PlayLinkFailure.SERVER_UNAVAILABLE, servers.resolver().resolve(itemLink("s1", "show")))
+    }
+
+    @Test
+    fun `finds the copy of a show that a play would continue and else the one watched last or the best`() = runTest {
+        val a = Client("a").apply { itemsById["show-a"] = item("show-a", MediaKind.SHOW, "a", lastViewedAt = 300) }
+        val b = Client("b").apply {
+            itemsById["show-b"] = item("show-b", MediaKind.SHOW, null, lastViewedAt = 100)
+            onDeck["show-b"] = item("b-s2e1", MediaKind.EPISODE, "b")
+        }
+        servers.add(a)
+        servers.add(b)
+        servers.catalog = lookup(listOf(item("show-b", MediaKind.SHOW, "b"), item("show-a", MediaKind.SHOW, "a")))
+        val watched = servers.resolver().find(showLink.target)
+        assertPlays("show-b", watched)
+        assertEquals("b", assertIs<PlayLinkResolution.Item>(watched).item.serverId)
+
+        b.onDeck.clear()
+        assertPlays("show-a", servers.resolver().find(showLink.target))
+
+        a.itemsById.clear()
+        b.itemsById.clear()
+        assertPlays("show-b", servers.resolver().find(showLink.target))
     }
 
     private companion object {

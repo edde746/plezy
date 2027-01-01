@@ -9,12 +9,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.ComposeUiTest
@@ -37,12 +42,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.probeName
+import com.edde746.plezy.ui.KeyboardInsets
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.PlezyButton
 import dev.edde746.focus.LocalScreenFocus
@@ -61,7 +69,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class NavigationRailTest {
     private val destinations = TopLevelDestination.entries
 
@@ -138,7 +146,7 @@ class NavigationRailTest {
     fun withTheKeyboardUpTheRailKeepsItsDestinationsAndDropsItsFooter() {
         for (keyboard in listOf(true, false)) runComposeUiTest {
             setContent {
-                CompositionLocalProvider(LocalKeyboardHeight provides { if (keyboard) 600 else 0 }) {
+                CompositionLocalProvider(LocalPlatformWindowInsets provides KeyboardInsets { if (keyboard) 600 else 0 }) {
                     PlezyTheme {
                         Box(Modifier.size(914.dp, 300.dp)) {
                             AdaptiveLayout(FormFactor.HANDHELD) {
@@ -207,25 +215,70 @@ class NavigationRailTest {
         }
     }
 
-    /** On a phone the keyboard hides the bottom bar, so the bar never sits on the keyboard over the screen; down again, the bar is back. */
+    /**
+     * On a phone the keyboard slides over the bottom bar: in each step of its way up and down the screen ends at the bar
+     * or at the keyboard, whichever is higher, and the bar stays where it is, gone with its focus once the keyboard
+     * covers it. The frame around the screens isn't composed again for it.
+     */
     @Test
-    fun withTheKeyboardUpAPhoneHidesItsBottomBar() {
-        for (keyboard in listOf(true, false)) runComposeUiTest {
-            setContent {
-                CompositionLocalProvider(LocalKeyboardHeight provides { if (keyboard) 600 else 0 }) {
-                    PlezyTheme {
-                        Box(Modifier.size(412.dp, 700.dp)) {
-                            AdaptiveLayout(FormFactor.HANDHELD) {
-                                NavigationScaffold(destinations = destinations, selected = TopLevelDestination.HOME, onSelect = {}, showNavigation = true) {
-                                    Box(Modifier.fillMaxSize().testTag("content"))
-                                }
+    fun theKeyboardSlidesOverAPhonesBottomBar() {
+        for (cutout in listOf(0, 40)) keyboardOverBar(navigationBar = 24, cutout)
+    }
+
+    private fun keyboardOverBar(navigationBar: Int, cutout: Int) = runSkikoComposeUiTest(Size(412f, 700f), Density(1f)) {
+        val foot = maxOf(navigationBar, cutout)
+        val picked = mutableListOf<TopLevelDestination>()
+        val placed = ConcurrentHashMap<String, Rect>()
+        val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed[name] = bounds }
+        var keyboard by mutableIntStateOf(0)
+        // The frame asks whether there are destinations each time it is composed.
+        var composed = 0
+        val counted = object : List<TopLevelDestination> by destinations {
+            override fun isEmpty(): Boolean {
+                composed++
+                return false
+            }
+        }
+        setContent {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides remember { KeyboardInsets(navigationBar, cutout) { keyboard } }, LocalLayoutProbe provides probe) {
+                PlezyTheme {
+                    // The window keeps the app above the system's navigation bar, the cutout and the keyboard.
+                    Box(Modifier.fillMaxSize().layout { measurable, constraints ->
+                        val app = measurable.measure(constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight - maxOf(keyboard, foot)))
+                        layout(constraints.maxWidth, constraints.maxHeight) { app.place(0, 0) }
+                    }) {
+                        AdaptiveLayout(FormFactor.HANDHELD) {
+                            NavigationScaffold(destinations = counted, selected = TopLevelDestination.HOME, onSelect = { picked += it }, showNavigation = true) {
+                                Box(Modifier.fillMaxSize().testTag("content"))
                             }
                         }
                     }
                 }
             }
-            onAllNodes(hasText(destinations.first().label)).assertCountEquals(if (keyboard) 0 else 1)
         }
+        val home = hasText(destinations.first().label)
+        val barTop = shown(hasTestTag("content")).bottom
+        val label = shown(home).top
+        assertTrue(barTop < 700.dp - foot.dp, "no room for the bar: the screen ends at $barTop")
+        onNode(hasClickAction() and home).requestFocus()
+        waitForIdle()
+        val composedAtRest = composed
+        for (height in listOf(10, 24, 40, 80, 200, 350, 200, 80, 40, 24, 10, 0)) {
+            keyboard = height
+            waitForIdle()
+            val top = minOf(barTop, 700.dp - height.dp)
+            assertEquals(top.value, shown(hasTestTag("content")).bottom.value, 0.5f, "the screen's foot with the keyboard $height high")
+            if (top < barTop) {
+                onNode(home).assertDoesNotExist()
+                assertTrue(!placed.containsKey("nav.home"), "the covered bar still has its place")
+                onRoot().performKeyInput { pressKey(Key.Enter) }
+                assertEquals(emptyList(), picked, "Enter reached the covered bar")
+            } else {
+                assertTrue(placed.containsKey("nav.home"), "no bar with the keyboard $height high")
+                assertEquals(label.value, shown(home).top.value, 0.5f, "the bar with the keyboard $height high")
+            }
+        }
+        assertEquals(composedAtRest, composed, "the frame around the screens composed again as the keyboard slid")
     }
 
     /**

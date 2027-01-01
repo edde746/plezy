@@ -113,7 +113,8 @@ struct ItemMenuButton: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(PressDimButtonStyle())
+        .buttonStyle(PressDimStyle())
+        .arrowFocusable()
         #if os(macOS)
         .tooltip(label)
         #endif

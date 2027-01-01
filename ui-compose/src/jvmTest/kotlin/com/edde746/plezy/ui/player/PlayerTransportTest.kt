@@ -98,6 +98,26 @@ class PlayerTransportTest {
         }
     }
 
+    /**
+     * With nothing to play either way (a movie alone) Previous and Next aren't there, on TV and on the desktop; the
+     * chapter buttons stay, off. On TV the D-pad walks the rest from the previous chapter on.
+     */
+    @Test
+    fun aMovieAloneHasNoPreviousOrNext() {
+        for (formFactor in listOf(FormFactor.TV, FormFactor.DESKTOP)) runComposeUiTest {
+            val probe = PlayerProbe()
+            player(formFactor, probe = probe) { testPlayerState(episodes = null) }
+            waitForIdle()
+            assertEquals(transport - "player.previous" - "player.next", transport.filter { it in probe.bounds }, "$formFactor")
+            if (formFactor == FormFactor.TV) {
+                repeat(3) { press(Key.DirectionLeft) }
+                runOnIdle { assertEquals("player.previousChapter", probe.focused) }
+                repeat(5) { press(Key.DirectionRight) }
+                runOnIdle { assertEquals("player.options", probe.focused) }
+            }
+        }
+    }
+
     /** The chapter buttons are off without chapters; with them they seek to the previous and the next one. */
     @Test
     fun theChapterButtonsSeekByChapterWhereThereAreChapters() = runComposeUiTest {

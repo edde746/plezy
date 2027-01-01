@@ -36,11 +36,12 @@ sealed interface PlayQueueResult {
  * A play-queue launch in progress. While [loading] is true the caller shows a loading dialog titled [title] ("Play" or
  * "Shuffle") with a Cancel button; Cancel and Back call [cancel], which stops the launch before it publishes a queue
  * or plays anything, and [await] then answers [PlayQueueResult.Cancelled]. [loading] turns false just before the item
- * is handed to the player; from then on [cancel] does nothing.
+ * is handed to the player; from then on [cancel] does nothing. [ready] holds the launch there, with nothing published yet.
  */
 class PlayQueueLaunch internal constructor(
     val title: String,
     scope: CoroutineScope,
+    private val ready: suspend () -> Unit = {},
     work: suspend PlayQueueLaunch.() -> PlayQueueResult,
 ) {
     private val _loading = MutableStateFlow(true)
@@ -77,7 +78,8 @@ class PlayQueueLaunch internal constructor(
     suspend fun await(): PlayQueueResult = result.await()
 
     /** The loading part is over: the item goes to the player next, which [cancel] no longer stops. */
-    internal fun finishLoading() {
+    internal suspend fun finishLoading() {
+        ready()
         if (cancelled) throw CancellationException("Play queue launch cancelled")
         _loading.value = false
     }

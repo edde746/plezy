@@ -58,7 +58,6 @@ class DownloadsStoreTest {
             warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), data.deviceSettings, {}, { true }, backgroundScope),
             diagnostics = MutableStateFlow(BackgroundWorkStatus()),
             watchActions = watchActions(WatchStateNotifier()),
-            offline = MutableStateFlow(false),
             clientFor = { null },
             serverNameOf = { null },
             cardOptions = cardOptions,

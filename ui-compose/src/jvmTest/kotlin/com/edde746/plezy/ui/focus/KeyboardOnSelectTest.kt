@@ -29,7 +29,6 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.SearchField
-import com.edde746.plezy.ui.navigation.LocalKeyboardHeight
 import com.edde746.plezy.ui.onboarding.AccountField
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
@@ -77,7 +76,7 @@ class KeyboardOnSelectTest {
     fun theKeyboardIsUpFromSelectUntilItIsPutAway() = runComposeUiTest {
         var height by mutableIntStateOf(0)
         setContent {
-            CompositionLocalProvider(LocalKeyboardHeight provides { height }, LocalSoftKeyboardShown provides { height > 0 }) {
+            CompositionLocalProvider(LocalSoftKeyboardShown provides { height > 0 }) {
                 AndroidTv {
                     keyboard = rememberKeyboardOnSelect()
                     BasicTextField(TextFieldState(), Modifier.focusRequester(field).then(keyboard.modifier), readOnly = keyboard.readOnly)

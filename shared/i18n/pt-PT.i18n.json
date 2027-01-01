@@ -2819,6 +2819,7 @@
       "systemOutput": "Predefinição do sistema",
       "audioNormalization": "Normalizar intensidade sonora",
       "audioChannels": "Canais de áudio",
+      "centerBoost": "Reforço do canal central",
       "on": "Ativado",
       "off": "Desativado"
     },

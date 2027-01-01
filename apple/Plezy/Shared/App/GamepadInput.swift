@@ -14,8 +14,7 @@ import UIKit
 /// - The Mac: the D-pad and the stick are the arrow keys, A is Space (Return in a text field, which it submits), X opens
 ///   the focused item's menu (`ItemMenuOpener`), B is Escape as the app's Back (`WindowBack`: also at Home's root, where
 ///   a keyboard's Escape only leaves full screen). A held 500 ms on an item with a menu opens the menu instead, and its
-///   release then does nothing. The arrows reach the app's buttons and cards as a keyboard's do: with the system's
-///   keyboard navigation on (System Settings → Keyboard), which AppKit reads from the system's settings alone. Nothing
+///   release then does nothing. The arrows reach the app's buttons and cards as a keyboard's do (`ArrowFocus`). Nothing
 ///   reaches the app while another app is active; a press hides the pointer until it moves, as a key does
 ///   (`KeyboardPointer`).
 /// - Apple TV: the focus engine moves for the D-pad, the stick, A and B itself; X opens the focused item's menu.
@@ -331,9 +330,10 @@ final class GamepadInput {
         case .right: .right
         default: nil
         }
-        // With no view the key's in the window (none focused yet), the first press focuses the window's first control,
-        // as Tab does.
-        if down, !repeating, let window = NSApp.keyWindow, window.firstResponder == nil || window.firstResponder === window {
+        // With no view the key's in a sheet (none focused yet), the first press focuses its first control, as Tab does;
+        // in the app's window the arrow goes into the page itself (`ArrowFocus`).
+        if down, !repeating, let window = NSApp.keyWindow, window.sheetParent != nil,
+           window.firstResponder == nil || window.firstResponder === window {
             MacKey.tab.post(down: true)
             MacKey.tab.post(down: false)
             return

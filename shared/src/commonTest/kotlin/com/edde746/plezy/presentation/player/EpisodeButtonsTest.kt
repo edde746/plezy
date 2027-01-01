@@ -79,10 +79,16 @@ class EpisodeButtonsTest {
     }
 
     @Test
-    fun aSeriesAlwaysHasBothDisabledAtItsEnds() = playerTest {
+    fun aSeriesHasBothDisabledAtItsEndsAndNeitherWithOneEpisode() = playerTest {
         playing(position = 2.0)
-        sessionInfo { it.copy(episode = true) }
-        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "a series of one episode")
+        sessionInfo { it.copy(episode = true, mayHaveOthers = true) }
+        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "still looked up, or others the queue leaves out: both keep their place")
+
+        sessionInfo { it.copy(mayHaveOthers = false) }
+        assertNull(state.episodes, "a series of one episode")
+        playing(position = 30.0)
+        assertNull(state.episodes, "past its first seconds as well")
+        playing(position = 2.0)
 
         sessionInfo { it.copy(nextEpisode = next) }
         assertEquals(EpisodeButtons(previous = false, next = true), state.episodes, "the first episode")
@@ -99,6 +105,25 @@ class EpisodeButtonsTest {
     }
 
     @Test
+    fun whereTheQueueStartsPreviousIsOnWhileTheShowMayHaveAnEarlierEpisode() = playerTest {
+        sessionInfo { it.copy(episode = true, mayHaveEarlier = true, queue = queue(current = 0)) }
+        playing(position = 2.0)
+        assertEquals(EpisodeButtons(previous = true, next = true), state.episodes)
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(1, session.previousEpisodes)
+        playing(position = 3.5)
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(0.0, engine.seeks.last().first)
+        assertEquals(1, session.previousEpisodes, "past the first seconds a restart")
+        playing(position = 2.0)
+        store.attachWatch(FakeWatch(canControl = true, canChangeEpisode = false))
+        advance(Duration.ZERO)
+        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "a room's guest")
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(1, session.previousEpisodes)
+    }
+
+    @Test
     fun aQueueDecidesBothForEveryItemItHolds() = playerTest {
         playing(position = 2.0)
         sessionInfo { it.copy(queue = queue(current = 0)) }
@@ -107,13 +132,15 @@ class EpisodeButtonsTest {
         assertEquals(EpisodeButtons(previous = true, next = true, episode = false), state.episodes)
         sessionInfo { it.copy(queue = queue(current = 2)) }
         assertEquals(EpisodeButtons(previous = true, next = false, episode = false), state.episodes, "at its end")
+        sessionInfo { it.copy(queue = queue(current = 0, count = 1)) }
+        assertNull(state.episodes, "a queue of the movie alone")
     }
 
     @Test
     fun theButtonsNeverDisagreeWithTheQueueShown() = playerTest {
         playing(position = 2.0)
         sessionInfo { it.copy(episode = true, nextEpisode = next, hasPreviousEpisode = true, queue = queue(current = 0, count = 1)) }
-        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "nothing listed before or after")
+        assertNull(state.episodes, "nothing listed before or after")
         sessionInfo { it.copy(nextEpisode = null, hasPreviousEpisode = false, queue = queue(current = 1)) }
         assertEquals(EpisodeButtons(previous = true, next = true), state.episodes, "entries listed both ways")
     }

@@ -32,7 +32,7 @@ import kotlin.time.TimeMark
  * @param subtitleTracks starts with the "Off" entry; the subtitle's row is [TrackItem.selected], the second subtitle's
  *   [TrackItem.second] ([PlayerCommand.ToggleSecondSubtitle]).
  * @param customSpeed the custom speed's control ([PlayerMenu.CUSTOM_SPEED]) at the current speed.
- * @param episodes the controls' previous and next episode buttons, for an episode of a series; null for a movie.
+ * @param episodes the controls' previous and next buttons; null with nothing to play either way (a movie alone).
  * @param options the player's options ([PlayerMenu.OPTIONS]), in order: the speed, the zoom, version and quality (with
  *   a choice), the sleep timer, HDR (where the engine controls it), auto-play of the next episode (with one), shaders
  *   (where the platform has them), the playback info, file info (where the server has it) and watch together (where
@@ -179,6 +179,7 @@ data class PlayerUiState(
         PlayerMenu.SHADERS -> T.player.options.shaders
         PlayerMenu.SLEEP_TIMER -> T.player.options.sleepTimer
         PlayerMenu.AUDIO_CHANNELS -> T.player.options.audioChannels
+        PlayerMenu.CENTER_BOOST -> T.player.options.centerBoost
         PlayerMenu.AUDIO_OUTPUT -> T.player.options.audioOutput
         PlayerMenu.WATCH_TOGETHER -> T.watchTogether.title
         PlayerMenu.TRACKS -> when {
@@ -383,9 +384,9 @@ sealed interface PlayerCentre {
 }
 
 /**
- * The previous and next buttons beside the transport: both show for every episode of a series and every item of a
- * queue, each enabled while there is an entry that way that this device may start: in the queue shown when there is
- * one, else as the session found it (not at the series' ends, and in a watch-together room the host's only,
+ * The previous and next buttons beside the transport: both show while there is an entry either way, or may be one
+ * still being looked up, each enabled while there is one that way that this device may start: in the queue shown when
+ * there is one, else as the session found it (not at the series' ends, and in a watch-together room the host's only,
  * [PlayerWatchUi.canChangeEpisode]). [PlayerStates.episodeButtons] has the rule.
  * @param previousRestarts Previous starts what plays again rather than the entry before: past the first seconds
  *   ([com.edde746.plezy.playback.queue.RESTART_BEFORE_PREVIOUS_SECONDS]), as every player's Previous does. Its name
@@ -697,6 +698,7 @@ enum class PlayerOptionId {
     AUDIO_OUTPUT,
     AUDIO_NORMALIZATION,
     AUDIO_CHANNELS,
+    CENTER_BOOST,
     SPEED,
     VERSIONS,
     HDR,

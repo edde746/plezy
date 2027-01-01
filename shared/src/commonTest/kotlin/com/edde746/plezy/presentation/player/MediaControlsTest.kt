@@ -213,6 +213,15 @@ class MediaControlsTest {
     }
 
     @Test
+    fun previousIsOfferedWhereTheShowMayHaveAnEarlierEpisode() = controlsTest {
+        player.playing(position = 2.0, duration = 600.0)
+        player.sessionInfo { it.copy(episode = true, nextEpisode = NextEpisode("Next", null), mayHaveEarlier = true) }
+        assertTrue(last.canSkipPrevious)
+        perform(MediaCommand.Previous)
+        assertEquals(1, player.session.previousEpisodes)
+    }
+
+    @Test
     fun aGuestsControlsOfferOnlyStop() = controlsTest {
         player.playing()
         player.sessionInfo { it.copy(episode = true, nextEpisode = NextEpisode("Next", null), hasPreviousEpisode = true) }
@@ -366,6 +375,22 @@ class MediaControlsTest {
         player.engineState { it.copy(paused = false) }
         perform(MediaCommand.Pause)
         assertEquals(2, host.userPauses, "the OS controls' Pause")
+    }
+
+    @Test
+    fun theOsControlsPauseLeavesHiddenControlsHiddenAndTheSystemsShowsThem() = controlsTest {
+        player.playing(position = 100.0, duration = 600.0)
+        for (pause in listOf(MediaCommand.Pause, MediaCommand.TogglePause)) {
+            dispatch(PlayerCommand.HideControls)
+            perform(pause)
+            assertTrue(player.state.paused, "$pause")
+            assertFalse(player.state.controlsVisible, "$pause")
+            assertEquals(true, player.state.transportFlash?.paused, "$pause")
+            perform(MediaCommand.Play)
+            assertFalse(player.state.controlsVisible)
+        }
+        perform(MediaCommand.SystemPause)
+        assertTrue(player.state.controlsVisible)
     }
 
     @Test

@@ -61,6 +61,7 @@ import com.edde746.plezy.presentation.catalog.CatalogLibrarySection
 import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import com.edde746.plezy.presentation.catalog.CatalogRequestAction
 import com.edde746.plezy.presentation.catalog.CatalogWatchlistAction
+import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.seerr.SeerrBlock
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
@@ -72,6 +73,7 @@ import dev.edde746.focus.arrowKeyFocus
 import dev.edde746.focus.FocusVisibility
 import dev.edde746.focus.LocalFocusVisibility
 import androidx.compose.ui.semantics.SemanticsProperties
+import com.edde746.plezy.ui.navigation.NavigationScaffold
 import com.edde746.plezy.ui.probe.FocusedProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -224,6 +226,27 @@ class CatalogDetailScreenTest {
         press(Key.DirectionUp)
         onNode(button(MOVIES)).assertIsFocused()
         assertEquals(opened, onNodeWithText("Arrival").getBoundsInRoot())
+    }
+
+    /**
+     * Beside the TV column, Up from the page's topmost stop stays on it, be that the overview or, where it takes no
+     * focus, a copy the head leaves at the window's foot.
+     */
+    @Test
+    fun upFromThePagesTopmostStopStaysOnItBesideTheTvColumn() = runComposeUiTest {
+        val page = available().copy(stats = (1..40).map { "Stat $it" }, library = copies(MOVIES))
+        detail(FormFactor.TV, page.copy(overview = LONG_OVERVIEW), navigation = true)
+        repeat(MAX_STEPS) { press(Key.DirectionUp) }
+        assertEquals("catalogDetail.overview", probe.focused)
+
+        runOnIdle { shown = page }
+        waitForIdle()
+        onNode(button(MOVIES)).requestFocus()
+        waitForIdle()
+        repeat(MAX_STEPS) { press(Key.DirectionUp) }
+        assertEquals("catalogDetail.copy.0", probe.focused)
+        press(Key.DirectionLeft)
+        assertEquals("nav.explore", probe.focused)
     }
 
     /** A title only Available, with a cast and a background long enough to scroll its head away. */
@@ -524,7 +547,7 @@ class CatalogDetailScreenTest {
 
     private lateinit var focus: FocusManager
 
-    private fun ComposeUiTest.detail(formFactor: FormFactor, state: CatalogDetailUiState, touch: Boolean = false, focusShown: Boolean = true) {
+    private fun ComposeUiTest.detail(formFactor: FormFactor, state: CatalogDetailUiState, touch: Boolean = false, focusShown: Boolean = true, navigation: Boolean = false) {
         val visibility = FocusVisibility(focusShown)
         shown = state
         setContent {
@@ -544,7 +567,9 @@ class CatalogDetailScreenTest {
                         AdaptiveLayout(formFactor, Modifier.arrowKeyFocus()) {
                             OverlayHostBox {
                                 val saved = rememberSaveableStateHolder()
-                                if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents(), menu = menu) }
+                                NavigationScaffold(TopLevelDestination.entries, TopLevelDestination.EXPLORE, onSelect = {}, showNavigation = navigation) {
+                                    if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents(), menu = menu) }
+                                }
                             }
                         }
                     }

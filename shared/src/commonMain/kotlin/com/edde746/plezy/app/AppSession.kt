@@ -28,6 +28,7 @@ import com.edde746.plezy.livetv.LiveTvLaunchResult
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.links.AppLinks
 import com.edde746.plezy.links.DeepLink
+import com.edde746.plezy.links.PlayLinkFailure
 import com.edde746.plezy.links.PlayLinkResolution
 import com.edde746.plezy.links.PlayLinkResolver
 import com.edde746.plezy.model.LibraryChangeEvent
@@ -113,9 +114,13 @@ import com.edde746.plezy.presentation.browse.MenuEntryProvider
 import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.model.MediaPlaylist
+import kotlinx.coroutines.CancellationException
 import com.edde746.plezy.playback.queue.fetchAllPlaylistItems
 import com.edde746.plezy.presentation.browse.QueueLaunch
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
+import com.edde746.plezy.presentation.browse.detailRouteOf
 import com.edde746.plezy.presentation.browse.hubKey
 import com.edde746.plezy.presentation.home.DiscoverStore
 import com.edde746.plezy.presentation.home.HomeStore
@@ -234,6 +239,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.edde746.plezy.presentation.metadata.MetadataEditDeps
@@ -683,7 +689,10 @@ class AppSession(
         return true
     }
 
-    /** Closes what the last profile's screens ask over the app, unanswered: nothing of it runs as the next profile. */
+    /**
+     * Closes what the screens ask over the app, unanswered: at a profile switch, so nothing of it runs as the next
+     * profile, and as a link shows another screen.
+     */
     private fun closePrompts() {
         closeRatingSheet()
         mediaActions.dismiss()
@@ -1376,13 +1385,7 @@ class AppSession(
             providers = listOf(MusicMenuEntries { musicScreens }) + downloads?.let { downloads ->
                 listOf(MenuSlot.DOWNLOADS, MenuSlot.LIST_DOWNLOADS).map { DownloadMenuEntries(downloads.controller, downloads.detail, servers.manager::client, it) }
             }.orEmpty() + trackerMenuEntries() + MetadataMenuEntries { metadata },
-            playAudioPlaylist = { playlist, shuffle, startIndex ->
-                val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client)
-                    ?: error("No client for ${playlist.serverId}")
-                val tracks = client.fetchAllPlaylistItems(playlist.id)
-                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
-                tracks.isNotEmpty()
-            },
+            playAudioPlaylist = { playlist, shuffle, startIndex -> playAudioPlaylist(playlist, shuffle, startIndex) },
             playExternal = if (externalPlayers == null) null else { item -> (playExternally(externalPlayers, item) as? ExternalLaunchOutcome.NotLaunched)?.message },
             savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
             currentQuality = { playbacks.defaultQuality() },
@@ -1814,26 +1817,135 @@ class AppSession(
         }
     }
 
-    /** Acts on [link] in the active profile, its profile already applied. */
-    private suspend fun launchLink(link: DeepLink, resolver: PlayLinkResolver) {
+    /** Acts on [link] in the active profile, its profile already applied, waiting up to [serverWait] for a server. */
+    private suspend fun launchLink(link: DeepLink, resolver: PlayLinkResolver, serverWait: Duration) {
         when (link) {
-            is DeepLink.Open, is DeepLink.ExternalPlayerReturn -> Unit
-            is DeepLink.Play -> when (val resolution = resolver.resolve(link)) {
+            is DeepLink.ExternalPlayerReturn -> Unit
+            is DeepLink.Open -> when (val resolution = link.target?.let { resolver.find(it) }) {
                 is PlayLinkResolution.Failure -> links.report(resolution.reason)
-                // Replaces whatever plays.
-                is PlayLinkResolution.Item -> resolution.item.let { item ->
-                    play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
+                is PlayLinkResolution.Item -> showTitle(resolution.item, resolution.offline)
+                // Only the app was asked for; the rest only plays.
+                null, is PlayLinkResolution.Shuffle, is PlayLinkResolution.Playlist -> Unit
+            }
+            is DeepLink.Play -> {
+                val musicIntent = music.playIntent
+                when (val resolution = resolver.resolve(link)) {
+                    is PlayLinkResolution.Failure -> links.report(resolution.reason)
+                    // Replaces whatever plays.
+                    is PlayLinkResolution.Item -> resolution.item.let { item ->
+                        play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
+                    }
+                    // The queue reports its own failures, as a shuffle from the show's page does.
+                    is PlayLinkResolution.Shuffle ->
+                        coroutineScope { playQueues.launchShuffledShow(resolution.item, this, ::awaitPicked).await() }.message?.let(links::report)
+                    is PlayLinkResolution.Playlist -> playPlaylist(resolution.playlist, resolution.shuffle, musicIntent)
                 }
-                // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle ->
-                    coroutineScope { playQueues.launchShuffledShow(resolution.item, this).await() }.message?.let(links::report)
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {
                 is LiveTvLaunchResult.Ready -> playLive(result.launch)
                 is LiveTvLaunchResult.Failed -> links.report(result.message)
             }
+            is DeepLink.Search -> searchFor(link.query, serverWait)
         }
+    }
+
+    /**
+     * Returns once a link may change what shows or plays: not while the app is away, nor under the profile picker its
+     * return shows (up before [away] ends: both are read as they are now, not as combine pairs them).
+     */
+    private suspend fun awaitPicked() {
+        combine(away, playbacks.heldForProfile) { _, _ -> !away.value && !playbacks.heldForProfile.value }.first { it }
+    }
+
+    /**
+     * A link's [playlist], as its own Play and Shuffle start it: music in the music player, which ends the video, unless
+     * music was played or stopped since [musicIntent].
+     */
+    private suspend fun playPlaylist(playlist: MediaPlaylist, shuffle: Boolean, musicIntent: Int) {
+        if (playlist.playlistType != "audio") {
+            return coroutineScope { playQueues.launchPlaylist(playlist, shuffle, scope = this, ready = ::awaitPicked).await() }.message?.let(links::report) ?: Unit
+        }
+        if (!music.isPlayIntentCurrent(musicIntent)) return
+        try {
+            val played = playAudioPlaylist(playlist, shuffle, ready = ::awaitPicked) {
+                closePrompts()
+                playbacks.stop()
+                navigator.remove(Route.Player)
+            }
+            if (!played) links.report(T.messages.failedToCreatePlayQueueNoItems)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Playing playlist ${playlist.globalKey} failed" }
+            links.report(T.messages.failedPlayback(error = localizedErrorReason(e)))
+        }
+    }
+
+    /**
+     * Plays the audio [playlist] in the music player once its tracks are read and [ready] returns, [starting] right
+     * before; false when it has none. Music played or stopped meanwhile stays as it is.
+     */
+    private suspend fun playAudioPlaylist(
+        playlist: MediaPlaylist,
+        shuffle: Boolean,
+        startIndex: Int? = null,
+        ready: suspend () -> Unit = {},
+        starting: suspend () -> Unit = {},
+    ): Boolean {
+        val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client) ?: error("No client for ${playlist.serverId}")
+        val intent = music.beginPlayIntent()
+        val tracks = try {
+            client.fetchAllPlaylistItems(playlist.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!music.isPlayIntentCurrent(intent)) return true
+            throw e
+        }
+        ready()
+        if (!music.isPlayIntentCurrent(intent)) return true
+        if (tracks.isEmpty()) return false
+        starting()
+        musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
+        return true
+    }
+
+    /**
+     * Shows Search at its root with [query] typed and searched, or empty with its field focused without one (a
+     * `plezy://search` link), closing what is asked over the app and ending the video that plays or opens. With no
+     * server to ask it waits up to [serverWait] for one; none coming, it says so, and what shows or plays stays. One
+     * that refuses the sign-in is enough: Search says that.
+     */
+    private suspend fun searchFor(query: String?, serverWait: Duration) {
+        val ready = combine(availability, servers.store.state) { now, state ->
+            // The availability itself: an open player holds the chrome's.
+            !now.offline && (now.decided || TopLevelDestination.SEARCH in shell.state.value.destinations) &&
+                (state.hasConnectedServers || state.authErrorServers.isNotEmpty())
+        }
+        if (!ready.first()) withTimeoutOrNull(serverWait) { ready.first { it } }
+        awaitPicked()
+        if (!ready.first()) return links.report(PlayLinkFailure.SERVER_UNAVAILABLE)
+        closePrompts()
+        playbacks.stop()
+        navigator.remove(Route.Player)
+        shell.openAtRoot(TopLevelDestination.SEARCH)
+        search(Route.Search)?.search(query)
+    }
+
+    /**
+     * Opens the page of the movie, show, season or episode [item] (a `plezy://open` link), a season and an episode in
+     * their show's ([detailRouteOf]), from its downloads with [offline]; closes what is asked over the app and ends the
+     * video that plays or opens. Nothing else has a page a link can name: that link isn't valid.
+     */
+    private suspend fun showTitle(item: MediaItem, offline: Boolean) {
+        if (!item.isVideoContent) return links.report(T.deepLinks.invalid)
+        val page = detailRouteOf(item) as Route.MediaDetail
+        awaitPicked()
+        closePrompts()
+        playbacks.stop()
+        navigator.remove(Route.Player)
+        shell.open(if (offline) page.copy(offline = true) else page)
     }
 
     /**
@@ -2148,7 +2260,7 @@ class AppSession(
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
-                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) { servers.offlineMode.isOffline.value } },
+                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) },
                 removals = servers.removals.events,
                 watchState = servers.watchState,
                 edited = metadata.edited,
@@ -2304,6 +2416,10 @@ internal object NothingDownloaded : OfflineWatchDownloads {
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = emptyList()
 
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = emptyList()
+
+    override suspend fun isDownloaded(globalKey: String): Boolean = false
+
+    override suspend fun downloadedEpisodes(profileId: String?, serverId: ServerId, containerId: String): List<String> = emptyList()
 
     override suspend fun metadata(globalKey: String): MediaItem? = null
 

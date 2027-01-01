@@ -85,6 +85,9 @@ open class FakeMediaBackend(
     var externalIds: suspend (itemId: String) -> ExternalIds = { throw NotScripted("fetchExternalIds") }
     var byExternalIds: suspend (ExternalIds, MediaKind, List<String>, Int?, String?, ExternalSeasonRef?) -> List<MediaItem>? =
         { _, _, _, _, _, _ -> throw NotScripted("findByExternalIds") }
+    var playlistsPage: suspend (playlistType: String, start: Int, size: Int) -> LibraryPage<MediaPlaylist> = { _, _, _ -> throw NotScripted("fetchPlaylistsPage") }
+    var playlistMetadata: suspend (String) -> MediaPlaylist? = { throw NotScripted("fetchPlaylistMetadata") }
+    var byExternalIdsAlone: suspend () -> List<MediaItem>? = { null }
     var markWatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markWatched") }
     var writePlayStateHandler: suspend (MediaItem, Duration, Boolean, Instant) -> Unit = { _, _, _, _ -> throw NotScripted("writePlayState") }
     var markUnwatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markUnwatched") }
@@ -171,6 +174,8 @@ open class FakeMediaBackend(
         season: ExternalSeasonRef?,
     ): List<MediaItem>? = record("findByExternalIds") { byExternalIds(ids, kind, titles, year, plexGuid, season) }
 
+    override suspend fun findByExternalIdsAlone(ids: ExternalIds, kind: MediaKind): List<MediaItem>? = record("findByExternalIdsAlone") { byExternalIdsAlone() }
+
     /** The time each [markWatched] had a play at, in order; null for a mark. */
     val watchedAt = mutableListOf<Instant?>()
 
@@ -253,8 +258,8 @@ open class FakeMediaBackend(
     override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = throw NotScripted("fetchInstantMix")
     override suspend fun fetchLyrics(track: MediaItem): Lyrics? = throw NotScripted("fetchLyrics")
     override suspend fun fetchPlaylistsPage(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> =
-        throw NotScripted("fetchPlaylistsPage")
-    override suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist? = throw NotScripted("fetchPlaylistMetadata")
+        playlistsPage(playlistType, start ?: 0, size ?: 100)
+    override suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist? = playlistMetadata(id)
     override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> = throw NotScripted("fetchPlaylistPage")
     override suspend fun createPlaylist(title: String, items: List<MediaItem>): MediaPlaylist? = throw NotScripted("createPlaylist")
     override suspend fun addToPlaylist(playlistId: String, items: List<MediaItem>): Boolean = throw NotScripted("addToPlaylist")

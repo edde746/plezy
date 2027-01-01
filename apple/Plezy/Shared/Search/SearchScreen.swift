@@ -27,6 +27,8 @@ struct SearchScreen: View {
     #if os(tvOS)
     /// The system search field's text.
     @State private var query: String
+    /// The text the field last told the store: where the store holds another, a link set it.
+    @State private var told: String
     /// Menu on a result or the filter: they let go of focus for the field to take it (`focusField`).
     @State private var toField = false
     #endif
@@ -45,7 +47,9 @@ struct SearchScreen: View {
         let model = StoreModel(app.session.search(route: route)) { $0.state }
         _model = State(initialValue: model)
         #if os(tvOS)
-        _query = State(initialValue: model?.state.state.query ?? "")
+        let query = model?.state.state.query ?? ""
+        _query = State(initialValue: query)
+        _told = State(initialValue: query)
         #endif
     }
 
@@ -71,9 +75,19 @@ struct SearchScreen: View {
                     }
                 }
                 .onChange(of: focus) { _, key in if key != nil, key == landedFocus { landedFocus = nil } }
-                // ⌘F (`AppCommands`): the field.
+                // ⌘F (`AppCommands`), a link without text: the field.
                 .task {
-                    for await _ in model.store.fieldFocusRequests { focus = Self.fieldKey }
+                    #if os(iOS)
+                    // iPhone's takes them itself (`SystemSearchField`).
+                    if SystemSearchField.shown { return }
+                    #endif
+                    for await _ in model.store.fieldFocusRequests {
+                        #if os(tvOS)
+                        leaveForField()
+                        #else
+                        focus = Self.fieldKey
+                        #endif
+                    }
                 }
         }
     }
@@ -90,17 +104,17 @@ struct SearchScreen: View {
         .allowsHitTesting(!toField)
         .searchable(text: $query, prompt: Text(T.shared.search.hint))
         // Menu on a result or the filter: back to the field. Around the search's container, which hands Menu on.
-        .onExitCommand(perform: focus == nil ? nil : {
-            // Once the results and the filter are drawn out of focus's reach (else the search's focus lands back on the
-            // filter), unless the screen went meanwhile.
-            withAnimation(nil) { toField = true } completion: {
-                guard toField else { return }
-                Self.focusField()
-                toField = false
-            }
-        })
+        .onExitCommand(perform: focus == nil ? nil : { leaveForField() })
         .onDisappear { toField = false }
-        .onChange(of: query) { _, text in model.store.setQuery(value: text) }
+        .onChange(of: query) { _, text in
+            told = text
+            model.store.setQuery(value: text)
+        }
+        .onChange(of: state.query) {
+            // The store's own state: the mirror may still show an earlier text typed.
+            let text = model.store.state.value.query
+            if text != told { query = text }
+        }
         // The query first: the `onChange` of the last key typed can run after the submit.
         .onSubmit(of: .search) {
             model.store.setQuery(value: query)
@@ -128,6 +142,16 @@ struct SearchScreen: View {
     }
 
     #if os(tvOS)
+    /// Focus from a result or the filter to the field, once they are drawn out of focus's reach (else the search's focus
+    /// lands back on the filter), unless the screen went meanwhile.
+    private func leaveForField() {
+        withAnimation(nil) { toField = true } completion: {
+            guard toField else { return }
+            Self.focusField()
+            toField = false
+        }
+    }
+
     /// Moves focus to the system search field: SwiftUI has no focus binding for it on tvOS, so its search controller (the
     /// search bar's) updates its focus, which lands on the field's keyboard.
     private static func focusField() {
@@ -397,6 +421,11 @@ struct SystemSearchField: ViewModifier {
             .onAppear { if shows { active = true } }
             .task {
                 for await destination in app.navigator.reselected where destination == .search { active = true }
+            }
+            // A link without text (`SearchStore.focusField`).
+            .task(id: shows) {
+                guard shows else { return }
+                for await _ in model.store.fieldFocusRequests { active = true }
             }
             .onChange(of: query) { _, text in
                 sent.append(text)

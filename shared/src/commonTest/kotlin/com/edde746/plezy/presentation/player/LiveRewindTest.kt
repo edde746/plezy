@@ -182,6 +182,7 @@ class LiveRewindTest {
     @Test
     fun aPausedPositionTheWindowSlidPastPlaysFromTheWindowsStart() = liveTest {
         joined(position = 30.0)
+        dispatch(PlayerCommand.ShowControls)
         dispatch(PlayerCommand.Pause)
         advance(60.seconds)
         assertEquals("−1:06", timeline.behind, "paused, it falls behind as the edge moves on")

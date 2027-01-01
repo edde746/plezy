@@ -157,6 +157,15 @@ interface OfflineWatchDownloads {
     /** A show's downloaded episodes, any order. */
     suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem>
 
+    /**
+     * The active profile has a finished download of [globalKey]; for a show or season, of an episode of it. Waits until
+     * the profile's downloads are read, at the start and after a switch.
+     */
+    suspend fun isDownloaded(globalKey: String): Boolean
+
+    /** The ids of [profileId]'s downloaded episodes of the show or season [containerId]. */
+    suspend fun downloadedEpisodes(profileId: String?, serverId: ServerId, containerId: String): List<String>
+
     /** The downloaded metadata of [globalKey], parents filled; null when not downloaded. */
     suspend fun metadata(globalKey: String): MediaItem?
 

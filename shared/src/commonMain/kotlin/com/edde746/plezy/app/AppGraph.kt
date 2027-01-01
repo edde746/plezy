@@ -335,6 +335,8 @@ class AppGraph internal constructor(
 
         override fun setAudioChannels(channels: AudioChannels) = save(AppSettings.audioChannelLimit, channels)
 
+        override fun setCenterBoost(db: Int) = save(AppSettings.downmixCenterBoost, db)
+
         override fun setRotationLocked(locked: Boolean) = save(AppSettings.rotationLocked, locked)
 
         override fun setAlwaysOnTop(enabled: Boolean) = save(AppSettings.playerAlwaysOnTop, enabled)

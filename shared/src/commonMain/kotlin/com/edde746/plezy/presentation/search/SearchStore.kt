@@ -184,10 +184,13 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     /** Snackbars: a partial or failed search. */
     val messages: SharedFlow<String> = mutableMessages.asSharedFlow()
 
-    private val mutableLanded = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val landed = Channel<Unit>(Channel.CONFLATED)
 
-    /** A submitted search's results landed: the UI moves focus to the first result. */
-    val focusFirstResult: SharedFlow<Unit> = mutableLanded.asSharedFlow()
+    /**
+     * A submitted search's results landed: the UI moves focus to the first result. Those that land before the screen
+     * shows (a link's search, [search]) wait for it, unless the text changes first.
+     */
+    val focusFirstResult: Flow<Unit> = landed.receiveAsFlow()
 
     private val fieldFocus = Channel<Unit>(Channel.CONFLATED)
 
@@ -250,7 +253,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         val query = value.trim()
         if (query.isEmpty()) return clear()
         // Text moving off a submitted query drops its focus: the results of what is typed now were not asked for.
-        if (focusQuery != query) focusQuery = null
+        if (focusQuery != query) dropResultFocus()
         // Text diverging from the running search invalidates it.
         if (inFlightQuery != null && inFlightQuery != query) cancelSearch()
         debounceJob?.cancel()
@@ -277,12 +280,26 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         val query = text.trim()
         if (query.isEmpty()) return
         if (query == lastSearched && inFlightQuery == null && mutableState.value.results.isNotEmpty()) {
-            mutableLanded.tryEmit(Unit)
+            landed.trySend(Unit)
             return
         }
         focusQuery = query
         debounceJob?.cancel()
         if (inFlightQuery != query) run(query)
+    }
+
+    /**
+     * Searches [query] at once in place of whatever was typed, searched and filtered, and focuses its first result as it
+     * lands: a search asked for from outside the screen (a `plezy://search` link). Without a [query] the screen is empty
+     * and its field takes focus.
+     */
+    fun search(query: String?) {
+        clear()
+        if (query == null) return focusField()
+        // A field focus still waiting for the screen would take it from the results.
+        fieldFocus.tryReceive()
+        setQuery(query)
+        submit()
     }
 
     /** Runs the query on screen again (Ctrl/Cmd+R). */
@@ -300,7 +317,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         cancelSearch()
         generation++
         lastSearched = null
-        focusQuery = null
+        dropResultFocus()
         result = null
         mutableState.value = SearchUiState("", SearchPhase.IDLE, emptyList(), SearchFilter.All, emptyList(), false)
     }
@@ -330,6 +347,12 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     }
 
     fun close() = scope.cancel()
+
+    /** No results take focus any more: those awaited, or landed before the screen showed. */
+    private fun dropResultFocus() {
+        focusQuery = null
+        landed.tryReceive()
+    }
 
     private fun cancelSearch() {
         searchJob?.cancel()
@@ -382,7 +405,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         publish(searching = false)
         if (focusQuery == query) {
             focusQuery = null
-            if (query == text.trim() && mutableState.value.results.isNotEmpty()) mutableLanded.tryEmit(Unit)
+            if (query == text.trim() && mutableState.value.results.isNotEmpty()) landed.trySend(Unit)
         }
     }
 

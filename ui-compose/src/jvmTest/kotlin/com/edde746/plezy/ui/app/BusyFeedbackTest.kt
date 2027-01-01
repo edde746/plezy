@@ -26,6 +26,7 @@ import com.edde746.plezy.ui.NoFolderPicker
 import com.edde746.plezy.ui.appSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import kotlin.concurrent.thread
@@ -76,7 +77,7 @@ class BusyFeedbackTest {
      * switch waits on that server, and the app says so.
      */
     private fun ComposeUiTest.switchesFromSettings(app: AppSession, placed: Map<String, Rect>) {
-        ServerSocket(0).use { silent ->
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { silent ->
             val held = java.util.Collections.synchronizedList(mutableListOf<Socket>())
             thread(isDaemon = true) { runCatching { while (true) held += silent.accept() } }
             val kids = runBlocking {

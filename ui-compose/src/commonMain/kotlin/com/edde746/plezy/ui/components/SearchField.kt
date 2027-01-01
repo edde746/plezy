@@ -43,20 +43,21 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.navigation.LocalKeyboardHeight
 import com.edde746.plezy.ui.navigation.LocalSideNavigation
+import com.edde746.plezy.ui.navigation.keyboardUp
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -93,8 +94,9 @@ internal fun SearchField(
     searching: Boolean = false,
 ) {
     val field = rememberTextFieldState(text)
-    // What the field last handed out: a text that differs was set from elsewhere.
-    val sent = remember { arrayOf(text) }
+    // What the field last handed out: a text that differs was set from elsewhere, also while the field was off the
+    // screen (it comes back holding what it held then).
+    val sent = remember { arrayOf(field.text.toString()) }
     OnTextChange(field) {
         sent[0] = it
         onText(it)
@@ -112,7 +114,8 @@ internal fun SearchField(
     val focusManager = LocalFocusManager.current
     val rail = LocalSideNavigation.current != null
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val dense = LocalKeyboardHeight.current() > 0 && LocalWindowSize.current.value.height < DENSE_BELOW
+    // The window's own height: the space the app has ([LocalWindowSize]) shrinks with the keyboard.
+    val dense = keyboardUp() && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < DENSE_BELOW
     val towardsRail = if (rtl) FocusDirection.Right else FocusDirection.Left
     val fieldFocus = remember { FocusRequester() }
     val clearFocus = remember { FocusRequester() }

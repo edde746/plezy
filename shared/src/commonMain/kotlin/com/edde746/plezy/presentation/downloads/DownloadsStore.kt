@@ -119,7 +119,6 @@ class DownloadsStore(
     private val warning: BackgroundDownloadWarning,
     private val diagnostics: StateFlow<BackgroundWorkStatus>,
     private val watchActions: WatchActions,
-    private val offline: StateFlow<Boolean>,
     private val clientFor: (serverId: String) -> MediaBackend?,
     private val serverNameOf: (serverId: String) -> String?,
     private val cardOptions: () -> CardOptions,
@@ -231,7 +230,7 @@ class DownloadsStore(
 
     private suspend fun folderPerformed(folder: MediaItem, entry: DownloadMenuEntry): DownloadFeedback? = when (entry) {
         DownloadMenuEntry.MARK_WATCHED, DownloadMenuEntry.MARK_UNWATCHED ->
-            setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED, offline.value)
+            setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED)
         DownloadMenuEntry.DELETE_FOLDER_DOWNLOADS -> dialogs.confirm(
             DownloadDialog.Confirm(
                 T.downloads.deleteCollectionDownloads,

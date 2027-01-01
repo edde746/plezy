@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 enum class WatchMarkOutcome {
-    /** Queued for the next sync; the offline queue emitted the event. */
+    /** Queued for the next sync, all or some of it; the offline queue emitted the event. */
     QUEUED_OFFLINE,
 
     /** Marked on the server; the event emitted and the trackers told. */
@@ -38,13 +38,12 @@ class WatchActions(
      * which a Continue Watching row merged into one and so stands for. Every copy is marked before any event goes out,
      * so a refetch the first event starts can't find a copy still unmarked; the trackers hear of the title once. Each
      * mark shows before its server answers and goes again if that fails; a copy whose server has no client, or whose
-     * mark fails, stays as it is. [offline] overrides the app's offline state
-     * (downloaded-content screens).
+     * mark fails, stays as it is. A show or season is marked whole; for what Downloads shows of it, [setDownloadsWatched].
      */
-    suspend fun setWatched(item: MediaItem, watched: Boolean, offline: Boolean? = null, copies: List<MediaItem> = emptyList()): WatchMarkOutcome {
+    suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem> = emptyList()): WatchMarkOutcome {
         val serverId = ServerId.tryParse(item.serverId)
         val others = copies.filter { it.globalKey != item.globalKey }
-        if ((offline ?: offlineMode.isOffline.value) && serverId != null) {
+        if (offlineMode.isOffline.value && serverId != null) {
             val owned = (listOf(item) + others).mapNotNull { copy -> ServerId.tryParse(copy.serverId)?.let { Triple(it, copy.id, offlineWatch.owner(it)) } }
             for ((copyServerId, id, owner) in owned) {
                 if (watched) offlineWatch.markAsWatched(copyServerId, id, owner) else offlineWatch.markAsUnwatched(copyServerId, id, owner)
@@ -89,6 +88,13 @@ class WatchActions(
         scope.launch { tellTrackers() }
         return WatchMarkOutcome.MARKED
     }
+
+    /**
+     * Marks [items] of Downloads: a show or season there is its downloaded episodes, so those alone are marked. Sent at
+     * once while their servers answer, whatever the app's offline state; queued otherwise.
+     */
+    suspend fun setDownloadsWatched(items: List<MediaItem>, watched: Boolean): WatchMarkOutcome =
+        if (offlineWatch.markDownloads(items, watched)) WatchMarkOutcome.MARKED else WatchMarkOutcome.QUEUED_OFFLINE
 
     private suspend fun mark(client: MediaBackend, item: MediaItem, watched: Boolean) {
         if (watched) client.markWatched(item) else client.markUnwatched(item)

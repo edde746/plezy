@@ -2832,6 +2832,7 @@
       "systemOutput": "Domyślne w systemie",
       "audioNormalization": "Normalizacja głośności",
       "audioChannels": "Kanały dźwięku",
+      "centerBoost": "Wzmocnienie kanału centralnego",
       "on": "Włączone",
       "off": "Wyłączone"
     },

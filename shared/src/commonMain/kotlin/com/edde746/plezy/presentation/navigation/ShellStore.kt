@@ -161,9 +161,21 @@ class ShellStore(
 
     /** Opens [destination] at its root (a library opened from an item, a link); ignored while it doesn't show. */
     fun openAtRoot(destination: TopLevelDestination) {
+        // What a player held until it closed applies first: the link that opens [destination] may just have closed it.
+        follow()
         if (destination !in visible) return
         picked()
         navigator.select(destination)
+    }
+
+    /**
+     * Opens [screen] on the shown destination, where it stays (a link's title): what a player held until it closed
+     * applies first, and neither the start's pending destination nor the return from offline shows in its place.
+     */
+    fun open(screen: Route) {
+        follow()
+        picked()
+        navigator.navigate(screen)
     }
 
     /** Back, from the chrome's or the system's back ([ShellBack] says what it did). */

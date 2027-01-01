@@ -245,7 +245,8 @@ class PlayerSheetsTest {
             val normalization = bounds.getValue("player.option.audioNormalization")
             val channels = bounds.getValue("player.option.audioChannels")
             assertTrue(bounds.getValue("player.menu.item.1").bottom <= delay.top, "the delay after the tracks")
-            assertTrue(delay.bottom <= normalization.top && normalization.bottom <= channels.top, "the settings after the delay, in order")
+            val boost = bounds.getValue("player.option.centerBoost")
+            assertTrue(delay.bottom <= normalization.top && normalization.bottom <= channels.top && channels.bottom <= boost.top, "the settings after the delay, in order")
             assertTrue("player.option.audioChannels.adjusted" in bounds, "the stereo mix marked")
         }
         onNodeWithText(T.player.options.audioNormalization).performClick()

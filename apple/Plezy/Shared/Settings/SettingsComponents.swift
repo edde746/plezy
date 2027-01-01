@@ -295,6 +295,7 @@ struct SettingsToggleRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(Palette.switchOn)
+                .arrowFocusable()
                 .accessibilityIdentifier(id)
         }
         .disabled(!enabled)
@@ -545,6 +546,7 @@ struct SettingsChoicePicker: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .fixedSize()
+                    .arrowFocusable()
                     .accessibilityIdentifier(id)
             } else {
                 Menu {
@@ -556,6 +558,7 @@ struct SettingsChoicePicker: View {
                 }
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .arrowFocusable()
                 .accessibilityLabel(row.title)
                 .accessibilityValue(row.valueLabel)
                 .accessibilityIdentifier(id)

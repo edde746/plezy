@@ -22,13 +22,15 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
 
-/** The bounds of a receiver's socket server; tests shorten them. */
+/** The bounds of a receiver's socket server, and where it listens; tests narrow them. */
 internal data class ServerLimits(
     val maxConnections: Int = 32,
     val maxConnectionsPerSource: Int = 5,
     /** How long a connection may take to send its upgrade request. */
     val upgradeTimeoutMs: Long = 10_000,
     val preferredPort: Int = CastServer.PORT,
+    /** The address it listens on: every one of the device's, as senders are on the network. */
+    val host: String = "0.0.0.0",
 )
 
 /**
@@ -52,12 +54,12 @@ internal class CastServer(
         close()
         this.accept = accept
         val bound = try {
-            aSocket(selector).tcp().bind("0.0.0.0", limits.preferredPort) { reuseAddress = true }
+            aSocket(selector).tcp().bind(limits.host, limits.preferredPort) { reuseAddress = true }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Port ${limits.preferredPort} is taken; using a free one" }
-            aSocket(selector).tcp().bind("0.0.0.0", 0)
+            aSocket(selector).tcp().bind(limits.host, 0)
         }
         server = bound
         acceptJob = scope.launch {

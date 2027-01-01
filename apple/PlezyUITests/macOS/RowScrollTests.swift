@@ -3,8 +3,9 @@ import XCTest
 /// A row of cards scrolled by the pointer on the Mac, on Home's longest row against the server `PLEZY_DEV_SERVER` names
 /// (the default seeded Jellyfin):
 ///
-/// - Hovered, the row shows › (`row.forward`) and no ‹ (`row.back`) at its start; › scrolls it by about its width and
-///   brings ‹; at its end › goes, and ‹ scrolls it back to its start, where ‹ goes.
+/// - Hovered, the row shows › (`row.forward`) and no ‹ (`row.back`) at its start; › scrolls it by about its width, no
+///   further, and brings ‹; at its end › goes, and ‹ scrolls it back as › did, to its start, where ‹ goes. With the
+///   sidebar shown and hidden.
 /// - A press dragged along the row scrolls it and opens no card; a click on a card opens it.
 /// - The plain wheel over the row scrolls the page and leaves the row where it is; a sideways scroll, and shift and the
 ///   wheel, scroll the row.
@@ -33,6 +34,17 @@ final class RowScrollTests: PlezyUITestCase {
 
     func testButtonsPageTheRowAndHideAtItsEnds() throws {
         let (row, card) = try homeRow()
+        page(row, from: card)
+        app.typeKey("s", modifierFlags: [.command, .control])
+        if !app.splitters.firstMatch.waitForNonExistence(timeout: 5) { return fail("⌃⌘S leaves the sidebar shown") }
+        // The page takes the sidebar's room.
+        sleep(2)
+        try skipUnlessLonger(row)
+        page(row, from: card)
+    }
+
+    /// Pages `row` by its buttons to its end and back to its start, where its first `card` rests.
+    private func page(_ row: XCUIElement, from card: XCUIElement) {
         let start = card.frame.minX
         row.hover()
         let forward = row.descendants(matching: .any)["row.forward"]
@@ -42,11 +54,33 @@ final class RowScrollTests: PlezyUITestCase {
         // The window's shot, which leaves the pointer over the row.
         shot("hovered at the start", of: app.windows.firstMatch)
 
-        let width = row.scrollViews.firstMatch.frame.width
-        forward.click()
-        _ = waitUntil(3) { card.frame.minX < start - width / 2 }
-        let paged = start - card.frame.minX
-        if paged < width / 2 || paged > width { fail("› scrolled \(row.identifier) \(paged) pt, not about its width \(width)") }
+        // The row shows its cards from the sidebar to the window's edge. Its scroll view's own frame says otherwise: XCUITest
+        // takes the sidebar's width off it twice.
+        let window = app.windows.firstMatch.frame
+        let splitter = app.splitters.firstMatch
+        let left = splitter.exists ? splitter.frame.maxX : window.minX
+        let width = window.maxX - left
+        let cards = row.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
+        /// Clicks `button`, which scrolls the row by about its width: a card at the end it scrolls towards (`edge`), which
+        /// the row keeps, moves by `sign` times as far.
+        func turn(_ button: XCUIElement, _ name: String, _ sign: CGFloat, edge: XCUIElement?) {
+            guard let edge else { return fail("no card of \(row.identifier) lies past the end \(name) scrolls towards") }
+            // By its identifier: the row makes and drops cards as it scrolls, which moves the others' places in it.
+            let moving = row.descendants(matching: .any)[edge.identifier]
+            let from = moving.frame.minX
+            var last = from
+            button.click()
+            let rests = waitUntil(5) {
+                let now = moving.frame.minX
+                defer { last = now }
+                return now != from && now == last
+            }
+            if !rests { return fail("\(name) didn't scroll \(row.identifier) and come to rest") }
+            let paged = sign * (last - from)
+            // Less at the row's end, where the button goes.
+            if paged > width || button.exists && paged < width * 0.75 { fail("\(name) scrolled \(row.identifier) \(paged) pt, not about its width \(width)") }
+        }
+        turn(forward, "›", -1, edge: cards.allElementsBoundByIndex.first { $0.frame.maxX > window.maxX })
         if !back.exists(within: 3) { fail("‹ doesn't show once \(row.identifier) is scrolled from its start") }
         shot("after one page", of: app.windows.firstMatch)
 
@@ -61,7 +95,8 @@ final class RowScrollTests: PlezyUITestCase {
         if !back.exists { fail("‹ doesn't show at the end of \(row.identifier)") }
         shot("at the end", of: app.windows.firstMatch)
 
-        var backs = 0
+        turn(back, "‹", 1, edge: cards.allElementsBoundByIndex.last { $0.frame.minX < left })
+        var backs = 1
         while back.exists, backs < pages + 2 {
             back.click()
             backs += 1
@@ -163,9 +198,13 @@ final class RowScrollTests: PlezyUITestCase {
         if !window.contains(card.frame) { fail("\(card.identifier) never came wholly into the window") }
         // Kept in the window a moment: Home's rows still loading can take the page back to its top.
         sleep(1)
-        let cards = row.descendants(matching: .any).matching(isCard)
-        let last = cards.element(boundBy: cards.count - 1)
-        try XCTSkipUnless(last.frame.maxX > window.maxX, "\(row.identifier) fits in the window: nothing to scroll")
+        try skipUnlessLonger(row)
         return (row, card)
+    }
+
+    private func skipUnlessLonger(_ row: XCUIElement) throws {
+        let cards = row.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
+        let last = cards.element(boundBy: cards.count - 1)
+        try XCTSkipUnless(last.frame.maxX > app.windows.firstMatch.frame.maxX, "\(row.identifier) fits in the window: nothing to scroll")
     }
 }

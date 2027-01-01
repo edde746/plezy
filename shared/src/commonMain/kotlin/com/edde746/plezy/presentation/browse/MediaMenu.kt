@@ -603,11 +603,12 @@ class MediaMenu(
     }
 
     /**
-     * Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. A download's
-     * detail ([offline]) queues the mark for its server, whichever others answer.
+     * Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. On a download's
+     * detail ([offline]) the download is marked ([WatchActions.setDownloadsWatched]).
      */
     private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>, offline: Boolean) {
-        val text = when (watchActions.setWatched(item, watched, offline = offline.takeIf { it }, copies = copies)) {
+        val outcome = if (offline) watchActions.setDownloadsWatched(listOf(item), watched) else watchActions.setWatched(item, watched, copies)
+        val text = when (outcome) {
             WatchMarkOutcome.QUEUED_OFFLINE -> if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline
             WatchMarkOutcome.MARKED -> if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched
             WatchMarkOutcome.SKIPPED -> return show(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)

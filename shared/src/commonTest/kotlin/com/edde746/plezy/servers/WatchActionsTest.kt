@@ -107,7 +107,8 @@ class WatchActionsTest {
         val actions = actions()
 
         assertEquals(WatchMarkOutcome.SKIPPED, actions.setWatched(movie, watched = true))
-        assertEquals(WatchMarkOutcome.SKIPPED, actions.setWatched(movie.copy(serverId = null), watched = true, offline = true))
+        offlineMode.isOffline.value = true
+        assertEquals(WatchMarkOutcome.SKIPPED, actions.setWatched(movie.copy(serverId = null), watched = true))
     }
 
     @Test
