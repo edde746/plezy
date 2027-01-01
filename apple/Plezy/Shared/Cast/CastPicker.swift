@@ -2,12 +2,11 @@ import SwiftUI
 import PlezyKit
 
 /// The cast button: the picker's opener (`CastSender.openPicker`), its symbol filled and tinted while this device casts.
-/// In the look of where it sits (`Look`): a detail's action row, a page's navigation bar (`castInTopBar`), the player's
-/// top bar, Now Playing's. A detail's, a navigation bar's and Now Playing's present the picker themselves: a popover
-/// anchored to the button on iPad and the Mac, the app's sheet on iPhone, a `TrailingPanel` on Apple TV; the player's
-/// leaves it to the player's own host (`castPlayerPicker`), as its controls can hide while the picker is up (on Apple TV
-/// they stay, `PlayerStore.onPanelChanged`, and Cast gets focus back as it closes). Accessibility identifier `id`; while
-/// casting, selected, its value "Casting to <device>".
+/// In the look of where it sits (`Look`): a detail's action row, a page's navigation bar (`castInTopBar`), the video
+/// player's top bar (none on Apple TV), Now Playing's. A detail's, a navigation bar's and Now Playing's present the
+/// picker themselves: a popover anchored to the button on iPad and the Mac, the app's sheet on iPhone, a `TrailingPanel`
+/// on Apple TV; the player's leaves it to the player's own host (`castPlayerPicker`), as its controls can hide while the
+/// picker is up. Accessibility identifier `id`; while casting, selected, its value "Casting to <device>".
 struct CastButton: View {
     enum Look {
         /// A round glass button beside a detail's or music's Play.
@@ -121,25 +120,23 @@ private struct CastTopBar: ViewModifier {
 }
 
 extension View {
+    #if !os(tvOS)
     /// The video player's cast picker: the picker its top bar's cast button opened (`CastPickerUiState.fromPlayer`),
-    /// presented over the player while it is open: a sheet on iPhone, iPad and the Mac, a `TrailingPanel` on Apple TV.
+    /// presented over the player in a sheet while it is open.
     func castPlayerPicker(_ cast: CastModel) -> some View {
         let state = cast.senderState.state
         let shown = Binding(
             get: { state.picker?.fromPlayer == true },
             set: { if !$0, cast.senderState.state.picker != nil { cast.sender.closePicker() } }
         )
-        #if os(tvOS)
-        return trailingPanel(isPresented: shown, id: "cast.picker.panel") { CastPicker(cast: cast) }
-        #else
         return appSheet(isPresented: shown, id: "cast.picker.panel", size: .panel) {
             CastPicker(cast: cast)
                 #if os(macOS)
                 .frame(minHeight: 360)
                 #endif
         }
-        #endif
     }
+    #endif
 
     /// The picker anchored to this view (a cast button): a popover on iPad and the Mac, the app's sheet in a `compact`
     /// window (an iPhone: half height, pulled up to full), a `TrailingPanel` on Apple TV. Closed by the user (a tap

@@ -224,8 +224,6 @@ class PlayerStore internal constructor(
     private var chromeWasVisible = config.profile != InputProfile.TV
     /** An assistive technology that moves through the controls one at a time runs ([onAssistiveTechnologyChanged]). */
     private var assistiveTechnology = false
-    /** A panel of the platform's own shows over the player ([onPanelChanged]). */
-    private var panelOver = false
     /** The least time the controls stay before hiding by themselves ([onControlsTimeoutChanged]). */
     private var controlsTimeout = Duration.ZERO
     private var menu: PlayerMenu? = null
@@ -916,14 +914,6 @@ class PlayerStore internal constructor(
      */
     fun onAssistiveTechnologyChanged(running: Boolean) {
         if (running != assistiveTechnology) update { assistiveTechnology = running }
-    }
-
-    /**
-     * A panel of the platform's own over the player (Apple TV's cast picker) opened or closed: the controls stay up
-     * under it, so the button that opened it is there to take focus back as it closes.
-     */
-    fun onPanelChanged(shown: Boolean) {
-        if (shown != panelOver) update { panelOver = shown }
     }
 
     /**
@@ -2533,7 +2523,7 @@ class PlayerStore internal constructor(
         holdIf(
             ChromeHold.PROMPT_INTERACTION,
             menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || info.connectionLost ||
-                assistiveTechnology || panelOver,
+                assistiveTechnology,
         )
         holdIf(ChromeHold.SCRUB, scrubber.active || scan.active)
         val delay = when {

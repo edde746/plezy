@@ -327,7 +327,9 @@ struct AppShell: View {
     private func playerContent(_ playback: PlayerModel, covered: Bool) -> some View {
         PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
             .disabled(covered)
+            #if !os(tvOS)
             .castPlayerPicker(app.cast)
+            #endif
             .environment(\.underPicker, covered)
             .castNotice(app.cast, shown: true)
             .environment(\.cast, app.cast)

@@ -61,8 +61,6 @@ struct TVControls: View {
                                 }
                                 .environment(\.layoutDirection, .leftToRight)
                             }
-                            CastButton(look: .player, id: "player.cast")
-                                .focused(focus, equals: .cast)
                             PlayerMenuBar(playback: playback, state: state, focus: focus)
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onButtonsTop($0) }
