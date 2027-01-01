@@ -30,6 +30,7 @@ class WaylandPip {
   int64_t view_id() const { return fl_view_get_id(view_); }
 
   wl_surface* parent() const { return mapped_ ? surface_ : nullptr; }
+  int scale() const { return gtk_widget_get_scale_factor(window_); }
   int width() const { return width_; }
   int height() const { return height_; }
 

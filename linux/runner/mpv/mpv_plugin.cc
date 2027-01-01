@@ -352,7 +352,8 @@ static void apply_pending_rect(MpvPlugin* self) {
   wl_surface* parent = self->pip ? self->pip->parent() : nullptr;
   self->video_surface->SetPipParent(parent);
   if (parent) {
-    self->video_surface->SetRect(0, 0, self->pip->width() * rect.scale, self->pip->height() * rect.scale, rect.scale);
+    const int scale = self->pip->scale();
+    self->video_surface->SetRect(0, 0, self->pip->width() * scale, self->pip->height() * scale, scale);
     self->pip->RequestCommit();
   } else {
     self->video_surface->SetRect(rect.x, rect.y, rect.width, rect.height, rect.scale);

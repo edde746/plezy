@@ -84,6 +84,14 @@ bool WaylandPip::Open(FlView* view, int width, int height) {
     view_ = nullptr;
     return false;
   }
+  // The PiP window may move between outputs without a resize or a new
+  // video rect from the main Flutter view.
+  g_signal_connect(
+      window_, "notify::scale-factor", G_CALLBACK(+[](GtkWidget*, GParamSpec*, gpointer data) {
+        auto* self = static_cast<WaylandPip*>(data);
+        if (self->mapped_) self->changed_();
+      }),
+      this);
   gtk_widget_realize(window_);
   GdkWindow* gdk_window = gtk_widget_get_window(window_);
   gdk_wayland_window_set_use_custom_surface(gdk_window);
