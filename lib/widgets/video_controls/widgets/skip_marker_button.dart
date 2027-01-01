@@ -17,9 +17,9 @@ class SkipMarkerButton extends StatelessWidget {
   final bool shouldShowAutoSkip;
   final int autoSkipDelay;
   final double autoSkipProgress;
-  final FocusNode focusNode;
+  final FocusNode? focusNode;
   final VoidCallback onActivate;
-  final VoidCallback onFocusDown;
+  final VoidCallback? onFocusDown;
 
   const SkipMarkerButton({
     super.key,
@@ -68,8 +68,8 @@ class SkipMarkerButton extends StatelessWidget {
       focusColor: FocusTheme.onMediaFocusFill,
       autoScroll: false,
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          onFocusDown();
+        if (onFocusDown != null && event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          onFocusDown!();
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;

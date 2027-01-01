@@ -90,10 +90,9 @@ extension _VideoPlayerPipMethods on VideoPlayerScreenState {
       return;
     }
 
-    // Reset video filter to contain mode before entering PiP. Android, iOS,
-    // and macOS all reuse the inline video surface/layer for PiP.
-    if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
-      if (_pipInitialized) _preparePipFiltersForEntry();
+    // Reset video filter to contain mode before entering PiP. All supported platforms reuse the inline video surface.
+    if (_pipInitialized) {
+      _preparePipFiltersForEntry();
       // Wait a frame for the filter change to take effect
       await Future.delayed(const Duration(milliseconds: 50));
     }

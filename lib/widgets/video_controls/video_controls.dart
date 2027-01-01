@@ -76,6 +76,7 @@ import 'helpers/mobile_edge_adjustment_tracker.dart';
 import 'helpers/render_geometry.dart';
 import 'helpers/two_finger_tap_tracker.dart';
 import 'widgets/linux_keep_alive.dart';
+import 'widgets/pip_controls.dart';
 import 'widgets/mobile_edge_adjustment_indicator.dart';
 import 'widgets/mobile_skip_zones.dart';
 import 'widgets/skip_marker_button.dart';
@@ -1215,11 +1216,11 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
     // behind a fully transparent widget.
     final performanceOverlayVisible = !_autoHidePerformanceOverlay || _showControls;
 
-    // Hide ALL controls when in PiP mode (except macOS where main window stays visible)
+    // Desktop PiP keeps playback controls in the main window.
     return ValueListenableBuilder<bool>(
       valueListenable: _pipService.isPipActive,
       builder: (context, isInPip, _) {
-        if (isInPip && !Platform.isMacOS) return const SizedBox.shrink();
+        if (isInPip && !PlatformDetector.isDesktopOS()) return const SizedBox.shrink();
         return Focus(
           focusNode: _focusNode,
           autofocus: true,
@@ -1529,6 +1530,24 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
                       ),
                     ),
                   if (_isScreenLocked) Positioned.fill(child: ScreenLockOverlay(onUnlock: _unlockScreen)),
+                  if (_pipService.viewId case final viewId?)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      child: PipViewAnchor(
+                        viewId: viewId,
+                        controls: PipControls(
+                          skipMarkerBuilder: _buildPipSkipMarker,
+                          player: widget.player,
+                          volumeController: widget.volumeController,
+                          seekSeconds: _seekTimeSmall,
+                          onPlayPause: widget.canControl ? () => unawaited(_playOrPause()) : null,
+                          onSkip: widget.canControl && (!widget.isLive || widget.captureBuffer != null)
+                              ? (forward) => _keyboardSeekBy(forward ? _seekTimeSmall : -_seekTimeSmall)
+                              : null,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

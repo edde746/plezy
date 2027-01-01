@@ -26,8 +26,8 @@ import '../../../widgets/optimized_media_image.dart';
 import '../../../widgets/settings_builder.dart';
 import '../../../widgets/video_controls/player_chrome_controller.dart';
 
-class VideoPlayerMacPipPlaceholder extends StatelessWidget {
-  const VideoPlayerMacPipPlaceholder({super.key});
+class VideoPlayerPipPlaceholder extends StatelessWidget {
+  const VideoPlayerPipPlaceholder({super.key});
 
   @override
   Widget build(BuildContext context) {

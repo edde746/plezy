@@ -1,21 +1,21 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:plezy/i18n/strings.g.dart';
+import 'package:plezy/utils/platform_detector.dart';
 
 class PipService {
   static const MethodChannel _channel = MethodChannel('com.plezy/pip');
 
-  /// PiP is only implemented natively on Android, iOS, and macOS.
-  static bool get _isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  // Only platforms hosting a Flutter overlay provide a view ID.
+  final isViewHovered = ValueNotifier(false);
+  int? _viewId;
+  int? get viewId => _viewId;
 
   static final PipService _instance = PipService._internal();
   factory PipService() => _instance;
 
   PipService._internal() {
-    if (!_isAvailable) return;
-    // Listen for callbacks from native Android
+    if (!PlatformDetector.hasPipChannel) return;
     _channel.setMethodCallHandler(_handleMethodCall);
   }
 
@@ -27,6 +27,14 @@ class PipService {
 
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
+      case 'onPipHoverChanged':
+        isViewHovered.value = call.arguments as bool;
+        break;
+      case 'onPipViewChanged':
+        isViewHovered.value = false;
+        _viewId = call.arguments as int?;
+        isPipActive.value = _viewId != null;
+        break;
       case 'onPipChanged':
         final isInPip = call.arguments as bool;
         isPipActive.value = isInPip;
@@ -38,23 +46,26 @@ class PipService {
   }
 
   static Future<bool> isSupported() async {
-    if (!_isAvailable) return false;
+    if (!PlatformDetector.supportsPictureInPicture()) return false;
     return await _channel.invokeMethod<bool>('isSupported') ?? false;
   }
 
   /// Tell the native side whether auto-PiP is ready and the current video dimensions
   static Future<void> setAutoPipReady({required bool ready, int? width, int? height}) async {
-    if (!_isAvailable) return;
+    if (!PlatformDetector.supportsAutoPictureInPicture()) return;
     await _channel.invokeMethod('setAutoPipReady', {'ready': ready, 'width': width, 'height': height});
   }
 
+  static Future<void> beginDrag(Offset position) =>
+      _channel.invokeMethod<void>('beginDrag', {'x': position.dx.floor(), 'y': position.dy.floor()});
+
   static Future<void> exit() async {
-    if (!_isAvailable) return;
+    if (!PlatformDetector.hasPipChannel) return;
     await _channel.invokeMethod('exit');
   }
 
   static Future<(bool success, String? error)> enter({int? width, int? height}) async {
-    if (!_isAvailable) return (false, null);
+    if (!PlatformDetector.supportsPictureInPicture()) return (false, null);
     final result = await _channel.invokeMethod<Map>('enter', {'width': width, 'height': height});
     if (result == null) {
       return (false, t.videoControls.pipErrors.unknown(error: t.common.unknown));

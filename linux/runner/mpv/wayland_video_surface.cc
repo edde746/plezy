@@ -11,6 +11,7 @@
 
 #include "color-management-v1-client-protocol.h"
 #include "plane_geometry.h"
+#include "video_window.h"
 
 namespace mpv {
 namespace {
@@ -51,14 +52,6 @@ void RegistryGlobalRemove(void* data, wl_registry* registry, uint32_t name) {
 }
 
 const wl_registry_listener kRegistryListener = {RegistryGlobal, RegistryGlobalRemove};
-
-wl_surface* ParentSurface(GtkWidget* view) {
-  GtkWidget* toplevel = gtk_widget_get_toplevel(view);
-  if (toplevel == nullptr) return nullptr;
-  GdkWindow* window = gtk_widget_get_window(toplevel);
-  if (window == nullptr || !GDK_IS_WAYLAND_WINDOW(window)) return nullptr;
-  return gdk_wayland_window_get_wl_surface(GDK_WAYLAND_WINDOW(window));
-}
 
 }  // namespace
 
@@ -361,13 +354,10 @@ bool WaylandVideoSurface::Create(GtkWidget* view, std::string* error) {
     wl_region_destroy(opaque);
   }
 
-  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, parent);
-  if (subsurface_ == nullptr) {
+  if (!CreateSubsurface(parent)) {
     Destroy();
     return Fail(error, "Failed to create the video wl_subsurface");
   }
-  wl_subsurface_place_below(subsurface_, parent);
-  wl_subsurface_set_desync(subsurface_);
 
   // A 1x1 window keeps EGL happy until the first SetRect() arrives.
   egl_window_ = wl_egl_window_create(surface_, 1, 1);
@@ -1199,6 +1189,7 @@ void WaylandVideoSurface::Destroy() {
   hdr_active_ = false;
   metadata_ = HdrMetadata();
   depth_bits_ = 8;
+  pip_parent_ = nullptr;
   if (subsurface_ != nullptr) {
     wl_subsurface_destroy(subsurface_);
     subsurface_ = nullptr;
@@ -1236,7 +1227,31 @@ void WaylandVideoSurface::Destroy() {
   consecutive_frame_acks_missed_ = 0;
 }
 
+bool WaylandVideoSurface::CreateSubsurface(wl_surface* parent) {
+  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, parent);
+  if (!subsurface_) return false;
+  wl_subsurface_place_below(subsurface_, parent);
+  wl_subsurface_set_desync(subsurface_);
+  return true;
+}
+
+void WaylandVideoSurface::SetPipParent(wl_surface* parent) {
+  if (subsurface_ && parent == pip_parent_) return;
+  wl_surface* target = parent ? parent : ParentSurface(view_);
+  if (!target) return;
+  DetachBuffer();
+  if (subsurface_) wl_subsurface_destroy(subsurface_);
+  if (!CreateSubsurface(target)) {
+    g_warning("Failed to reparent the video wl_subsurface");
+    return;
+  }
+  pip_parent_ = parent;
+  // Force SetRect to apply position and stacking even for equal-sized windows.
+  width_ = 0;
+}
+
 void WaylandVideoSurface::RequestParentCommit() {
+  if (pip_parent_) return;
   // Subsurface position and stacking are double-buffered *parent* state: they
   // only land when the parent surface commits. Asking the view to redraw is the
   // one way to make GTK do that without reaching into its pending state.
@@ -1278,7 +1293,7 @@ void WaylandVideoSurface::SetRect(int32_t x, int32_t y, int32_t width, int32_t h
   // necessarily changing.
   int32_t view_x = 0;
   int32_t view_y = 0;
-  if (view_ != nullptr) {
+  if (!pip_parent_ && view_ != nullptr) {
     GtkWidget* toplevel = gtk_widget_get_toplevel(view_);
     gint offset_x = 0;
     gint offset_y = 0;

@@ -76,7 +76,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
                 _hardwareDecodingTile(),
                 if (exoActive) _playbackBufferTile(),
                 if (exoActive) _tunneledPlaybackTile(),
-                if (PlatformDetector.supportsPictureInPicture()) _autoPipTile(),
+                if (PlatformDetector.supportsAutoPictureInPicture()) _autoPipTile(),
               ],
             ),
 

@@ -212,7 +212,9 @@ class AgentSettingsCommands {
       case 'start_in_fullscreen' || 'exit_fullscreen_on_player_close' || 'player_always_on_top':
         if (!desktop) return 'Window behavior requires a desktop platform.';
       case 'auto_pip':
-        if (!PlatformDetector.supportsPictureInPicture()) return 'Picture in picture is unavailable on this device.';
+        if (!PlatformDetector.supportsAutoPictureInPicture()) {
+          return 'Automatic picture in picture is unavailable on this device.';
+        }
       case 'use_external_player' || 'external_players' || 'selected_external_player':
         if (!PlatformDetector.supportsExternalPlayers()) return 'External players are unavailable on this device.';
       case 'audio_passthrough':

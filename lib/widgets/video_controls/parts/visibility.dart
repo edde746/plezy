@@ -191,10 +191,6 @@ extension _PlexVideoControlsVisibilityMethods on _PlexVideoControlsState {
   }
 
   Future<void> _checkPipSupport() async {
-    if (!PlatformDetector.supportsPictureInPicture()) {
-      return;
-    }
-
     try {
       final supported = await PipService.isSupported();
       if (mounted) {

@@ -96,6 +96,10 @@ class WaylandVideoSurface {
   // Releases the EGL surface, subsurface and Wayland objects. Idempotent.
   void Destroy();
 
+  // Switch the existing video subsurface between GTK and a PiP parent.
+  // Like SetRect, this must run between swaps.
+  void SetPipParent(wl_surface* parent);
+
   bool valid() const { return egl_surface_ != EGL_NO_SURFACE; }
   EGLDisplay egl_display() const { return egl_display_; }
   EGLConfig egl_config() const { return egl_config_; }
@@ -279,6 +283,7 @@ class WaylandVideoSurface {
   bool BindGlobals(GdkDisplay* display, std::string* error);
   void BuildImageDescription();
   bool InitEgl(std::string* error);
+  bool CreateSubsurface(wl_surface* parent);
   void RequestParentCommit();
   void ClearFrameCallback();
   /// Takes the current buffer off screen and drops any pending frame callback.
@@ -406,6 +411,7 @@ class WaylandVideoSurface {
   wl_compositor* compositor_ = nullptr;        // owned by GDK
   wl_subcompositor* subcompositor_ = nullptr;  // bound by us
   wl_surface* surface_ = nullptr;
+  wl_surface* pip_parent_ = nullptr;
   wl_subsurface* subsurface_ = nullptr;
   wl_egl_window* egl_window_ = nullptr;
 

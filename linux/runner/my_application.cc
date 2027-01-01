@@ -1,47 +1,10 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
-#include <gdk/gdk.h>
-#ifdef GDK_WINDOWING_WAYLAND
-#include <gdk/gdkwayland.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
 #include "mpv/mpv_plugin.h"
-
-// On Wayland the mpv video plane is a wl_subsurface stacked *below* this
-// window's surface, so the window needs an alpha channel for it to show
-// through. Harmless when the plane is unavailable: the Flutter UI paints
-// opaque anyway, and X11 sessions refuse video at initialize by design.
-static void enable_video_plane_transparency(GtkWindow* window, FlView* view) {
-#ifdef GDK_WINDOWING_WAYLAND
-  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
-  if (!GDK_IS_WAYLAND_DISPLAY(display)) return;
-
-  GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
-  GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
-  if (visual == nullptr) {
-    // The plane is stacked *below* the toplevel, so without an alpha channel it
-    // is occluded by an opaque Flutter surface and the video area goes blank
-    // with everything else working. GDK's Wayland backend always offers an ARGB
-    // visual, so this is not expected - say so rather than fail silently, since
-    // the symptom on its own points nowhere near here.
-    g_warning("MPV video plane: no RGBA visual; the video plane would be hidden behind an opaque window");
-    return;
-  }
-
-  gtk_widget_set_visual(GTK_WIDGET(window), visual);
-  gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
-
-  // The RGBA visual only reaches the compositor if Flutter stops filling the frame too: fl_view clears to this
-  // colour every frame, so any opaque value would paint over the subsurface whatever the visual says.
-  GdkRGBA transparent = {0.0, 0.0, 0.0, 0.0};
-  fl_view_set_background_color(view, &transparent);
-#else
-  (void)window;
-  (void)view;
-#endif
-}
+#include "mpv/video_window.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -78,7 +41,7 @@ static void my_application_activate(GApplication* application) {
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
 
   self->flutter_view = fl_view_new(project);
-  enable_video_plane_transparency(window, self->flutter_view);
+  mpv::EnableVideoPlaneTransparency(window, self->flutter_view);
   gtk_widget_show(GTK_WIDGET(self->flutter_view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(self->flutter_view));
 
