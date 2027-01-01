@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../i18n/strings.g.dart';
+import '../../../mixins/listenable_bindings_mixin.dart';
 import '../../../mpv/mpv.dart';
 import '../../../services/pip_service.dart';
 import '../../../services/video_volume_controller.dart';
 import '../icons.dart';
+import '../player_chrome_controller.dart';
 import '../video_control_button.dart';
 import 'play_pause_stream_builder.dart';
 import 'volume_control.dart';
@@ -80,45 +82,38 @@ class PipControls extends StatefulWidget {
   State<PipControls> createState() => _PipControlsState();
 }
 
-class _PipControlsState extends State<PipControls> {
+class _PipControlsState extends State<PipControls> with ListenableBindingsMixin {
+  // The main window holds its controls open during PiP. Only the floating
+  // window should respond to this pointer and its idle timeout.
   final _hovered = PipService().isViewHovered;
-  Timer? _idleTimer;
-  bool _visible = false;
-  bool _pressed = false;
+  final _chrome = PlayerChromeController(initiallyVisible: false)..configure(hideDelay: const Duration(seconds: 2));
 
   @override
   void initState() {
     super.initState();
-    _hovered.addListener(_updateVisibility);
-    _updateVisibility();
-  }
-
-  @override
-  void dispose() {
-    _hovered.removeListener(_updateVisibility);
-    _idleTimer?.cancel();
-    super.dispose();
-  }
-
-  void _updateVisibility() {
-    _idleTimer?.cancel();
-    final visible = _pressed || _hovered.value;
-    if (visible != _visible) setState(() => _visible = visible);
-    if (visible && !_pressed) {
-      _idleTimer = Timer(const Duration(seconds: 2), () => setState(() => _visible = false));
+    ownDisposer(_chrome.dispose);
+    void syncHover() {
+      if (_hovered.value) {
+        _chrome.recordPointerEnter();
+        _chrome.show();
+      } else {
+        _chrome.hideForPointerExit();
+      }
     }
-  }
 
-  void _setPressed(bool pressed) {
-    _pressed = pressed;
-    _updateVisibility();
+    bindListenable(_hovered, syncHover);
+    syncHover();
+    bindListenable(_chrome, () => setState(() {}));
   }
 
   @override
   Widget build(BuildContext context) {
-    final skipMarker = widget.skipMarkerBuilder?.call(_visible);
+    final visible = _chrome.controlsVisible;
+    final skipMarker = widget.skipMarkerBuilder?.call(visible);
     return Listener(
-      onPointerHover: (_) => _updateVisibility(),
+      onPointerHover: (_) {
+        if (_hovered.value) _chrome.recordPointerActivity();
+      },
       onPointerDown: (event) {
         if (event.buttons == kSecondaryMouseButton) unawaited(PipService.exit());
       },
@@ -145,9 +140,9 @@ class _PipControlsState extends State<PipControls> {
               ),
             ),
           IgnorePointer(
-            ignoring: !_visible,
+            ignoring: !visible,
             child: AnimatedOpacity(
-              opacity: _visible ? 1 : 0,
+              opacity: visible ? 1 : 0,
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeInOut,
               child: Padding(
@@ -158,9 +153,9 @@ class _PipControlsState extends State<PipControls> {
                     fit: BoxFit.scaleDown,
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
-                      onPointerDown: (_) => _setPressed(true),
-                      onPointerUp: (_) => _setPressed(false),
-                      onPointerCancel: (_) => _setPressed(false),
+                      onPointerDown: (event) => _chrome.recordPointerDown(event.pointer),
+                      onPointerUp: (event) => _chrome.recordPointerUp(event.pointer),
+                      onPointerCancel: (event) => _chrome.recordPointerUp(event.pointer),
                       child: _buildBar(),
                     ),
                   ),
