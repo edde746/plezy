@@ -899,6 +899,81 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(3, { self.state("menu") == "none" }) { fail("Back doesn't close the panel: \(stateReading)") }
     }
 
+    /// Each sync card by the remote alone (Codec Many Tracks has the audio and subtitles): Down from + and from − reaches
+    /// Reset, which takes the delay back and leaves focus in the card; Menu goes back to the track menu, on the sync's
+    /// row, and from there closes it.
+    func testSyncCardsReachResetAndGoBackToTheirMenu() throws {
+        try openPlayer(item: "jellyfin:6df9a90dfad5e1d4913adaedefd517ba")
+        for button in ["player.audio", "player.subtitles"] {
+            raiseControls()
+            activate(button)
+            activate("player.menu.delay")
+            require("player.delay", timeout: 5, "\(button)'s sync opens its card")
+            let delay = element("player.delay")
+            let start = delay.label
+            for step in ["player.delay.increase", "player.delay.decrease"] {
+                activate(step)
+                let card = element("player.menu").frame.insetBy(dx: 12, dy: 12)
+                if !card.contains(element(step).frame) { fail("\(step), focused, reaches the card's edge: \(element(step).frame) in \(card)") }
+                if !waitUntil(3, { delay.label != start }) { fail("\(step) leaves the delay at \(start)") }
+                XCUIRemote.shared.press(.down)
+                if !waitUntil(3, { self.focusedId == "player.delay.reset" }) {
+                    shot("\(button) reset not reached")
+                    fail("Down from \(step) lands on \(focusedId), not on Reset")
+                    break
+                }
+                shot("\(button) reset focused")
+                XCUIRemote.shared.press(.select)
+                if !waitUntil(3, { delay.label == start }) { fail("Reset leaves the delay at \(delay.label)") }
+                if !waitUntil(3, { self.focusedId.hasPrefix("player.delay.") }) { fail("focus leaves the card for \(focusedId) after Reset") }
+            }
+            XCUIRemote.shared.press(.menu)
+            if !waitUntil(3, { self.focusedId == "player.menu.delay" }) {
+                fail("Menu from \(button)'s sync puts focus on \(focusedId): \(stateReading)")
+            }
+            shot("\(button) back from the sync", settled: true)
+            if focusedId != "player.menu.delay" { fail("focus leaves the sync's row for \(focusedId)") }
+            dismissMenu()
+            if state("menu") != "none" { fail("Menu doesn't close \(button)'s menu: \(stateReading)") }
+        }
+    }
+
+    /// The subtitle search's language and title read dark on the white platter focus gives them. Needs a Plex server the
+    /// made-up owner signs in to and may play from, `PLEZY_PLEX`, and a video of it, `PLEZY_PLEX_PLAY` (`plezy://play`'s
+    /// `<server>&id=<item>`, percent-encoded).
+    func testSubtitleSearchStaysReadableFocused() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["PLEZY_PLEX"], let play = env["PLEZY_PLEX_PLAY"]?.removingPercentEncoding,
+              let url = URL(string: "plezy://play?server=\(play)") else {
+            throw XCTSkip("needs PLEZY_PLEX and PLEZY_PLEX_PLAY")
+        }
+        launchSignedInToPlex(server: server)
+        openFromOutside(url)
+        require("player.video", timeout: 90, "the player opening on \(play)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        raiseControls()
+        activate("player.subtitles")
+        activate("player.menu.search")
+        require("player.search.title", timeout: 5, "Search Subtitles opens its page")
+        // The results, or that there are none: until then only the two fields take focus.
+        _ = element("player.menu.item.0").exists(within: 15)
+        for (id, what, way) in [
+            ("player.search.language", "the search's language", XCUIRemote.Button.up), ("player.search.title", "the searched title", .down),
+        ] {
+            let field = element(id)
+            // The focus is on an element inside the language's button and the title's field, lifted past its frame.
+            let focused = {
+                let frame = self.focusedElement.frame
+                return field.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+            }
+            for _ in 0..<8 where !focused() { pressAndSettle(way) }
+            if !focused() { fail("no focus on \(what), but on \(focusedId)") }
+            shot("\(what) focused", settled: true)
+            let middle = field.frame.insetBy(dx: field.frame.width / 4, dy: field.frame.height / 4)
+            if let ratio = contrast(in: middle, what), ratio < 4.5 { fail("\(what) reads \(ratio):1 on its focused platter") }
+        }
+    }
+
     /// On a show's first episode (Maestro Show's Special), with nothing before it, Previous turns off back at the start
     /// (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the while: an off
     /// episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to the video.

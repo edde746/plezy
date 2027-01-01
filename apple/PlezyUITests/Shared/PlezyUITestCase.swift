@@ -1249,9 +1249,9 @@ class PlezyUITestCase: XCTestCase {
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
 
-    /// Signed in to the test Plex server through its sign-in, on Home once a card holds focus.
-    func launchSignedInToPlex(settings: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", Self.testPlex])
+    /// Signed in to the Plex `server` through its sign-in, on Home once a card holds focus.
+    func launchSignedInToPlex(server: String = testPlex, settings: [String] = []) {
+        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", server])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
         if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
         if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }

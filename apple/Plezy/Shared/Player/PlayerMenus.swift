@@ -167,7 +167,9 @@ struct PlayerMenuContent {
         case .options, .speed, .customSpeed, .videoFit, .zoom, .shaders, .sleepTimer, .audioChannels, .centerBoost, .audioOutput,
              .subtitleDelay, .audioDelay, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo, .chapters, .queue, .contentStrip,
              .dolbyVisionConversion, .httpStatus:
-            entries = state.openOption.map { Self.choices($0.choices, store: store) } ?? []
+            // By its own page: Apple TV keeps the speeds beside the custom speed opened from them.
+            let option = (state.options + state.audioOptions + [state.videoFit].compactMap { $0 }).first { $0.page == menu }
+            entries = option.map { Self.choices($0.choices, store: store) } ?? []
         }
     }
 

@@ -6,10 +6,10 @@ import PlezyKit
 /// opens as AVKit's transport-bar menus do: a glass card above its button, its trailing edge on the button's
 /// (`PlayerOverlay` places it), the menu's name at its top, then its rows (a check on the current one), and in the track
 /// menus Search subtitles and the delay after a divider, the audio menu's settings after its delay (as
-/// the options list theirs: a page opens in place, Menu goes back to the audio). A track takes effect and closes the
-/// menu, as a pick from a menu does; a held Select on a subtitle row shows that track as the second subtitle, or removes
+/// the options list theirs). A track takes effect and closes the menu, as a pick from a menu does; a held Select
+/// on a subtitle row shows that track as the second subtitle, or removes
 /// it, and the menu stays open, the second's row carrying the "2" badge (`PlayerMenuContent.Entry.hold`). The
-/// subtitle search and a delay open in place. The Options menu (Settings) lists the player's
+/// subtitle search and a delay open in place, and Menu goes back to the tracks. The Options menu (Settings) lists the player's
 /// options, the diagnostic and development ones last under Advanced: an option with a page opens its choices beside the
 /// options, to their left, as a tvOS context menu's submenu opens, the options staying with its row marked (a pick
 /// closes the menu, Menu goes back to the options: the version and quality in two groups, the sleep timer under its
@@ -104,6 +104,7 @@ struct PlayerTVPanel: View {
                 }
             }
             .frame(width: PlayerMetrics.panelWidth, alignment: .leading)
+            .clipShape(shape)
             // Its small text reads over a darker glass, whatever the video under it shows.
             .background(Color.black.opacity(0.45), in: shape)
             .playerGlass(in: shape)
@@ -141,6 +142,8 @@ private struct MenuCard: View {
     @State private var rowsHeight: CGFloat?
     /// How far the card's rows have scrolled, back to 0 as a page opens (`rows`).
     @State private var rowsOffset: CGFloat = 0
+    /// The room panel's pages open over its first one.
+    @State private var roomPages: [WatchPage] = []
 
     /// The options listed last, under Advanced: the diagnostics and the development build's.
     private static let advanced: [PlayerOptionId] = [.playbackInfo, .fileInfo, .dolbyVisionConversion, .httpStatus]
@@ -159,6 +162,9 @@ private struct MenuCard: View {
             content
                 .disabled(backdrop)
                 .environment(\.panelBackdrop, backdrop)
+                // The system's own text colour, the same white: on its buttons and fields (the subtitle search's, the
+                // room's) focus turns it dark on their white platter, which the player's fixed white vanishes into.
+                .foregroundStyle(Color.primary, Palette.onVideoSecondary)
         }
         .padding(.vertical, 24)
         .frame(width: menu == .fileInfo ? PlayerTVPanel.fileInfoWidth : PlayerTVPanel.menuWidth)
@@ -170,6 +176,7 @@ private struct MenuCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(backdrop ? "player.menu.parent" : "player.menu")
         .onChange(of: menu) { rowsOffset = 0 }
+        .onChange(of: roomPages) { rowsOffset = 0 }
     }
 
     @ViewBuilder
@@ -198,7 +205,9 @@ private struct MenuCard: View {
             }
         case .watchTogether:
             if let watch = state.watch {
-                WatchTVSessionPanel(watch: watch, store: store, focus: focus)
+                rows { WatchTVSessionPanel(watch: watch, store: store, focus: focus, pages: $roomPages) }
+                    // Each page opens scrolled to its top.
+                    .id(roomPages)
             }
         case .versions:
             if let versions = state.versions {
@@ -238,7 +247,7 @@ private struct MenuCard: View {
             }
         case .subtitleSearch:
             if let search = state.subtitleSearch {
-                SubtitleSearchRows(search: search, store: store, focus: focus)
+                rows { SubtitleSearchRows(search: search, store: store, focus: focus) }
             }
         case .fileInfo:
             if let info = state.fileInfo, !info.loading {
@@ -247,6 +256,14 @@ private struct MenuCard: View {
                 } else if let file = info.info {
                     FileInfoContent(info: file, title: info.title, probe: "player.fileInfo", first: PanelFocus(focus: focus, value: .menuItem(0)))
                         .frame(maxHeight: 760)
+                        // The cards scrolled past the title or the foot fade out there, within the content's own margins.
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                                Color.black
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 40)
+                            }
+                        }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(32)
@@ -268,6 +285,7 @@ private struct MenuCard: View {
                     PanelRow(label: InterfaceLocale.shared.menuTitle(text: delay.title), detail: nil, value: delay.label, symbol: "timer", selected: false) {
                         store.dispatch(command: PlayerCommandOpenMenu(menu: delay.menu))
                     }
+                    .focused(focus, equals: .delayEntry, unless: backdrop)
                     .accessibilityIdentifier("player.menu.delay")
                 }
                 if menu == .audio {
@@ -284,19 +302,21 @@ private struct MenuCard: View {
 
     /// A card's rows, in from its edges as AVKit's menus have them: the card as tall as its rows (`rowsHeight`, as they
     /// last measured), scrolling past `maxRowsHeight`; a scroll view alone takes the whole of it, a tall card round two
-    /// rows. Rows that fit sit `restInset` in from the card's title and foot, with no fade. Rows that scroll sit
-    /// `scrollEdge` in, and those scrolled past the top or the bottom fade out over it, starting 8 pt under the card's
-    /// title and ending in the card's bottom padding. Under the title the outer `titleClear` of it shows nothing, so no
-    /// line scrolled half past it reads as cut there; at the foot, while rows follow (the rows' height past the scrolled
-    /// offset and the card), the fade runs `moreFade`, so the last row in view fades plainly away: a sign of more.
+    /// rows. The first row sits `restInset` in from the card's title, and the last, where the rows fit, as far from its
+    /// foot, with no fade. Rows that scroll end `scrollEdge` in, and those scrolled past the top or the bottom fade out
+    /// over as much, starting 8 pt under the card's title, as far as they have scrolled, and ending in the card's bottom
+    /// padding. Under the title the outer `titleClear` of it shows nothing, so no line scrolled half past it reads as
+    /// cut there; at the foot, while rows follow (the rows' height past the scrolled offset and the card), the fade runs
+    /// `moreFade`, so the last row in view fades plainly away: a sign of more.
     private func rows<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
         let edge = Self.scrollEdge
-        let clear = Self.titleClear
         let limit = Self.maxRowsHeight
-        let fits = (rowsHeight ?? limit) + 2 * Self.restInset <= limit
-        let inset = fits ? Self.restInset : edge
-        let full = (rowsHeight ?? limit) + 2 * inset
+        let inset = Self.restInset
+        let fits = (rowsHeight ?? limit) + 2 * inset <= limit
+        let full = (rowsHeight ?? limit) + inset + (fits ? inset : edge)
         let height = min(full, limit)
+        let head = min(edge, rowsOffset)
+        let clear = Self.titleClear * head / edge
         let foot = full - rowsOffset - height > edge ? Self.moreFade : edge
         return ScrollView {
             VStack(alignment: .leading, spacing: 4) { rows() }
@@ -306,7 +326,8 @@ private struct MenuCard: View {
                     rowsOffset = max(0, inset - frame.minY)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, inset)
+                .padding(.top, inset)
+                .padding(.bottom, fits ? inset : edge)
         }
         .frame(height: height)
         .mask {
@@ -317,7 +338,7 @@ private struct MenuCard: View {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0), .init(color: .clear, location: clear / height),
-                            .init(color: .black, location: edge / height), .init(color: .black, location: 1 - foot / height),
+                            .init(color: .black, location: head / height), .init(color: .black, location: 1 - foot / height),
                             .init(color: .clear, location: 1),
                         ],
                         startPoint: .top,
@@ -336,7 +357,7 @@ private struct MenuCard: View {
     /// The most a card's rows take before they scroll: a card that tall still clears the screen's top safe area over
     /// the transport bar's buttons, and holds a subtitle menu of five tracks, Off and the sync whole.
     private static let maxRowsHeight: CGFloat = 660
-    /// How far rows that fit sit in from the card's title and foot (`rows`).
+    /// How far rows sit in from the card's title, and rows that fit from its foot (`rows`).
     private static let restInset: CGFloat = 12
     /// The fade at a card's scrolled edges, and how much of the top one shows nothing (`rows`).
     private static let scrollEdge: CGFloat = 36
@@ -458,7 +479,10 @@ private struct PanelItems: View {
     let focus: FocusState<PlayerFocus?>.Binding
     let pick: (Int) -> Void
 
-    private static let thumbnail = CGSize(width: 320, height: 180)
+    /// Five across the panel: no sixth shows cut at its edges with the row at rest at either end or centred.
+    private static let thumbnail = CGSize(width: 311, height: 175)
+    /// The thumbnail's corners, which the card, lifted or not, and the playing item's ring share.
+    private static let radius: CGFloat = 16
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -472,10 +496,11 @@ private struct PanelItems: View {
                                     if failed && !item.current { ArtworkPlaceholder(kind: item.placeholder) }
                                 }
                                 .frame(width: Self.thumbnail.width, height: Self.thumbnail.height)
-                                .nowPlayingMark(item.current, playing: playing, scale: 3)
+                                .nowPlayingMark(item.current, playing: playing, scale: 3, cornerRadius: Self.radius)
                                 .clipped()
                             }
                             .buttonStyle(.card)
+                            .buttonBorderShape(.roundedRectangle(radius: Self.radius))
                             .disabled(!item.enabled)
                             .focused(focus, equals: .panelItem(index))
                             .accessibilityLabel(item.title)
@@ -496,10 +521,10 @@ private struct PanelItems: View {
                         .id(index)
                     }
                 }
-                .padding(.horizontal, PlayerMetrics.panelPadding)
                 .padding(.vertical, 32)
             }
-            .scrollClipDisabled()
+            // A focused item scrolls in as far from the panel's edges, room for its lift, which the panel cuts there.
+            .contentMargins(.horizontal, PlayerMetrics.panelPadding, for: .scrollContent)
             // The row as tall as its cards (the panel fits its content): a horizontal scroll view takes all the height
             // it's offered.
             .fixedSize(horizontal: false, vertical: true)
@@ -563,6 +588,8 @@ struct PanelRow: View {
     var hold: PlayerMenuContent.Hold?
     /// The row whose page is open beside its card: marked as a context menu marks its submenu's row.
     var opened = false
+    /// The label is a file's name (`PanelRowLabel`).
+    var fileName = false
     let action: () -> Void
     @State private var press = HeldPress()
 
@@ -573,54 +600,22 @@ struct PanelRow: View {
         Button {
             if press.held { press.held = false } else { action() }
         } label: {
-            HStack(spacing: 16) {
-                Image(systemName: second ? PlayerMenuContent.secondBadgeSymbol : symbol ?? "checkmark")
-                    .font(.body.weight(.semibold))
-                    .opacity(selected || second || symbol != nil ? 1 : 0)
-                    .frame(width: 36)
-                // Label and value on one line where both fit whole; else the value goes under the label (as Settings'
-                // values do), never cut short. The detail wraps to two lines.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        texts(value: nil, fitting: true)
-                        Spacer(minLength: 16)
-                        if let value { valueText(value).fixedSize() }
-                    }
-                    texts(value: value, fitting: false).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if value != nil, chevron {
-                    Image(systemName: "chevron.forward").font(.body.weight(.semibold)).opacity(0.7)
-                }
-            }
-            .padding(.horizontal, 20)
-            // As tall as a tvOS context menu's rows: room around the label, not just under the focus lift.
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            PanelRowLabel(
+                label: label,
+                detail: detail,
+                value: value,
+                symbol: second ? PlayerMenuContent.secondBadgeSymbol : symbol ?? (selected ? "checkmark" : nil),
+                trailing: value != nil && chevron ? "chevron.forward" : nil,
+                fileName: fileName
+            )
         }
-        .buttonStyle(PanelRowStyle(hold: hold.map { (press: press, action: $0.perform) }, opened: opened))
+        .buttonStyle(PanelRowStyle(hold: hold.map { (press: press, action: $0.perform) }, filled: opened))
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityActions {
             if let hold, let name = hold.name { Button(name, action: hold.perform) }
         }
-    }
-
-    /// The label over the detail (and over `value` where it doesn't fit beside them).
-    /// `fitting`: the label at its full width, for `ViewThatFits` to see whether the value fits beside it; else it wraps,
-    /// so a long label never makes the row wider than its card.
-    private func texts(value: String?, fitting: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.body).lineLimit(fitting ? 1 : 2).fixedSize(horizontal: fitting, vertical: !fitting)
-            if let value { valueText(value) }
-            if let detail {
-                Text(detail).font(.caption).opacity(0.7).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func valueText(_ value: String) -> some View {
-        Text(value).font(.body.monospacedDigit()).opacity(0.7).lineLimit(1)
     }
 
     /// The value, the badge's name and the detail. Both value and detail: the Make host row's value is the action, its
@@ -630,6 +625,75 @@ struct PanelRow: View {
         let lead = [value, second ? T.shared.player.track.second : nil].compactMap { $0 }
         let tail = detail.map { lead.isEmpty ? $0 : IsolateKt.isolate(text: $0) }
         return (lead + [tail].compactMap { $0 }).joined(separator: T.shared.detail.listSeparator)
+    }
+}
+
+/// What a row of the panel shows: its `symbol` in the column every row keeps for one, the label over the detail, the
+/// value at the row's end, and a `trailing` symbol. A `fileName` wraps at its dots and underscores, where a word would be
+/// hyphenated, and one too long for two lines loses its middle, not its end.
+private struct PanelRowLabel: View {
+    let label: String
+    var detail: String?
+    var value: String?
+    let symbol: String?
+    var trailing: String?
+    var fileName = false
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: symbol ?? "checkmark")
+                .font(.body.weight(.semibold))
+                .opacity(symbol == nil ? 0 : 1)
+                .frame(width: 36)
+            // The value beside the label where both fit whole, centred over the label and the detail, which takes all the
+            // width left of it; else the value goes under the label (as Settings' values do), never cut short, and the
+            // label wraps.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(label).lineLimit(1).fixedSize()
+                        // Its own width doesn't count for the fit: it wraps.
+                        detailText.frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let value { valueText(value).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(fileName ? Self.breaking(label) : label)
+                        .lineLimit(2)
+                        .truncationMode(fileName ? .middle : .tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let value { valueText(value) }
+                    detailText
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.body)
+            if let trailing {
+                Image(systemName: trailing).font(.body.weight(.semibold)).opacity(0.7)
+            }
+        }
+        .padding(.horizontal, 20)
+        // As tall as a tvOS context menu's rows: room around the label, not just under the focus lift.
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var detailText: some View {
+        if let detail {
+            Text(detail).font(.caption).opacity(0.7).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func valueText(_ value: String) -> some View {
+        Text(value).font(.body.monospacedDigit()).opacity(0.7).lineLimit(1)
+    }
+
+    /// `name` with a place to break before each dot and after each underscore, but not in its ending (`.en.srt`).
+    private static func breaking(_ name: String) -> String {
+        let ending = name.firstRange(of: /(\.\w{2,3})?\.\w+$/)?.lowerBound ?? name.endIndex
+        return name[..<ending].replacing(".", with: "\u{200B}.").replacing("_", with: "_\u{200B}") + "\u{200B}" + name[ending...]
     }
 }
 
@@ -644,20 +708,20 @@ final class HeldPress {
 /// too.
 struct PanelRowStyle: ButtonStyle {
     var hold: (press: HeldPress, action: () -> Void)?
-    /// The row's page is open beside its card (`PanelRow.opened`).
-    var opened = false
+    /// The row stands out without focus too: its page is open beside its card (`PanelRow.opened`), or it is a field.
+    var filled = false
 
     /// A row that can't be picked.
     static let dimmed = 0.45
 
     func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration, hold: hold, opened: opened)
+        Face(configuration: configuration, hold: hold, filled: filled)
     }
 
     private struct Face: View {
         let configuration: Configuration
         let hold: (press: HeldPress, action: () -> Void)?
-        let opened: Bool
+        let filled: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
         @Environment(\.playerControlOff) private var off
@@ -666,8 +730,7 @@ struct PanelRowStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : Palette.onVideo)
-                .background(Capsule().fill(focused ? Palette.onVideo : opened ? Palette.onVideo.opacity(0.15) : .clear))
+                .modifier(PanelRowFace(focused: focused, filled: filled))
                 .opacity(enabled && !off || backdrop ? 1 : PanelRowStyle.dimmed)
                 .effectsAnimation(.easeOut(duration: 0.15), value: focused)
                 .tvPressed(configuration.isPressed)
@@ -683,6 +746,18 @@ struct PanelRowStyle: ButtonStyle {
     }
 }
 
+/// A panel row's colours: black on a white capsule with focus, white without, over a tint where it stands out (`filled`).
+private struct PanelRowFace: ViewModifier {
+    let focused: Bool
+    let filled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(focused ? Color.black : Palette.onVideo)
+            .background(Capsule().fill(focused ? Palette.onVideo : filled ? Palette.onVideo.opacity(0.15) : .clear))
+    }
+}
+
 /// A delay: − value + (disabled at the ends of the range; VoiceOver names them by the way they move the delay,
 /// "Subtitle delay: earlier") and Reset, disabled at zero, under the card's title, the delay's name. A − or + held past
 /// half a second steps a second at once and then every 200 ms until let go, the click that ends the hold doing nothing.
@@ -693,23 +768,33 @@ private struct DelayControl: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            HStack(spacing: 32) {
+            HStack(spacing: 12) {
                 step("minus", label: delay.decreaseLabel, id: "player.delay.decrease", command: delay.decrease, held: -1)
                     .disabled(!delay.canDecrease)
                     .focused(focus, equals: .delayDecrease)
                 Text(delay.label)
-                    .font(.title2.monospacedDigit())
-                    .frame(minWidth: 320)
+                    .font(.headline.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("player.delay")
                 step("plus", label: delay.increaseLabel, id: "player.delay.increase", command: delay.increase, held: 1)
                     .disabled(!delay.canIncrease)
             }
+            // Each line a focus section across the card: Down from − or + reaches Reset, which lies between them, and
+            // Up from Reset comes back.
+            .padding(.horizontal, 32)
+            .focusSection()
             Button(T.shared.player.menu.reset) { store.dispatch(command: delay.reset) }
                 .playerActionStyle()
                 .disabled(!delay.canReset)
                 .accessibilityIdentifier("player.delay.reset")
+                .frame(maxWidth: .infinity)
+                .focusSection()
         }
-        .padding(.vertical, 12)
+        // As far under the title as a menu's rows (`MenuCard.rows`).
+        .padding(.top, 4)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
     }
 
@@ -757,7 +842,9 @@ private struct CustomSpeedControl: View {
                 .frame(maxWidth: .infinity)
                 .focusSection()
         }
-        .padding(.vertical, 12)
+        // As far under the title as a menu's rows (`MenuCard.rows`).
+        .padding(.top, 4)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
     }
 
@@ -771,16 +858,24 @@ private struct CustomSpeedControl: View {
     }
 }
 
-/// The subtitle search (Plex) in the subtitle menu's card: the language (a menu of the languages) and the title
-/// searched, then the results, a pick of which downloads it (one at a time), or the outcome. Opening it searches; an
-/// edit of the title searches once it is submitted, a language pick at once.
+/// The subtitle search (Plex) in the subtitle menu's card, as its rows are: two fields, the language (a menu of the
+/// languages) and the title searched, then under a divider the results, a pick of which downloads it (one at a time), or
+/// in their place the spinner or why there are none. Opening it searches; an edit of the title searches once it is
+/// submitted, a language pick at once.
 private struct SubtitleSearchRows: View {
     let search: SubtitleSearchState
     let store: PlayerStore
     let focus: FocusState<PlayerFocus?>.Binding
 
+    /// The results' room, which the spinner and the message take too: the two fields stay where they are with more
+    /// results than it holds, where the card's rows scroll.
+    private static let resultsHeight: CGFloat = 447
+
+    /// The result last picked, whose row says why its download failed.
+    @State private var picked: String?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 12) {
             Menu {
                 ForEach(Array(search.languages.enumerated()), id: \.offset) { _, language in
                     Button { store.dispatch(command: language.command) } label: {
@@ -788,58 +883,83 @@ private struct SubtitleSearchRows: View {
                     }
                 }
             } label: {
-                Label(search.language, systemImage: "globe").lineLimit(1)
+                PanelRowLabel(label: T.shared.videoControls.language, value: search.language, symbol: "globe", trailing: "chevron.up.chevron.down")
             }
+            .menuStyle(.button)
+            .buttonStyle(PanelRowStyle(filled: true))
             .accessibilityLabel(T.shared.videoControls.language)
             .accessibilityValue(search.language)
             .accessibilityIdentifier("player.search.language")
             SearchTitleField(search: search, store: store)
+        }
+        Divider().padding(.vertical, 8)
+        Group {
             if search.searching {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                ProgressView().frame(maxWidth: .infinity, minHeight: Self.resultsHeight)
+            } else if search.results.isEmpty {
+                Text(search.message ?? "")
+                    .font(.callout)
+                    .foregroundStyle(Palette.onVideoSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, minHeight: Self.resultsHeight)
             } else {
-                if let message = search.message {
-                    Text(message).font(.caption).foregroundStyle(Palette.onVideoSecondary).padding(.horizontal, 20)
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(search.results.enumerated()), id: \.offset) { index, result in
-                            PanelRow(
-                                label: result.label,
-                                detail: result.detail,
-                                symbol: search.downloading == result.key ? "arrow.down.circle" : nil,
-                                chevron: false,
-                                selected: false
-                            ) {
-                                store.dispatch(command: result.command)
-                            }
-                            // Off, not disabled: the picked row has focus, which goes back to it should the download fail.
-                            .playerOff(search.downloading != nil)
-                            .focused(focus, equals: .menuItem(index))
-                            .accessibilityIdentifier("player.menu.item.\(index)")
-                        }
-                    }
-                }
-                .frame(maxHeight: 480)
+                results.frame(minHeight: Self.resultsHeight, alignment: .top)
             }
         }
-        .padding(.horizontal, 12)
+        // Nil while a download runs: one failing as the last did is told again.
+        .announcing(search.downloading == nil ? search.message : nil)
+    }
+
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(search.results.enumerated()), id: \.offset) { index, result in
+                PanelRow(
+                    label: result.label,
+                    detail: picked == result.key && search.downloading == nil ? search.message ?? result.detail : result.detail,
+                    symbol: search.downloading == result.key ? "arrow.down.circle" : nil,
+                    chevron: false,
+                    selected: false,
+                    fileName: true
+                ) {
+                    picked = result.key
+                    store.dispatch(command: result.command)
+                }
+                // Off, not disabled: the picked row has focus, which goes back to it should the download fail.
+                .playerOff(search.downloading != nil)
+                .focused(focus, equals: .menuItem(index))
+                .accessibilityIdentifier("player.menu.item.\(index)")
+            }
+        }
     }
 }
 
-/// The searched title: the system's text entry, searching once the edit is submitted.
+/// The searched title as a row: the system's text field over it, which draws nothing of its own, takes focus and opens
+/// the keyboard, searching once the edit is submitted.
 private struct SearchTitleField: View {
     let search: SubtitleSearchState
     let store: PlayerStore
     @State private var title: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(T.shared.videoControls.searchSubtitles, text: Binding(get: { title ?? search.title }, set: { title = $0 }))
-            .onSubmit {
-                store.dispatch(command: PlayerCommandSearchSubtitles(language: search.languageCode, title: title ?? search.title, now: true))
+        let text = title ?? search.title
+        PanelRowLabel(label: text.isEmpty ? T.shared.videoControls.searchSubtitles : text, symbol: "magnifyingglass")
+            .modifier(PanelRowFace(focused: focused, filled: true))
+            .accessibilityHidden(true)
+            .overlay {
+                TextField(T.shared.videoControls.searchSubtitles, text: Binding(get: { title ?? search.title }, set: { title = $0 }))
+                    .focused($focused)
+                    .onSubmit {
+                        store.dispatch(command: PlayerCommandSearchSubtitles(language: search.languageCode, title: title ?? search.title, now: true))
+                    }
+                    .accessibilityIdentifier("player.search.title")
+                    .foregroundStyle(.clear)
+                    // Any less and it takes no focus.
+                    .opacity(0.02)
             }
             // Another video under the open page: its own title.
             .onChange(of: search.item) { title = nil }
-            .accessibilityIdentifier("player.search.title")
     }
 }
 

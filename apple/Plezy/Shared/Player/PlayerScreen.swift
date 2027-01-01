@@ -198,13 +198,11 @@ struct PlayerScreen: View {
         // Wherever focus is (the video, a control), the remote's Back goes to the store; its Play/Pause, which tvOS
         // hands the command center instead while the video plays, is one toggle with the command center's.
         .onPlayPauseCommand { playback.nowPlaying.remotePlayPause() }
-        .onExitCommand {
-            if !RemotePress.send(.back, to: store) { store.dispatch(command: PlayerCommandBack.shared) }
-        }
+        .onExitCommand { back(state, to: store) }
         // A keyboard's Escape (the Simulator's Back among them) is no exit command: left alone, the cover's own Escape
         // shortcut dismissed the player from anywhere.
         .onKeyPress(.escape) {
-            if !RemotePress.send(.back, to: store) { store.dispatch(command: PlayerCommandBack.shared) }
+            back(state, to: store)
             return .handled
         }
         .background {
@@ -238,9 +236,10 @@ struct PlayerScreen: View {
         .onChange(of: focus) { old, new in
             store.onTimelineFocusChanged(focused: new == .scrub)
             // Focus left a track of the card it is still in, with no move of the user's (a page closing, a pick or Menu
-            // changes the menu first).
+            // changes the menu first). Back from the delay gives focus to its row past a track still listed.
             if lostTrack == nil, case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu,
-               menu == focusMenu, menu == .audio || menu == .subtitles {
+               menu == focusMenu, menu == .audio || menu == .subtitles,
+               new != .delayEntry || index >= state.shownTracks(menu) {
                 lostTrack = LostTrack(menu: menu, index: index, moves: focusMoves)
             }
             focusMoves = FocusRestore.userMoves
@@ -256,7 +255,7 @@ struct PlayerScreen: View {
             }
             // The next video's list: its tracks, or its first frame with none (the subtitles' list holds Off alone
             // meanwhile, the audio's nothing).
-            let rows = lost.menu == .audio ? state.shownAudioTracks.count : state.shownSubtitleTracks.count
+            let rows = state.shownTracks(lost.menu)
             guard rows > (lost.menu == .subtitles ? 1 : 0) || (rows > 0 && state.hasFirstFrame) else { return }
             let index = lost.index < rows ? lost.index : Int(state.selectedEntry)
             await FocusRestore.restore($focus, to: .menuItem(index), since: lost.moves, replacing: true)
@@ -416,6 +415,15 @@ struct PlayerScreen: View {
     private func swipeScrubs(_ state: PlayerUiState) -> Bool {
         guard state.canSeek, !state.remoteHeld else { return false }
         return !state.controlsVisible || focus == .scrub
+    }
+
+    /// The remote's Back goes to the store; from a delay's card, which opens in its track menu's place, back to that menu.
+    private func back(_ state: PlayerUiState, to store: PlayerStore) {
+        if let delay = state.menu, delay == .subtitleDelay || delay == .audioDelay {
+            store.dispatch(command: PlayerCommandOpenMenu(menu: delay.parent))
+        } else if !RemotePress.send(.back, to: store) {
+            store.dispatch(command: PlayerCommandBack.shared)
+        }
     }
 
     /// A swipe down opens the panel across the bottom from the same places (live: play/pause in the timeline's), as
@@ -579,6 +587,13 @@ private struct LostTrack: Equatable {
     let moves: Int
 }
 
+private extension PlayerUiState {
+    /// How many rows the audio or subtitle card's track list has.
+    func shownTracks(_ menu: PlayerMenu) -> Int {
+        menu == .audio ? shownAudioTracks.count : shownSubtitleTracks.count
+    }
+}
+
 /// What the lost track's regain follows: the card open and, while a track is lost, its card's track list (gone as the
 /// next video opens, back as its tracks come) and the next video's first frame.
 private struct TrackRegain: Equatable {
@@ -589,7 +604,7 @@ private struct TrackRegain: Equatable {
 
     init(_ state: PlayerUiState, lost: LostTrack?) {
         menu = state.menu
-        tracks = lost.map { $0.menu == .audio ? state.shownAudioTracks.count : state.shownSubtitleTracks.count } ?? 0
+        tracks = lost.map { state.shownTracks($0.menu) } ?? 0
         firstFrame = lost != nil && state.hasFirstFrame
         self.lost = lost
     }

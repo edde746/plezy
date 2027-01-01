@@ -256,12 +256,14 @@ private struct FocusableField: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 16)
             .foregroundStyle(focused ? AnyShapeStyle(Palette.onFocusedSurface) : AnyShapeStyle(.primary))
             .background(
                 focused ? AnyShapeStyle(Palette.focusedSurface) : AnyShapeStyle(Color.clear),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
+            // The platter reaches out around the text, which stays in line with the card's other lines.
+            .padding(.horizontal, -10)
             .focusable()
             .focused($focused)
     }
