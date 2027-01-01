@@ -23,6 +23,7 @@ import '../utils/platform_detector.dart';
 import '../utils/formatters.dart';
 import '../utils/media_quality_labels.dart';
 import '../widgets/media_context_menu.dart';
+import '../widgets/media_rating_badge.dart';
 import '../widgets/placeholder_container.dart';
 import '../theme/mono_tokens.dart';
 import '../media/media_server_client.dart';
@@ -62,7 +63,8 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
   MediaItem _effectiveEpisode(BuildContext context) => context.withFreshWatchState(widget.episode);
 
   Widget _buildEpisodeMetaRow(BuildContext context, MediaItem episode, List<String> qualityLabels) {
-    final mutedStyle = Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens(context).textMuted, fontSize: 12);
+    final mutedColor = tokens(context).textMuted;
+    final mutedStyle = Theme.of(context).textTheme.bodySmall?.copyWith(color: mutedColor, fontSize: 12);
     final children = <Widget>[];
 
     void addSeparator() {
@@ -82,6 +84,22 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
     if (episode.originallyAvailableAt != null) {
       addSeparator();
       children.add(Text(formatFullDate(episode.originallyAvailableAt!), style: mutedStyle));
+    }
+
+    final ratings = mediaRatingsFor(episode);
+    if (ratings.isNotEmpty) {
+      addSeparator();
+      children.add(
+        InlineRatingBadges(
+          ratings: ratings,
+          textStyle: mutedStyle,
+          foregroundColor: mutedColor,
+          iconSize: 12,
+          spacing: 3,
+          entrySpacing: 8,
+          wrap: true,
+        ),
+      );
     }
 
     if (episode.userRating != null && episode.userRating! > 0) {

@@ -1,6 +1,7 @@
 import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
+import 'package:plezy/media/media_rating.dart';
 import 'package:plezy/media/media_role.dart';
 import 'package:plezy/media/media_version.dart';
 
@@ -49,6 +50,7 @@ MediaItem testMediaItem({
   int? updatedAt,
   double? rating,
   double? userRating,
+  List<MediaRatingSource>? ratings,
   bool? isFavorite,
   List<String>? genres,
   List<String>? directors,
@@ -113,6 +115,7 @@ MediaItem testMediaItem({
       updatedAt: updatedAt,
       rating: rating,
       userRating: userRating,
+      ratings: ratings,
       isFavorite: isFavorite,
       genres: genres,
       directors: directors,
@@ -172,6 +175,7 @@ MediaItem testMediaItem({
       updatedAt: updatedAt,
       rating: rating,
       userRating: userRating,
+      ratings: ratings,
       isFavorite: isFavorite,
       genres: genres,
       directors: directors,

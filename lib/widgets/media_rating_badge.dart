@@ -83,6 +83,8 @@ class InlineRatingBadges extends StatelessWidget {
     this.iconSize,
     this.spacing,
     this.entrySpacing,
+    this.wrap = false,
+    this.runSpacing = 4,
   });
 
   final List<MediaRatingSource> ratings;
@@ -96,6 +98,13 @@ class InlineRatingBadges extends StatelessWidget {
   /// Gap between adjacent scores.
   final double? entrySpacing;
 
+  /// Whether badges may wrap onto additional lines when constrained horizontally
+  /// (e.g. narrow episode cards with multiple rating sources).
+  final bool wrap;
+
+  /// Vertical gap between wrapped lines when [wrap] is true.
+  final double runSpacing;
+
   @override
   Widget build(BuildContext context) {
     if (ratings.isEmpty) return const SizedBox.shrink();
@@ -106,10 +115,8 @@ class InlineRatingBadges extends StatelessWidget {
     );
     final gap = entrySpacing ?? 10;
 
-    final children = <Widget>[];
-    for (final rating in ratings) {
-      if (children.isNotEmpty) children.add(SizedBox(width: gap));
-      children.add(
+    final badges = [
+      for (final rating in ratings)
         _buildContent(
           source: rating.source,
           value: rating.value,
@@ -121,14 +128,26 @@ class InlineRatingBadges extends StatelessWidget {
           iconSize: iconSize,
           spacing: spacing,
         ),
+    ];
+
+    final Widget content;
+    if (wrap) {
+      content = Wrap(
+        spacing: gap,
+        runSpacing: runSpacing,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: badges,
       );
+    } else {
+      final children = <Widget>[];
+      for (final badge in badges) {
+        if (children.isNotEmpty) children.add(SizedBox(width: gap));
+        children.add(badge);
+      }
+      content = Row(mainAxisSize: MainAxisSize.min, children: children);
     }
 
-    return Semantics(
-      label: ratingsSemanticLabel(ratings),
-      excludeSemantics: true,
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
-    );
+    return Semantics(label: ratingsSemanticLabel(ratings), excludeSemantics: true, child: content);
   }
 }
 
