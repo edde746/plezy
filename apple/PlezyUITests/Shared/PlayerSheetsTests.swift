@@ -111,14 +111,26 @@ final class PlayerSheetsTests: PlezyUITestCase {
     }
 
     /// Previous and Next show with an episode either way (Weather Loop's Part 33, amid its season) and not with nothing
-    /// to play: a movie alone (Codec Numbered Chapters), a show of one episode (Bars and Tone Live).
+    /// to play: a movie alone (Codec Numbered Chapters), a show of one episode (Second Show's Pilot, the test's proxy
+    /// asking for the first alone).
     func testPreviousAndNextOnlyWithSomethingToPlayEitherWay() throws {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of the test server")
+        }
+        // The watch state goes back to the server before its items play through the proxy, a server of its own to the
+        // restore, and through the proxy while it runs.
+        for failure in WatchStateRestore.restoreAll() { fail(failure) }
+        addTeardownBlock { @MainActor in
+            for failure in WatchStateRestore.restoreAll() { XCTFail(failure) }
+            proxy.stop()
+        }
+        proxy.rewriteQuery(path: "/Shows/97073d0d07dbdfb24302af3f465388be/Episodes", "Limit=", to: "Limit=1&asked=")
         for (item, name, shown) in [
             ("jellyfin:5c7da8863a30a38327014ba09bbd3158", "an episode amid its season", true),
             ("jellyfin:53a72229cd0ed5cfd0cb5f9a1b251a35", "a movie alone", false),
-            ("jellyfin:6de88fc9f3f26f7bf0ea7d9edfd7716c", "the show's one episode", false),
+            ("jellyfin:904819d591e39b198cfd4ddcc82c78dc", "the show's one episode", false),
         ] {
-            try openPlayer(item: item)
+            try openPlayer(item: item, on: proxy.server(for: Self.testServer))
             raiseControls()
             let buttons = ["player.previous", "player.next"].filter { element($0).exists }
             shot("episode buttons \(name)")
