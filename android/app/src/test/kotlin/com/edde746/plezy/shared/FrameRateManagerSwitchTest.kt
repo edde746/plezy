@@ -1,6 +1,8 @@
 package com.edde746.plezy.shared
 
 import android.app.Activity
+import android.content.Intent
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
@@ -10,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDisplayManager
 
@@ -62,6 +65,77 @@ class FrameRateManagerSwitchTest {
         config.javaClass.getField("supportedModes").set(config, arrayOf(*modes))
       }
     )
+  }
+
+  /** The platform's sticky HDMI audio broadcast. */
+  @Suppress("DEPRECATION")
+  private fun setHdmiAudio(plugged: Boolean) {
+    RuntimeEnvironment.getApplication().sendStickyBroadcast(
+      Intent(AudioManager.ACTION_HDMI_AUDIO_PLUG).putExtra(AudioManager.EXTRA_AUDIO_PLUG_STATE, if (plugged) 1 else 0)
+    )
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
+  /** Requests 23.976 fps with HDMI audio in [pluggedBefore], then lands the switch. */
+  private fun switchWithHdmiAudio(pluggedBefore: Boolean, pluggedAfter: Boolean): FrameRateManager {
+    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    setDisplayModes(Display.DEFAULT_DISPLAY, 0, hz60, hz23976)
+    setHdmiAudio(pluggedBefore)
+    val manager = buildManager(activity)
+    request(manager, 23.976f)
+    if (pluggedAfter != pluggedBefore) setHdmiAudio(pluggedAfter)
+    setDisplayModes(Display.DEFAULT_DISPLAY, hz23976.modeId, hz60, hz23976)
+    return manager
+  }
+
+  @Test
+  fun hdmiAudioStillUnpluggedAfterTheSettleHoldsTheCompletion() {
+    switchWithHdmiAudio(pluggedBefore = true, pluggedAfter = false)
+    idle(3000)
+    assertEquals(emptyList<Boolean>(), completions)
+
+    setHdmiAudio(true)
+    assertEquals(listOf(true), completions)
+    idle(10000)
+    assertEquals(listOf(true), completions)
+  }
+
+  @Test
+  fun hdmiAudioBackBeforeTheSettleAddsNoDelay() {
+    switchWithHdmiAudio(pluggedBefore = true, pluggedAfter = false)
+    idle(1000)
+    setHdmiAudio(true)
+    idle(900)
+    assertEquals(emptyList<Boolean>(), completions)
+    idle(200)
+    assertEquals(listOf(true), completions)
+  }
+
+  @Test
+  fun hdmiAudioThatNeverReturnsCompletesFromTheTimeout() {
+    switchWithHdmiAudio(pluggedBefore = true, pluggedAfter = false)
+    idle(6900)
+    assertEquals(emptyList<Boolean>(), completions)
+    idle(200)
+    assertEquals(listOf(true), completions)
+  }
+
+  @Test
+  fun aDeviceWithoutHdmiAudioDoesNotWaitForIt() {
+    switchWithHdmiAudio(pluggedBefore = false, pluggedAfter = false)
+    idle(2100)
+    assertEquals(listOf(true), completions)
+  }
+
+  @Test
+  fun clearingWhileWaitingForHdmiAudioCompletesOnce() {
+    val manager = switchWithHdmiAudio(pluggedBefore = true, pluggedAfter = false)
+    idle(2500)
+    manager.clearVideoFrameRate()
+    assertEquals(listOf(false), completions)
+    setHdmiAudio(true)
+    idle(10000)
+    assertEquals(listOf(false), completions)
   }
 
   @Test

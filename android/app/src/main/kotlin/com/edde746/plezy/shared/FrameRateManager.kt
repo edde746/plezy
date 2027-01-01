@@ -1,8 +1,12 @@
 package com.edde746.plezy.shared
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.view.Display
@@ -18,6 +22,14 @@ class FrameRateManager(
     private const val TAG = "FrameRateManager"
     private const val DISPLAY_SETTLE_MS = 2000L
     private const val WATCHDOG_MARGIN_MS = 3000L
+
+    // A mode switch drops the HDMI link, and its audio can return later than
+    // the picture: a Fire TV Cube behind an AV receiver had its audio back
+    // 3.1 s after the switch, 1.1 s after the display settled. An AudioTrack
+    // opened in that gap fails for every passthrough format, and mpv then
+    // decodes to PCM for the whole file. Caps the extra wait for a sink that
+    // never comes back.
+    private const val HDMI_AUDIO_RETURN_TIMEOUT_MS = 5000L
 
     // How long to let the HDR-exit commit land before restoring the refresh
     // rate. Restoring while the display is still signaling HDR folds the
@@ -36,6 +48,13 @@ class FrameRateManager(
   private var displayListener: DisplayManager.DisplayListener? = null
   private var pendingSettleRunnable: Runnable? = null
   private var watchdogRunnable: Runnable? = null
+  private var hdmiAudioReceiver: BroadcastReceiver? = null
+
+  // Last ACTION_HDMI_AUDIO_PLUG state seen during the pending switch.
+  private var hdmiAudioPlugged = false
+
+  // Set once the display has settled and only HDMI audio is outstanding.
+  private var completeOnHdmiAudio: (() -> Unit)? = null
   private var pendingCompletion: ((switched: Boolean) -> Unit)? = null
 
   // Owns the deferred HDR-exit restore. Deliberately NOT the shared player
@@ -51,8 +70,9 @@ class FrameRateManager(
   // - immediately with `switched=false` when no switch is needed (no usable
   //   fps/resolution target, no matching mode, or already matching); or
   // - after our display reports the requested mode (other display changes are
-  //   ignored) + [DISPLAY_SETTLE_MS] + the caller's [extraDelayMs], with
-  //   `switched=true`; or
+  //   ignored) + [DISPLAY_SETTLE_MS] + the caller's [extraDelayMs], and, if
+  //   the switch unplugged HDMI audio, once that is back or
+  //   [HDMI_AUDIO_RETURN_TIMEOUT_MS] has passed, with `switched=true`; or
   // - via a watchdog if that event never arrives, so the caller doesn't hang.
   //
   // fps <= 0 with [matchResolution] requests a resolution-only switch that
@@ -164,8 +184,54 @@ class FrameRateManager(
     watchdogRunnable = null
   }
 
+  /**
+   * Tracks HDMI audio from before the mode request, since the link can drop
+   * before the display reports its new mode. The broadcast is sticky, so
+   * registering also returns the current state. Without HDMI audio at that
+   * point (a phone, a display with no audio) there is nothing to wait for
+   * and no receiver stays registered.
+   */
+  private fun watchHdmiAudio() {
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        val plugged = isHdmiAudioPlugged(intent)
+        if (plugged == hdmiAudioPlugged) return
+        hdmiAudioPlugged = plugged
+        log("HDMI audio ${if (plugged) "plugged" else "unplugged"}")
+        if (plugged) completeOnHdmiAudio?.invoke()
+      }
+    }
+    // Only the system can send this action, so no exported flag is needed.
+    val sticky = activity.registerReceiver(receiver, IntentFilter(AudioManager.ACTION_HDMI_AUDIO_PLUG), null, handler)
+    hdmiAudioReceiver = receiver
+    hdmiAudioPlugged = isHdmiAudioPlugged(sticky)
+    if (!hdmiAudioPlugged) unwatchHdmiAudio()
+  }
+
+  private fun isHdmiAudioPlugged(intent: Intent?): Boolean = intent?.getIntExtra(AudioManager.EXTRA_AUDIO_PLUG_STATE, 0) == 1
+
+  private fun unwatchHdmiAudio() {
+    completeOnHdmiAudio = null
+    hdmiAudioReceiver?.let { activity.unregisterReceiver(it) }
+    hdmiAudioReceiver = null
+  }
+
+  /** Runs [complete] now, or once HDMI audio is back if the switch unplugged it. */
+  private fun whenHdmiAudioIsBack(complete: (reason: String) -> Unit) {
+    if (hdmiAudioReceiver == null || hdmiAudioPlugged) {
+      complete("display settled")
+      return
+    }
+    log("display settled, waiting for HDMI audio")
+    completeOnHdmiAudio = { complete("HDMI audio returned") }
+    val timeout = Runnable { complete("HDMI audio timeout") }
+    pendingSettleRunnable = timeout
+    handler.postDelayed(timeout, HDMI_AUDIO_RETURN_TIMEOUT_MS)
+  }
+
   private fun firePendingCompletion(reason: String, switched: Boolean) {
     cancelPendingCallbacks()
+    unwatchHdmiAudio()
     displayListener?.let {
       getDisplayManager().unregisterDisplayListener(it)
       displayListener = null
@@ -186,6 +252,7 @@ class FrameRateManager(
     // Resolve any previous pending op before starting a new one.
     firePendingCompletion("superseded", switched = false)
     pendingCompletion = onComplete
+    watchHdmiAudio()
 
     displayListener = object : DisplayManager.DisplayListener {
       override fun onDisplayAdded(displayId: Int) = Unit
@@ -210,7 +277,9 @@ class FrameRateManager(
         cancelPendingCallbacks()
 
         val settle = Runnable {
-          firePendingCompletion("display settled", switched = currentMatchesRequest(fps, targetModeId, startModeId))
+          whenHdmiAudioIsBack { reason ->
+            firePendingCompletion(reason, switched = currentMatchesRequest(fps, targetModeId, startModeId))
+          }
         }
         pendingSettleRunnable = settle
         handler.postDelayed(settle, DISPLAY_SETTLE_MS + extraDelayMs)
