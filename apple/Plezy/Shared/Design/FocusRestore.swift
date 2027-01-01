@@ -22,17 +22,27 @@ enum FocusRestore {
                 else { return }
                 SidebarPickClaim.update(context)
                 DialogFocus.update(context)
+                if inSidebar(context.nextFocusedItem) {
+                    // From the page or from row to row; the system puts focus there only as nothing has it.
+                    if context.previouslyFocusedItem != nil { userInSidebar = true }
+                } else if context.nextFocusedItem != nil {
+                    userInSidebar = false
+                }
                 guard !context.focusHeading.isEmpty else { return }
                 userMoves += 1
             }
         }
     }
 
-    /// Apple TV's sidebar holds focus the user put there (a move since launch): a screen's first focus would pull focus
-    /// out of it mid-way. At launch, before any move, the system's own first focus there doesn't count.
+    /// Apple TV's sidebar holds focus the user put there: a screen's first focus would pull focus out of it mid-way. The
+    /// system's own focus there doesn't count, as it comes where a page has nothing to focus yet: at launch, past a
+    /// sign-in, its cards still loading.
     static var chromeHasFocus: Bool {
-        userMoves > 0 && inSidebar(focusedItem)
+        userInSidebar && inSidebar(focusedItem)
     }
+
+    /// Focus last came into the sidebar, or moved in it, by the user.
+    private static var userInSidebar = false
 
     /// Something holds focus: nothing does for a moment as a cover goes.
     static var hasFocus: Bool { focusedItem != nil }

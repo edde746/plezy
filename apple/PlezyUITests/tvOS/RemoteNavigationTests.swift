@@ -4,6 +4,17 @@ import XCTest
 /// row, one press moves focus one row, and Menu in the sidebar on Home leaves the app for the Apple TV's home screen,
 /// while Menu anywhere else stays in the app.
 final class RemoteNavigationTests: PlezyUITestCase {
+    /// At the app's start the first card takes focus out of the sidebar, which the system opens by itself.
+    func testHomesFirstCardHasFocusAtTheStart() {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 90, "Home")
+        expectFocusOnFirstCard()
+        // Past the sidebar's own closing.
+        Thread.sleep(forTimeInterval: 10)
+        expectFocusOnFirstCard()
+        shot("home at the start")
+    }
+
     func testOnePressIsOneRowAndMenuOnHomesRowGoesToTheHomeScreen() {
         launchSignedInToPlex()
         settle()

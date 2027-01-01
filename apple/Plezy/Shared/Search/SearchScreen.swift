@@ -280,6 +280,10 @@ struct SearchScreen: View {
                 .accessibilityIdentifier("search.results")
                 .onChange(of: landedFocus, initial: true) { _, key in
                     guard let key else { return }
+                    #if os(tvOS)
+                    // The user went to the sidebar as the search ran.
+                    if FocusRestore.chromeHasFocus { return landedFocus = nil }
+                    #endif
                     proxy.scrollTo(key, anchor: .center)
                     focus = key
                 }
@@ -333,8 +337,11 @@ struct SearchScreen: View {
                 .onAppear {
                     // Once: a focus that doesn't take leaves nothing pending.
                     if landedFocus == key {
-                        focus = key
                         landedFocus = nil
+                        #if os(tvOS)
+                        if FocusRestore.chromeHasFocus { return }
+                        #endif
+                        focus = key
                     }
                 }
         }

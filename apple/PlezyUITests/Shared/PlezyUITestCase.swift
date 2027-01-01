@@ -1249,16 +1249,29 @@ class PlezyUITestCase: XCTestCase {
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
 
-    /// Signed in to the Plex `server` through its sign-in, on Home once a card holds focus.
+    /// Signed in to the Plex `server` through its sign-in, on Home, whose cards take focus as they come.
     func launchSignedInToPlex(server: String = testPlex, settings: [String] = []) {
+        launchToHomePastPlexSignIn(server: server, settings: settings)
+        expectFocusOnFirstCard()
+    }
+
+    /// Home's first card has focus within seconds of showing.
+    func expectFocusOnFirstCard() {
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
+        if !card.exists(within: 60) { return fail("Home shows no card") }
+        if !waitUntil(4, { self.focusedId == card.identifier }) { fail("focus is on \(focusedId), not on the first card, \(card.identifier)") }
+    }
+
+    /// Signs in to the Plex `server` through its sign-in by the remote, off its button and back before Select, up to Home,
+    /// whatever it shows yet.
+    func launchToHomePastPlexSignIn(server: String, settings: [String] = []) {
         launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", server])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
         if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
+        XCUIRemote.shared.press(.down)
         if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }
         XCUIRemote.shared.press(.select)
         require("home.screen", timeout: 90, "Home after the Plex sign-in")
-        let card = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'card.'")).firstMatch
-        if !card.waitForExistence(timeout: 60) { fail("no Home card took focus") }
     }
 
     /// A row of the sidebar (`nav.<name>`, `nav.library.<title>`) has focus.

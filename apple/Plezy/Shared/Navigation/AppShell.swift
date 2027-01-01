@@ -663,6 +663,7 @@ struct AppShell: View {
         #endif
         #if os(tvOS)
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(EnabledForPages())
         .environment(\.sidebarLibraryPicks, libraryPicks)
         .environment(\.shellSafeTop, shellSafeTop)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { shellSafeTop = $0 }
@@ -821,6 +822,8 @@ struct AppShell: View {
             ShellNoticeLine(app: app)
             routes
         }
+        #elseif os(tvOS)
+        return routes.modifier(EnabledAsShell())
         #else
         return routes
         #endif
@@ -992,6 +995,33 @@ private struct ShellPin: ViewModifier {
         content.pinPrompt(elsewhere ? nil : app.pin.state, prompter: app.session.onboarding.pin)
     }
 }
+
+#if os(tvOS)
+private extension EnvironmentValues {
+    /// The shell takes input (`isEnabled` around its tab view).
+    @Entry var shellEnabled = true
+}
+
+/// Hands the shell's own `isEnabled` to its tabs' pages (`EnabledAsShell`), past the tab view.
+private struct EnabledForPages: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.environment(\.shellEnabled, isEnabled)
+    }
+}
+
+/// A tab's page takes input whenever the shell does. tvOS 27.2.1's tab view opens its sidebar for the first 8 s and disables
+/// its pages meanwhile: no card could take its first focus, which went to whatever the system picked on the page as the
+/// sidebar closed.
+private struct EnabledAsShell: ViewModifier {
+    @Environment(\.shellEnabled) private var shellEnabled
+
+    func body(content: Content) -> some View {
+        content.environment(\.isEnabled, shellEnabled)
+    }
+}
+#endif
 
 /// "Switching profile…" over the screens from a profile switch's commit until the next profile's, or after a rollback
 /// the restored one's, are drawn (`ProfileSession.covered`), opaque: nothing under it takes a touch, a key, a controller,

@@ -50,6 +50,23 @@ final class OnboardingTests: PlezyUITestCase {
         shot("username required")
     }
 
+    #if os(tvOS)
+    /// Signed in through Plex's QR code by the remote, on a server slow to list Home's shelves (the test's proxy holds
+    /// them until the system has put focus in the sidebar): the first card takes focus as it comes.
+    func testFocusComesToHomesFirstCardPastTheSignIn() {
+        guard let upstream = URL(string: Self.testPlex), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testPlex)")
+        }
+        addTeardownBlock { proxy.stop() }
+        for path in ["/hubs/continueWatching", "/hubs/promoted"] { proxy.hold(path: path) }
+        launchToHomePastPlexSignIn(server: proxy.url)
+        if !waitUntil(10, { self.sidebarFocused }) { fail("the system put focus on \(focusedId), not in the sidebar") }
+        proxy.release()
+        expectFocusOnFirstCard()
+        shot("home past the sign-in")
+    }
+    #endif
+
     #if os(iOS)
     /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the test's
     /// proxy holds each request for 2 s): never the offline shell, which opens on Downloads.
