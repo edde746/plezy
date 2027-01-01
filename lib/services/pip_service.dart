@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:plezy/i18n/strings.g.dart';
 
+enum PipControl { togglePlayback, skipBack, skipForward, toggleMute, previewVolume, commitVolume }
+
 class PipService {
   static const MethodChannel _channel = MethodChannel('com.plezy/pip');
+  static final _controls = PipControl.values.asNameMap();
 
   static bool get _isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux;
 
@@ -23,6 +26,20 @@ class PipService {
   /// Callback invoked when native side is about to auto-enter PiP (API 26-30 path)
   static VoidCallback? onAutoPipEntering;
 
+  void Function(PipControl action, double value)? onControl;
+
+  Future<void> updateControls({
+    required bool playing,
+    required bool canControl,
+    required bool canSeek,
+    required double volume,
+  }) => _channel.invokeMethod<void>('updateControls', {
+    'playing': playing,
+    'canControl': canControl,
+    'canSeek': canSeek,
+    'volume': volume,
+  });
+
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
       case 'onPipChanged':
@@ -32,6 +49,10 @@ class PipService {
       case 'onAutoPipEntering':
         onAutoPipEntering?.call();
         break;
+      default:
+        if (!isPipActive.value || !Platform.isLinux) return;
+        final action = _controls[call.method];
+        if (action != null) onControl?.call(action, call.arguments as double);
     }
   }
 

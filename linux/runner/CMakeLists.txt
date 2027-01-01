@@ -9,6 +9,7 @@ add_executable(${BINARY_NAME}
   "mpv/plane_render_executor.cc"
   "mpv/wayland_video_surface.cc"
   "mpv/wayland_pip.cc"
+  "mpv/pip_controls.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -211,7 +212,7 @@ if(PLEZY_BUILD_MPV_RELIABILITY_TESTS)
     "mpv/plane_geometry_test.cc"
   )
   apply_standard_settings(plane_geometry_test)
-  target_compile_features(plane_geometry_test PRIVATE cxx_std_14)
+  target_compile_features(plane_geometry_test PRIVATE cxx_std_17)
   target_include_directories(plane_geometry_test PRIVATE "mpv")
   apply_mpv_reliability_sanitizer(plane_geometry_test)
   add_test(NAME plane_geometry_test COMMAND plane_geometry_test)

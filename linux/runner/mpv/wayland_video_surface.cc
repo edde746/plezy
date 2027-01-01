@@ -1245,7 +1245,8 @@ void WaylandVideoSurface::SetPipParent(wl_surface* parent) {
   wl_subsurface_destroy(subsurface_);
   pip_parent_ = parent;
   subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, target);
-  if (!parent) wl_subsurface_place_below(subsurface_, target);
+  // Both GTK and the transparent PiP parent paint controls above the video.
+  wl_subsurface_place_below(subsurface_, target);
   wl_subsurface_set_desync(subsurface_);
   // Force SetRect to apply position and stacking even for equal-sized windows.
   width_ = 0;

@@ -68,6 +68,7 @@ extension _PlexVideoControlsVisibilityMethods on _PlexVideoControlsState {
   void _listenToPlayingState() {
     _playingSubscription = widget.player.streams.playing.listen((isPlaying) {
       widget.chromeController.setPlaying(isPlaying);
+      _syncPipControls();
     });
   }
 

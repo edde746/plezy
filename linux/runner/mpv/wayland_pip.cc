@@ -12,8 +12,10 @@
 #include "xx-pip-v1-client-protocol.h"
 
 namespace mpv {
+using Target = PipControls::Target;
 
-WaylandPip::WaylandPip(GdkDisplay* display, std::function<void()> changed) : changed_(std::move(changed)) {
+WaylandPip::WaylandPip(GdkDisplay* display, std::function<void()> changed, Action action)
+    : changed_(std::move(changed)), action_(std::move(action)) {
   if (!GDK_IS_WAYLAND_DISPLAY(display)) return;
   compositor_ = gdk_wayland_display_get_wl_compositor(display);
   registry_ = wl_display_get_registry(gdk_wayland_display_get_wl_display(display));
@@ -117,27 +119,58 @@ void WaylandPip::Configure(uint32_t serial) {
   width_ = size.first;
   height_ = size.second;
 
-  // The parent needs a buffer to map and receive input. A zero-filled XRGB
-  // backing gives it a black background without copying any video pixels.
+  xdg_surface_set_window_geometry(xdg_, 0, 0, width_, height_);
+  if (!Paint()) return Close();
+  mapped_ = true;
+  SetPointer(has_pointer_);
+  changed_();
+}
+
+void WaylandPip::UpdateControls(bool playing, bool can_control, bool can_seek, double volume) {
+  playing_ = playing;
+  can_control_ = can_control;
+  can_seek_ = can_seek;
+  volume_ = std::clamp(volume, 0., 1.);
+  if (hovered_ && !dragging_volume_) Paint();
+}
+
+// The transparent parent carries only the controls. Fresh, zero-filled
+// storage keeps the background clear without copying the video or writing
+// to a buffer still in use by the compositor.
+bool WaylandPip::Paint() {
   const int bytes = width_ * height_ * 4;
   int fd = memfd_create("plezy-pip", MFD_CLOEXEC);
-  if (fd < 0 || ftruncate(fd, bytes) != 0) {
-    if (fd >= 0) close(fd);
-    Close();
-    return;
+  if (fd < 0) return false;
+  if (ftruncate(fd, bytes) != 0) {
+    close(fd);
+    return false;
+  }
+  if (hovered_) {
+    void* pixels = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (pixels == MAP_FAILED) {
+      close(fd);
+      return false;
+    }
+    cairo_surface_t* image = cairo_image_surface_create_for_data(
+        static_cast<unsigned char*>(pixels), CAIRO_FORMAT_ARGB32, width_, height_, width_ * 4);
+    cairo_t* cr = cairo_create(image);
+    const PipControls bar(width_, height_);
+    bar.Draw(
+        cr, dragging_volume_ ? Target::kVolume : bar.Hit(x_, y_), playing_, can_control_, can_seek_,
+        dragging_volume_ ? bar.Volume(x_) : volume_);
+    cairo_destroy(cr);
+    cairo_surface_destroy(image);
+    munmap(pixels, bytes);
   }
   wl_shm_pool* pool = wl_shm_create_pool(shm_, fd, bytes);
   close(fd);
-  wl_buffer* buffer = wl_shm_pool_create_buffer(pool, 0, width_, height_, width_ * 4, WL_SHM_FORMAT_XRGB8888);
+  wl_buffer* buffer = wl_shm_pool_create_buffer(pool, 0, width_, height_, width_ * 4, WL_SHM_FORMAT_ARGB8888);
   wl_shm_pool_destroy(pool);
-  xdg_surface_set_window_geometry(xdg_, 0, 0, width_, height_);
   wl_surface_attach(surface_, buffer, 0, 0);
   wl_surface_damage(surface_, 0, 0, width_, height_);
   wl_surface_commit(surface_);
   wl_buffer_destroy(buffer);
-  mapped_ = true;
-  SetPointer(has_pointer_);
-  changed_();
+  return true;
 }
 
 void WaylandPip::Close() {
@@ -157,7 +190,11 @@ void WaylandPip::SetPointer(bool available) {
   if (!available) {
     if (pointer_) wl_pointer_release(pointer_);
     pointer_ = nullptr;
-    hovered_ = false;
+    if (mapped_ && hovered_) {
+      hovered_ = false;
+      Paint();
+    }
+    hovered_ = dragging_volume_ = false;
     return;
   }
   if (pointer_) return;
@@ -167,20 +204,33 @@ void WaylandPip::SetPointer(bool available) {
     events.enter = [](void* data, wl_pointer*, uint32_t, wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
       auto* self = static_cast<WaylandPip*>(data);
       self->hovered_ = self->mapped_ && surface == self->surface_;
-      self->x_ = wl_fixed_to_int(x);
-      self->y_ = wl_fixed_to_int(y);
+      if (self->hovered_) {
+        self->x_ = wl_fixed_to_int(x);
+        self->y_ = wl_fixed_to_int(y);
+        self->Paint();
+      }
     };
     events.leave = [](void* data, wl_pointer*, uint32_t, wl_surface*) {
-      static_cast<WaylandPip*>(data)->hovered_ = false;
+      auto* self = static_cast<WaylandPip*>(data);
+      if (!self->hovered_) return;
+      self->hovered_ = self->dragging_volume_ = false;
+      self->Paint();
     };
     events.motion = [](void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y) {
       auto* self = static_cast<WaylandPip*>(data);
-      self->x_ = wl_fixed_to_int(x);
-      self->y_ = wl_fixed_to_int(y);
+      if (self->hovered_) self->Motion(wl_fixed_to_int(x), wl_fixed_to_int(y));
     };
     events.button = [](void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t button, uint32_t state) {
       auto* self = static_cast<WaylandPip*>(data);
-      if (self->hovered_ && state == WL_POINTER_BUTTON_STATE_PRESSED) self->Press(serial, button);
+      if (!self->hovered_) return;
+      if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+        self->Press(serial, button);
+      } else if (button == BTN_LEFT && self->dragging_volume_) {
+        self->dragging_volume_ = false;
+        self->volume_ = PipControls(self->width_, self->height_).Volume(self->x_);
+        self->action_("commitVolume", self->volume_);
+        self->Paint();
+      }
     };
     events.axis = [](void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {};
     return events;
@@ -188,10 +238,43 @@ void WaylandPip::SetPointer(bool available) {
   wl_pointer_add_listener(pointer_, &listener, this);
 }
 
+void WaylandPip::Motion(int x, int y) {
+  const PipControls bar(width_, height_);
+  const auto previous = bar.Hit(x_, y_);
+  const bool volume_changed = dragging_volume_ && x_ != x;
+  x_ = x;
+  y_ = y;
+  if (volume_changed) action_("previewVolume", bar.Volume(x));
+  if (volume_changed || previous != bar.Hit(x, y)) Paint();
+}
+
 void WaylandPip::Press(uint32_t serial, uint32_t button) {
   if (button == BTN_RIGHT) return Close();
   if (button != BTN_LEFT) return;
-  constexpr int edge = 8;
+  const PipControls bar(width_, height_);
+  switch (bar.Hit(x_, y_)) {
+    case Target::kPlayPause:
+      if (can_control_) action_("togglePlayback", 0);
+      return;
+    case Target::kBack:
+      if (can_seek_) action_("skipBack", 0);
+      return;
+    case Target::kForward:
+      if (can_seek_) action_("skipForward", 0);
+      return;
+    case Target::kMute:
+      return action_("toggleMute", 0);
+    case Target::kVolume:
+      dragging_volume_ = true;
+      action_("previewVolume", bar.Volume(x_));
+      Paint();
+      return;
+    case Target::kReturn:
+      return Close();
+    case Target::kOutside:
+      break;
+  }
+  constexpr int edge = PipControls::kEdge;
   uint32_t edges = 0;
   if (x_ < edge)
     edges |= XX_PIP_V1_RESIZE_EDGE_LEFT;

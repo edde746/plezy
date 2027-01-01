@@ -1152,6 +1152,13 @@ static void handle_pip_call(FlMethodChannel*, FlMethodCall* call, gpointer data)
   if (g_str_equal(method, "isSupported")) {
     g_autoptr(FlValue) supported = fl_value_new_bool(self->pip->supported());
     fl_method_call_respond_success(call, supported, nullptr);
+  } else if (g_str_equal(method, "updateControls")) {
+    FlValue* args = fl_method_call_get_args(call);
+    auto flag = [args](const char* name) { return fl_value_get_bool(fl_value_lookup_string(args, name)); };
+    self->pip->UpdateControls(
+        flag("playing"), flag("canControl"), flag("canSeek"),
+        fl_value_get_float(fl_value_lookup_string(args, "volume")));
+    fl_method_call_respond_success(call, nullptr, nullptr);
   } else if (g_str_equal(method, "enter")) {
     FlValue* args = fl_method_call_get_args(call);
     auto dimension = [args](const char* key) {
@@ -1188,7 +1195,12 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
   fl_method_channel_set_method_call_handler(self->method_channel, mpv_plugin_handle_method_call, self, nullptr);
 
   if (!audio_only) {
-    self->pip = std::make_unique<mpv::WaylandPip>(gdk_display_get_default(), [self]() { pip_changed(self); });
+    self->pip = std::make_unique<mpv::WaylandPip>(
+        gdk_display_get_default(), [self]() { pip_changed(self); },
+        [self](const char* action, double value) {
+          g_autoptr(FlValue) argument = fl_value_new_float(value);
+          fl_method_channel_invoke_method(self->pip_channel, action, argument, nullptr, nullptr, nullptr);
+        });
     self->pip_channel =
         fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar), "com.plezy/pip", FL_METHOD_CODEC(codec));
     fl_method_channel_set_method_call_handler(self->pip_channel, handle_pip_call, self, nullptr);

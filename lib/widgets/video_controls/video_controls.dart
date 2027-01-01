@@ -998,7 +998,12 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
     _checkPipSupport();
     _deviceAdjustmentService.onResume = _handleDeviceAdjustmentResume;
     _deviceAdjustmentService.setRestoreSuppressed(_pipService.isPipActive.value);
-    _pipService.isPipActive.addListener(_onEdgeAdjustmentPipChanged);
+    _pipService.isPipActive.addListener(_onPipChanged);
+    if (Platform.isLinux) {
+      _pipService.onControl = _handlePipControl;
+      widget.volumeController.addListener(_syncPipControls);
+      _syncPipControls();
+    }
     _edgeAdjustmentLifecycleListener = AppLifecycleListener(
       onResume: _handleDeviceAdjustmentResume,
       onShow: _handleDeviceAdjustmentResume,
@@ -1063,7 +1068,22 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
   @override
   void didUpdateWidget(PlexVideoControls oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (Platform.isLinux) {
+      if (oldWidget.volumeController != widget.volumeController) {
+        oldWidget.volumeController.removeListener(_syncPipControls);
+        widget.volumeController.addListener(_syncPipControls);
+      }
+      if (oldWidget.canControl != widget.canControl ||
+          oldWidget.player != widget.player ||
+          oldWidget.volumeController != widget.volumeController ||
+          oldWidget.isLive != widget.isLive ||
+          (oldWidget.onLiveSeekBy == null) != (widget.onLiveSeekBy == null)) {
+        _syncPipControls();
+      }
+    }
     if (oldWidget.player != widget.player) {
+      _playingSubscription?.cancel();
+      _listenToPlayingState();
       ++_subtitleVisibilityWriteGeneration;
       // Otherwise the accumulator keeps listening to the retired player and
       // never hears the new one move.
@@ -1128,7 +1148,11 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
     _hiddenSeek.dispose();
     _edgeAdjustmentTracker.cancel();
     _edgeAdjustmentIndicator.dispose();
-    _pipService.isPipActive.removeListener(_onEdgeAdjustmentPipChanged);
+    _pipService.isPipActive.removeListener(_onPipChanged);
+    if (Platform.isLinux) {
+      widget.volumeController.removeListener(_syncPipControls);
+      if (_pipService.onControl == _handlePipControl) _pipService.onControl = null;
+    }
     _deviceAdjustmentService.onResume = null;
     _deviceAdjustmentService.setRestoreSuppressed(false);
     unawaited(_deviceAdjustmentService.restoreBrightness());
@@ -1171,7 +1195,38 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
     if (Platform.isMacOS) _updateTrafficLightVisibility();
   }
 
-  void _onEdgeAdjustmentPipChanged() {
+  void _syncPipControls() {
+    if (!Platform.isLinux || !_pipService.isPipActive.value || !mounted) return;
+    final maxVolume = _settings.read(SettingsService.maxVolume);
+    unawaited(
+      _pipService.updateControls(
+        playing: widget.player.state.playing,
+        canControl: widget.canControl,
+        canSeek: widget.canControl && (!widget.isLive || widget.onLiveSeekBy != null),
+        volume: widget.volumeController.value / maxVolume,
+      ),
+    );
+  }
+
+  void _handlePipControl(PipControl action, double value) {
+    if (!mounted) return;
+    switch (action) {
+      case PipControl.togglePlayback:
+        unawaited(_playOrPause());
+      case PipControl.skipBack:
+      case PipControl.skipForward:
+        _keyboardSeekBy(action == PipControl.skipForward ? _seekTimeSmall : -_seekTimeSmall);
+      case PipControl.toggleMute:
+        widget.volumeController.toggleMute();
+      case PipControl.previewVolume:
+        widget.volumeController.preview(value * _settings.read(SettingsService.maxVolume));
+      case PipControl.commitVolume:
+        widget.volumeController.commit(value * _settings.read(SettingsService.maxVolume));
+    }
+  }
+
+  void _onPipChanged() {
+    _syncPipControls();
     final isInPip = _pipService.isPipActive.value;
     _deviceAdjustmentService.setRestoreSuppressed(isInPip);
     if (isInPip) {
