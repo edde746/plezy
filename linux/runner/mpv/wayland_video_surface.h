@@ -283,6 +283,7 @@ class WaylandVideoSurface {
   bool BindGlobals(GdkDisplay* display, std::string* error);
   void BuildImageDescription();
   bool InitEgl(std::string* error);
+  bool CreateSubsurface(wl_surface* parent);
   void RequestParentCommit();
   void ClearFrameCallback();
   /// Takes the current buffer off screen and drops any pending frame callback.

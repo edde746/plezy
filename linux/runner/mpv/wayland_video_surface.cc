@@ -11,6 +11,7 @@
 
 #include "color-management-v1-client-protocol.h"
 #include "plane_geometry.h"
+#include "video_window.h"
 
 namespace mpv {
 namespace {
@@ -51,14 +52,6 @@ void RegistryGlobalRemove(void* data, wl_registry* registry, uint32_t name) {
 }
 
 const wl_registry_listener kRegistryListener = {RegistryGlobal, RegistryGlobalRemove};
-
-wl_surface* ParentSurface(GtkWidget* view) {
-  GtkWidget* toplevel = gtk_widget_get_toplevel(view);
-  if (toplevel == nullptr) return nullptr;
-  GdkWindow* window = gtk_widget_get_window(toplevel);
-  if (window == nullptr || !GDK_IS_WAYLAND_WINDOW(window)) return nullptr;
-  return gdk_wayland_window_get_wl_surface(GDK_WAYLAND_WINDOW(window));
-}
 
 }  // namespace
 
@@ -361,13 +354,10 @@ bool WaylandVideoSurface::Create(GtkWidget* view, std::string* error) {
     wl_region_destroy(opaque);
   }
 
-  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, parent);
-  if (subsurface_ == nullptr) {
+  if (!CreateSubsurface(parent)) {
     Destroy();
     return Fail(error, "Failed to create the video wl_subsurface");
   }
-  wl_subsurface_place_below(subsurface_, parent);
-  wl_subsurface_set_desync(subsurface_);
 
   // A 1x1 window keeps EGL happy until the first SetRect() arrives.
   egl_window_ = wl_egl_window_create(surface_, 1, 1);
@@ -1237,17 +1227,25 @@ void WaylandVideoSurface::Destroy() {
   consecutive_frame_acks_missed_ = 0;
 }
 
+bool WaylandVideoSurface::CreateSubsurface(wl_surface* parent) {
+  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, parent);
+  if (!subsurface_) return false;
+  wl_subsurface_place_below(subsurface_, parent);
+  wl_subsurface_set_desync(subsurface_);
+  return true;
+}
+
 void WaylandVideoSurface::SetPipParent(wl_surface* parent) {
-  if (parent == pip_parent_) return;
+  if (subsurface_ && parent == pip_parent_) return;
   wl_surface* target = parent ? parent : ParentSurface(view_);
   if (!target) return;
   DetachBuffer();
-  wl_subsurface_destroy(subsurface_);
+  if (subsurface_) wl_subsurface_destroy(subsurface_);
+  if (!CreateSubsurface(target)) {
+    g_warning("Failed to reparent the video wl_subsurface");
+    return;
+  }
   pip_parent_ = parent;
-  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, target);
-  // Both GTK and the transparent PiP parent paint controls above the video.
-  wl_subsurface_place_below(subsurface_, target);
-  wl_subsurface_set_desync(subsurface_);
   // Force SetRect to apply position and stacking even for equal-sized windows.
   width_ = 0;
 }

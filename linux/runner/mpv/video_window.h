@@ -6,6 +6,14 @@
 
 namespace mpv {
 
+inline wl_surface* ParentSurface(GtkWidget* view) {
+  GtkWidget* toplevel = gtk_widget_get_toplevel(view);
+  if (toplevel == nullptr) return nullptr;
+  GdkWindow* window = gtk_widget_get_window(toplevel);
+  if (window == nullptr || !GDK_IS_WAYLAND_WINDOW(window)) return nullptr;
+  return gdk_wayland_window_get_wl_surface(GDK_WAYLAND_WINDOW(window));
+}
+
 // The Wayland video plane sits below both the main and PiP windows.
 // Before realizing either, make GTK and Flutter preserve the alpha channel
 // so that only the controls cover the video.

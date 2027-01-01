@@ -107,11 +107,7 @@ bool WaylandPip::Open(FlView* view, int width, int height) {
       [](void* data, xdg_surface*, uint32_t serial) { static_cast<WaylandPip*>(data)->Configure(serial); }};
   xdg_surface_add_listener(xdg_, &configure, this);
   xx_pip_v1_set_app_id(pip_, APPLICATION_ID);
-  GdkWindow* window = gtk_widget_get_window(gtk_widget_get_toplevel(GTK_WIDGET(view)));
-  if (window) {
-    wl_surface* origin = gdk_wayland_window_get_wl_surface(window);
-    if (origin) xx_pip_v1_set_origin(pip_, origin);
-  }
+  if (auto* origin = ParentSurface(GTK_WIDGET(view))) xx_pip_v1_set_origin(pip_, origin);
   wl_surface_commit(surface_);
   return true;
 }
