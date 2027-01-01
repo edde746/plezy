@@ -126,6 +126,27 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
     }
 
+    /// Previous on an episode opened directly (Maestro Show's S2E1), paused: past the first seconds it restarts, and back
+    /// at the start it plays the episode before, the last of season 1.
+    func testPreviousAtTheStartPlaysTheEpisodeBefore() throws {
+        try openPlayer(item: "jellyfin:ba3d9168d9919eb8f562795e860b7a1e")
+        let previous = element("player.previous")
+        raiseControls()
+        if previous.label != "Restart" { fail("past the first seconds Previous reads '\(previous.label)'") }
+        activate("player.previous")
+        raiseControls()
+        if !waitUntil(5, { previous.label == "Previous episode" && previous.isEnabled }) {
+            fail("back at the start Previous reads '\(previous.label)': \(stateReading)")
+        }
+        shot("previous at the start")
+        activate("player.previous")
+        if !waitUntil(20, { self.engineSetting("loads") == "2" }) { return fail("Previous opens nothing: \(stateReading)") }
+        raiseControls()
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Maestro Episode 3'")).firstMatch
+        if !title.exists(within: 10) { fail("Previous doesn't play S1 E3: \(stateReading)") }
+        shot("the episode before")
+    }
+
     /// The audio menu holds the audio settings after its tracks and sync (Normalize loudness, Audio channels, whose page
     /// offers the channel limits) and the options menu none of them. Apple TV: Menu on Audio channels' page goes back to
     /// its row in the audio card.
@@ -878,12 +899,23 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(3, { self.state("menu") == "none" }) { fail("Back doesn't close the panel: \(stateReading)") }
     }
 
-    /// Previous, focused, restarts what plays past its first seconds ("Restart"); back at the start of the queue's first
-    /// item it turns off (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the
-    /// while: an off episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to
-    /// the video. `PLEZY_PLAY` must start the queue (nothing before it), as `--dev-play` of an episode does.
+    /// On a show's first episode (Maestro Show's Special), with nothing before it, Previous turns off back at the start
+    /// (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the while: an off
+    /// episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to the video.
     func testFocusStaysOnPreviousAsItTurnsOffAndOnAtARestart() throws {
-        try openPlaying()
+        try restartWithPreviousFocused("jellyfin:ea4cfa47d6764701aba006afcebc9686", atTheStart: "off/")
+    }
+
+    /// On an episode with one before it (Maestro Show's S1E3) Previous stays on through the restart, focused: "Previous
+    /// episode" back at the start, "Restart" 3 s later.
+    func testFocusStaysOnPreviousAsItStaysOnAtARestart() throws {
+        try restartWithPreviousFocused("jellyfin:dd7d821691e4c6d51961a8d25845beb1", atTheStart: "on/")
+    }
+
+    /// Plays [item] past its first seconds and restarts it with Previous, focused, which must then read "Previous episode"
+    /// with the state [atTheStart], then "Restart", on, and keep focus throughout.
+    private func restartWithPreviousFocused(_ item: String, atTheStart: String) throws {
+        try openPlaying(item, on: Self.testServer, from: 3)
         raiseControls()
         let previous = element("player.previous")
         guard previous.exists(within: 5) else { return fail("no Previous with the controls up: \(stateReading)") }
@@ -892,20 +924,22 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         // Focuses it and presses Select: the restart.
         activate("player.previous")
-        var sawOff = false
+        var sawStart = false
         let end = Date().addingTimeInterval(8)
         while Date() < end {
             let focused = focusedId
             if focused != "player.previous" {
                 shot("previous focus lost")
-                return fail("focus left Previous for \(focused) \(sawOff ? "after it turned off" : "at the restart"): \(stateReading)")
+                return fail("focus left Previous for \(focused) \(sawStart ? "back at the start" : "at the restart"): \(stateReading)")
             }
-            if state("episodes").hasPrefix("off/") { sawOff = true }
-            if sawOff, state("episodes").hasPrefix("on/"), previous.label == "Restart" { break }
+            let episodes = state("episodes")
+            if atTheStart == "on/", episodes.hasPrefix("off/") { return fail("Previous turned off at the restart: \(stateReading)") }
+            if episodes.hasPrefix(atTheStart), previous.label == "Previous episode" { sawStart = true }
+            if sawStart, state("episodes").hasPrefix("on/"), previous.label == "Restart" { break }
             // Focus is sampled through the restart: it must stay on Previous the whole time.
             Thread.sleep(forTimeInterval: 0.3)
         }
-        if !sawOff { fail("Previous never turned off back at the start (does PLEZY_PLAY start its queue?): \(stateReading)") }
+        if !sawStart { fail("Previous never read 'Previous episode' (\(atTheStart)) back at the start: \(stateReading)") }
         if !(state("episodes").hasPrefix("on/") && previous.label == "Restart") {
             fail("Previous didn't come back on as Restart within 8 s: '\(previous.label)', \(stateReading)")
         }

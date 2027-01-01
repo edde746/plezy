@@ -111,6 +111,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.random.Random
@@ -205,6 +206,7 @@ class PlaybackSession(
         // While a reload runs the old file stays paused: a pause or play then is for the file that opens.
         override fun setPaused(paused: Boolean) {
             pauseAsked = paused
+            if (paused) earlierLookup?.cancel()
             if (reloading != null) return
             file?.viewerPlaying = !paused
             output.setPaused(paused)
@@ -255,6 +257,9 @@ class PlaybackSession(
 
     /** The queue's next and previous items loading for the item playing. */
     private var adjacentLoad: Job? = null
+
+    /** Previous looking up the episode before, which the queue leaves out: another press waits for it; a pause, a seek or any reload ends it. */
+    private var earlierLookup: Job? = null
 
     /** Why the last in-place reload failed before its file opened. */
     private var reloadFailure: PlaybackFailureReason? = null
@@ -597,6 +602,7 @@ class PlaybackSession(
                 // Another item's neighbours aren't this one's: until its lookup lands, the queue shown marks it alone.
                 nextEpisode = if (sameItem) it.nextEpisode else null,
                 hasPreviousEpisode = sameItem && it.hasPreviousEpisode,
+                mayHaveEarlier = sameItem && it.mayHaveEarlier,
                 mayHaveOthers = if (sameItem) it.mayHaveOthers else env.queue.mayHaveAdjacent(context.item),
                 queue = if (sameItem) it.queue else it.queue.map { e -> e.copy(current = queueItems[e.key]?.globalKey == context.item.globalKey) },
             )
@@ -1005,11 +1011,24 @@ class PlaybackSession(
         }
     }
 
-    /** The item before; with none, this one from its start. Whether past its first seconds it restarts is the store's. */
+    /**
+     * The item before, looked up in the show where the queue starts at the episode playing ([SessionInfo.mayHaveEarlier]);
+     * with none, this one from its start. Whether past its first seconds it restarts is the store's.
+     */
     override fun playPreviousEpisode() {
-        if (closed) return
-        val previous = adjacency.previous ?: return engine.seek(0.0, exact = false)
-        scope.launch { playItem(previous) }
+        if (closed || earlierLookup?.isActive == true) return
+        val previous = adjacency.previous
+        val playing = current
+        if (previous != null) {
+            scope.launch { playItem(previous) }
+        } else if (playing != null && mutableInfo.value.mayHaveEarlier) {
+            earlierLookup = scope.launch {
+                val earlier = withTimeoutOrNull(EARLIER_LOOKUP_TIMEOUT) { env.queue.earlierEpisode(playing.item, playing.result.mediaInfo?.partId?.toString()) }
+                if (earlier != null) playItem(earlier) else engine.seek(0.0, exact = false)
+            }
+        } else {
+            engine.seek(0.0, exact = false)
+        }
     }
 
     override fun playQueueItem(key: String) {
@@ -1091,6 +1110,7 @@ class PlaybackSession(
     override fun onSeek(seconds: Double) {
         val file = file ?: return
         if (closed) return
+        earlierLookup?.cancel()
         if (mutableInfo.value.failure != null && eofRecovery.parked) {
             updateInfo { it.copy(failure = null) }
             eofRecovery.retry(seconds)
@@ -1658,6 +1678,8 @@ class PlaybackSession(
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
+        // Something else opens, or the episode it found: nothing of it is left to do.
+        earlierLookup?.cancel()
         val running = reloading
         val replaced = running?.takeUnless { it.opening }
         if (replaced != null) {
@@ -1807,6 +1829,7 @@ class PlaybackSession(
             segments = now.segments,
             nextEpisode = now.nextEpisode ?: info.nextEpisode,
             hasPreviousEpisode = now.hasPreviousEpisode,
+            mayHaveEarlier = now.mayHaveEarlier,
             // Pending only while nothing answered, before the reload or during it.
             mayHaveOthers = now.mayHaveOthers && info.mayHaveOthers,
             queue = now.queue,
@@ -1930,6 +1953,7 @@ class PlaybackSession(
             it.copy(
                 nextEpisode = next?.let { n -> nextEpisodeOf(n, backend) },
                 hasPreviousEpisode = found.previous != null,
+                mayHaveEarlier = backend != null && found.previous == null && env.queue.mayHaveEarlier(item),
                 mayHaveOthers = found.nextStatus == QueueNavigationStatus.FAILED || alone,
                 queue = entries.map { (entry, _) -> entry },
                 shuffled = env.queue.shuffled,
@@ -1938,7 +1962,7 @@ class PlaybackSession(
         // The show's downloads can't tell what else it has. Apart from this lookup, which the video's end waits for.
         if (alone && !offline) {
             scope.launch {
-                if (!env.queue.showHasOthers(item) && current?.item?.globalKey == item.globalKey) updateInfo { it.copy(mayHaveOthers = false) }
+                if (!env.queue.showHasOthers(item) && current?.item?.globalKey == item.globalKey) updateInfo { it.copy(mayHaveOthers = false, mayHaveEarlier = false) }
             }
         }
     }
@@ -2427,6 +2451,9 @@ class PlaybackSession(
 
     internal companion object {
         private const val TAG = "session"
+
+        /** How long Previous looks up an episode its queue leaves out before it restarts what plays instead. */
+        private val EARLIER_LOOKUP_TIMEOUT = 5.seconds
 
         /** Trackers hear the position once it moved this much. */
         const val TRACKED_POSITION_STEP_MILLIS = 1000L

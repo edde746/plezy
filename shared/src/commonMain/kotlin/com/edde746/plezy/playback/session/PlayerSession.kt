@@ -38,7 +38,10 @@ interface PlayerSession {
     /** Play [SessionInfo.nextEpisode]. */
     fun playNextEpisode() {}
 
-    /** Play the episode before this one ([SessionInfo.hasPreviousEpisode]), or, with none, restart this video. */
+    /**
+     * Play the episode before this one ([SessionInfo.hasPreviousEpisode], [SessionInfo.mayHaveEarlier]), or, with none,
+     * restart this video.
+     */
     fun playPreviousEpisode()
 
     /**
@@ -230,6 +233,8 @@ data class QueueEntry(
  *   lookup lands.
  * @param hasPreviousEpisode there is an episode before this one ([PlayerSession.playPreviousEpisode]); false again as
  *   another item opens, until its own lookup lands.
+ * @param mayHaveEarlier the queue starts at this episode, but its show may have one before it:
+ *   [PlayerSession.playPreviousEpisode] looks it up. False again as [hasPreviousEpisode] is.
  * @param mayHaveOthers an episode or a queue's item plays that isn't known to be the only one: what is before and after
  *   it isn't known yet (its lookup hasn't landed, or failed), or neither is there though its show has other episodes (a
  *   queue that starts at the show's last one). False for a video alone.
@@ -289,6 +294,7 @@ data class SessionInfo(
     val episode: Boolean = false,
     val nextEpisode: NextEpisode? = null,
     val hasPreviousEpisode: Boolean = false,
+    val mayHaveEarlier: Boolean = false,
     val mayHaveOthers: Boolean = false,
     val failure: PlaybackFailure? = null,
     val skipping: SkipModes = SkipModes(),

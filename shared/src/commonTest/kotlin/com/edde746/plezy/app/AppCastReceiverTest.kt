@@ -534,6 +534,23 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a linked senders Previous opens the episode before one opened directly held on a phone in the background`() = runTest {
+        with(casting("episode-2")) {
+            engine.play(2.0)
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Previous)
+            engine.open(600.0)
+            runCurrent()
+            assertEquals("episode-1", (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value?.item?.id)
+            assertTrue(engine.state.paused, "it might have been a restart")
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused, "the sender's Play")
+            app.close()
+        }
+    }
+
+    @Test
     fun `a TV in the background holds a linked senders Play`() = runTest {
         with(casting("movie-1", formFactor = FormFactor.TV)) {
             graph.setForeground(false)

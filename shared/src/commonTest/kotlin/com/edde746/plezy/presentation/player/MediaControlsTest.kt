@@ -213,6 +213,15 @@ class MediaControlsTest {
     }
 
     @Test
+    fun previousIsOfferedWhereTheShowMayHaveAnEarlierEpisode() = controlsTest {
+        player.playing(position = 2.0, duration = 600.0)
+        player.sessionInfo { it.copy(episode = true, nextEpisode = NextEpisode("Next", null), mayHaveEarlier = true) }
+        assertTrue(last.canSkipPrevious)
+        perform(MediaCommand.Previous)
+        assertEquals(1, player.session.previousEpisodes)
+    }
+
+    @Test
     fun aGuestsControlsOfferOnlyStop() = controlsTest {
         player.playing()
         player.sessionInfo { it.copy(episode = true, nextEpisode = NextEpisode("Next", null), hasPreviousEpisode = true) }

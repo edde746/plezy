@@ -180,12 +180,15 @@ fun nextEpisodeSkippingSameFile(ordered: List<MediaItem>, currentIndex: Int): Me
     return null
 }
 
-/** The first earlier item playing another file, moved back to the first item of that file's group. */
-fun previousEpisodeSkippingSameFile(ordered: List<MediaItem>, currentIndex: Int): MediaItem? {
+/**
+ * The first earlier item playing another file, moved back to the first item of that file's group. [playedPartId] pins
+ * the comparison to the file being played; otherwise any shared file counts.
+ */
+fun previousEpisodeSkippingSameFile(ordered: List<MediaItem>, currentIndex: Int, playedPartId: String? = null): MediaItem? {
     val current = ordered[currentIndex]
     for (i in currentIndex - 1 downTo 0) {
         val candidate = ordered[i]
-        if (current.sharesFileWith(candidate)) continue
+        if (current.sharesFileWith(candidate, playedPartId)) continue
         var head = i
         while (head > 0 && candidate.sharesFileWith(ordered[head - 1])) head--
         return ordered[head]

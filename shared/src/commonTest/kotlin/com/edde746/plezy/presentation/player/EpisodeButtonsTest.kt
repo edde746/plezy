@@ -105,6 +105,25 @@ class EpisodeButtonsTest {
     }
 
     @Test
+    fun whereTheQueueStartsPreviousIsOnWhileTheShowMayHaveAnEarlierEpisode() = playerTest {
+        sessionInfo { it.copy(episode = true, mayHaveEarlier = true, queue = queue(current = 0)) }
+        playing(position = 2.0)
+        assertEquals(EpisodeButtons(previous = true, next = true), state.episodes)
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(1, session.previousEpisodes)
+        playing(position = 3.5)
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(0.0, engine.seeks.last().first)
+        assertEquals(1, session.previousEpisodes, "past the first seconds a restart")
+        playing(position = 2.0)
+        store.attachWatch(FakeWatch(canControl = true, canChangeEpisode = false))
+        advance(Duration.ZERO)
+        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "a room's guest")
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(1, session.previousEpisodes)
+    }
+
+    @Test
     fun aQueueDecidesBothForEveryItemItHolds() = playerTest {
         playing(position = 2.0)
         sessionInfo { it.copy(queue = queue(current = 0)) }

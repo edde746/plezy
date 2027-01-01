@@ -69,6 +69,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.buffered
@@ -2627,9 +2628,9 @@ class PlaybackSessionTest {
 
     /**
      * A Plex server with the episodes [ids] of show-1, whose queue for one starts at it, nothing before it. The show's
-     * episodes asked for land in [asked]; the answer lists [listed], null: that request fails.
+     * episodes asked for land in [asked]; the answer lists [listed], null: that request fails; [gate] holds it.
      */
-    private fun plexShowFromTheEpisodeOn(ids: List<String>, asked: MutableList<String>, listed: List<String>? = ids): MediaBackend {
+    private fun plexShowFromTheEpisodeOn(ids: List<String>, asked: MutableList<String>, listed: List<String>? = ids, gate: CompletableDeferred<Unit>? = null): MediaBackend {
         fun row(id: String, entry: Int? = null) = "{" + (entry?.let { """"playQueueItemID":$it,""" } ?: "") +
             """"ratingKey":"$id","type":"episode","title":"Episode ${id.drop(1)}","grandparentRatingKey":"show-1","parentIndex":1,"index":${id.drop(1)}}"""
         return testPlexClient({ request ->
@@ -2643,6 +2644,7 @@ class PlaybackSessionTest {
                 }
                 "/library/metadata/show-1/grandchildren" -> {
                     asked += path
+                    gate?.await()
                     if (listed == null) {
                         jsonResponse("{}", status = 500)
                     } else {
@@ -2717,6 +2719,193 @@ class PlaybackSessionTest {
                     open(1200.0)
                     idle()
                     assertEquals(expected, buttons(), "$opened on $dialect, showPlay=$showPlay")
+                }
+            }
+        }
+    }
+
+    /** [id] of a Plex show whose queue starts at it, opened directly and 2 s in. */
+    private fun TestScope.twoSecondsInto(rig: SessionRig, id: String) = with(rig) {
+        play(episode(id, id.drop(1).toInt(), BackendKind.PLEX).copy(serverId = TEST_SERVER_ID, grandparentId = "show-1"))
+        open(1200.0)
+        idle()
+        at(2.0)
+    }
+
+    private fun TestScope.plexRig(server: MediaBackend) = SessionRig(this, SessionBackend(serverId = TEST_SERVER_ID, backend = BackendKind.PLEX), queueServer = server)
+
+    /** Before the first seconds are over. */
+    private fun SessionRig.previousOn() = PlayerStates.episodeButtons(session.info.value, canChange = true, pastStart = false)?.previous
+
+    @Test
+    fun previousOnAPlexEpisodeOpenedDirectlyPlaysTheOneBeforeInAQueueOfItsOwn() = runTest {
+        val asked = mutableListOf<String>()
+        with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3"), asked))) {
+            twoSecondsInto(this, "e2")
+            assertEquals(listOf("e2", "e3"), playbackState.loadedItems.map { it.id })
+            assertEquals(true, previousOn())
+            assertEquals(0, asked.size, "nothing asked until the press")
+
+            session.playPreviousEpisode()
+            idle()
+            assertEquals("https://srv/e1/v1080", engine.loads.last().url)
+            assertEquals("e2", backend.reports.last { it.kind == ReportKind.STOPPED }.itemId)
+            assertEquals(2_000, backend.reports.last { it.kind == ReportKind.STOPPED }.positionMs, "left where it was, as by Next")
+            open(1200.0)
+            idle()
+            assertEquals(listOf("e1", "e2", "e3"), playbackState.loadedItems.map { it.id })
+            assertEquals("Episode 2", session.info.value.nextEpisode?.title)
+            assertEquals(1, asked.size)
+
+            at(2.0)
+            assertEquals(false, previousOn(), "the show's first, as its episodes were read")
+            session.playPreviousEpisode()
+            idle()
+            assertEquals(0.0, engine.state.positionSeconds)
+            assertEquals(2, engine.loads.size, "a restart")
+        }
+    }
+
+    @Test
+    fun previousOnAShowsFirstPlexEpisodeOrWithTheShowUnreadRestartsIt() = runTest {
+        for ((opened, listed) in listOf("e1" to listOf("e1", "e2"), "e2" to null)) {
+            val asked = mutableListOf<String>()
+            with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2"), asked, listed))) {
+                twoSecondsInto(this, opened)
+                session.playPreviousEpisode()
+                idle()
+                assertTrue(asked.isNotEmpty())
+                assertEquals(0.0, engine.state.positionSeconds, "$opened of $listed")
+                assertEquals(1, engine.loads.size)
+            }
+        }
+    }
+
+    @Test
+    fun aSecondPreviousWhileTheEpisodeBeforeIsLookedUpGoesNoFurther() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3", "e4"), mutableListOf(), gate = gate))) {
+            twoSecondsInto(this, "e3")
+            session.playPreviousEpisode()
+            runCurrent()
+            session.playPreviousEpisode()
+            runCurrent()
+            assertEquals(2.0, engine.state.positionSeconds, "plays on meanwhile")
+            gate.complete(Unit)
+            idle()
+            assertEquals(listOf("e3", "e2"), engine.loads.map { it.url.substringAfter("srv/").substringBefore('/') })
+        }
+    }
+
+    @Test
+    fun nextWhileTheEpisodeBeforeIsLookedUpEndsTheLookup() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3"), mutableListOf(), gate = gate))) {
+            twoSecondsInto(this, "e2")
+            session.playPreviousEpisode()
+            runCurrent()
+            session.playNextEpisode()
+            runCurrent()
+            assertEquals("https://srv/e3/v1080", engine.loads.last().url)
+            engine.open(1200.0)
+            runCurrent()
+            session.playPreviousEpisode()
+            runCurrent()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url, "the queue's own, without waiting for the lookup")
+            gate.complete(Unit)
+            idle()
+            assertEquals(3, engine.loads.size, "the first Previous is over")
+        }
+    }
+
+    @Test
+    fun aNextThatFailsWhileTheEpisodeBeforeIsLookedUpEndsTheLookupToo() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3"), mutableListOf(), gate = gate))) {
+            twoSecondsInto(this, "e2")
+            session.playPreviousEpisode()
+            runCurrent()
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "refused", statusCode = 503) }
+            session.playNextEpisode()
+            runCurrent()
+            assertEquals("${TEST_SERVER_ID}:e2", session.playingKey.value)
+            backend.initialize = { options -> SessionBackend.streamOf(options) }
+            gate.complete(Unit)
+            idle()
+            assertEquals(1, engine.loads.size, "stays on the episode playing")
+        }
+    }
+
+    @Test
+    fun aSeekOrPauseWhileTheEpisodeBeforeIsLookedUpEndsTheLookup() = runTest {
+        // Previous again past the first seconds seeks too: the store's restart.
+        for (act in listOf<PlaybackSession.() -> Unit>({ onSeek(0.0) }, { engine.setPaused(true) })) {
+            val gate = CompletableDeferred<Unit>()
+            with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2"), mutableListOf(), gate = gate))) {
+                twoSecondsInto(this, "e2")
+                session.playPreviousEpisode()
+                runCurrent()
+                session.act()
+                gate.complete(Unit)
+                idle()
+                assertEquals(1, engine.loads.size)
+            }
+        }
+    }
+
+    @Test
+    fun aShowThatTakesTooLongRestartsTheEpisode() = runTest {
+        with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3"), mutableListOf(), gate = CompletableDeferred()))) {
+            twoSecondsInto(this, "e2")
+            session.playPreviousEpisode()
+            advanceTimeBy(6.seconds)
+            runCurrent()
+            assertEquals(0.0, engine.state.positionSeconds)
+            assertEquals(1, engine.loads.size)
+        }
+    }
+
+    @Test
+    fun aPlaylistsOrShuffledShowsFirstEpisodeHasNothingBeforeIt() = runTest {
+        val episodes = listOf("e2", "e1", "e3").map { id ->
+            episode(id, id.drop(1).toInt(), BackendKind.PLEX).copy(serverId = TEST_SERVER_ID, grandparentId = "show-1")
+        }
+        for ((queue, context) in listOf(LocalPlayQueue(episodes, 0) to "playlist-1", LocalPlayQueue(episodes, 0, shuffled = true) to "show-1")) {
+            val asked = mutableListOf<String>()
+            with(plexRig(plexShowFromTheEpisodeOn(listOf("e1", "e2", "e3"), asked))) {
+                playbackState.setPlaybackFromLocalQueue(queue, context)
+                play(episodes[0])
+                open(1200.0)
+                idle()
+                at(2.0)
+                assertEquals(false, previousOn(), context)
+                session.playPreviousEpisode()
+                idle()
+                assertEquals(0.0, engine.state.positionSeconds)
+                assertEquals(1, engine.loads.size, context)
+                assertEquals(0, asked.size, context)
+            }
+        }
+    }
+
+    @Test
+    fun previousOnAJellyfinOrEmbyEpisodePlaysTheOneBeforeWhereverItsQueueStarts() = runTest {
+        for (dialect in MediaBrowserDialect.entries) for (showPlay in listOf(false, true)) {
+            for ((opened, before) in listOf("s1e2" to "s1e1", "s2e1" to "s1e3", "s2e2" to "s2e1", "s0e1" to null)) {
+                val server = maestroServer(dialect)
+                val backend = SessionBackend(serverId = server.serverId.value, backend = if (dialect == MediaBrowserDialect.EMBY) BackendKind.EMBY else BackendKind.JELLYFIN)
+                val item = maestroEpisodes(server).getValue(opened)
+                val case = "$opened on $dialect, showPlay=$showPlay"
+                with(SessionRig(this, backend, queueServer = server)) {
+                    play(item) { it.copy(showPlay = showPlay) }
+                    open(1200.0)
+                    idle()
+                    at(2.0)
+                    assertEquals(before != null, previousOn(), case)
+                    session.playPreviousEpisode()
+                    idle()
+                    assertEquals("https://srv/${before ?: opened}/v1080", engine.loads.last().url, case)
+                    if (before == null) assertEquals(0.0, engine.state.positionSeconds, case)
                 }
             }
         }
