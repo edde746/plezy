@@ -1621,6 +1621,9 @@ class MediaDetailStore(
                 episode.originallyAvailableAt?.let { formatDate(it, DateLength.LONG) },
                 episode.userRating?.let { "★ ${formatRating(it / 2)}" },
             ) + mediaQualityLabels(episode) + listOfNotNull(mediaSizeLabel(episode)),
+            ratings = episode.ratings?.takeIf { it.isNotEmpty() }
+                ?: episode.rating?.let { listOf(MediaRatingSource("", it)) }
+                ?: emptyList(),
             watched = episode.showsWatched(options),
             progress = if (episode.hasActiveProgress && offset != null && duration != null && duration > 0) {
                 (offset.toDouble() / duration).coerceIn(0.0, 1.0)

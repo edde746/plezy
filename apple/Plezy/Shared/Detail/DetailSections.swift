@@ -491,6 +491,10 @@ struct DetailEpisodeRow: View {
                         .backdropMutedForeground()
                         .lineLimit(2)
                 }
+                if !row.ratings.isEmpty {
+                    RatingsStrip(ratings: row.ratings, textSize: 12, weight: .regular, iconSize: 12, iconGap: 4, entryGap: 8)
+                        .backdropMutedForeground()
+                }
                 if let summary = row.summary {
                     Text(summary)
                         .font(.caption)

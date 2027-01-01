@@ -36,6 +36,7 @@ import coil3.request.transformations
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.detail.EpisodeDownloadUi
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
@@ -122,6 +123,47 @@ class DetailPageContentTest {
     fun `an episode row says its download state to screen readers`() = runComposeUiTest {
         detail(season(hideSpoilers = false, download = EpisodeDownloadUi(DownloadedMediaStatus.COMPLETED, progress = null, queueing = false)))
         onNode(hasText("1. Episode 1") and hasClickAction()).assert(hasContentDescription(T.downloads.notificationComplete))
+    }
+
+    @Test
+    fun `an episode row shows its attributed ratings and announces them with source names`() = runComposeUiTest {
+        val season = DetailFixture.item("s1", MediaKind.SEASON, "Season 1") { copy(index = 1, parentId = "show") }
+        val episodes = listOf(
+            DetailFixture.item("e1", MediaKind.EPISODE, "Ozymandias") {
+                copy(
+                    index = 1,
+                    parentIndex = 1,
+                    parentId = "s1",
+                    grandparentId = "show",
+                    durationMs = 47 * 60 * 1000L,
+                    rating = 9.9,
+                    ratings = listOf(MediaRatingSource("imdb", 9.9), MediaRatingSource("tmdb", 9.6)),
+                    userRating = 9.0,
+                )
+            },
+            DetailFixture.item("e2", MediaKind.EPISODE, "Unrated") {
+                copy(index = 2, parentIndex = 1, parentId = "s1", grandparentId = "show", durationMs = 45 * 60 * 1000L)
+            },
+        )
+        val fixture = DetailFixture(
+            DetailFixture.item("show", MediaKind.SHOW, "Breaking Bad") {
+                copy(ratings = listOf(MediaRatingSource("imdb", 9.5)))
+            },
+            children = mapOf("show" to listOf(season), "s1" to episodes),
+            tv = false,
+        )
+        detail(fixture)
+
+        val expectedLabel = "${T.common.ratingSource.imdb} 9.9${T.detail.listSeparator}${T.common.ratingSource.tmdb} 96%"
+        onNode(hasText("1. Ozymandias") and hasClickAction()).assert(hasContentDescription(expectedLabel))
+        onNode(hasText("9.9", substring = true), useUnmergedTree = true).assertExists()
+        onNode(hasText("96%", substring = true), useUnmergedTree = true).assertExists()
+        onNode(hasText("★\u00A04.5", substring = true), useUnmergedTree = true).assertExists()
+        onNode(hasText("2. Unrated") and hasClickAction()).assert(
+            SemanticsMatcher("no rating content description") { node ->
+                node.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty().none { it.contains("IMDb") || it.contains("TMDB") }
+            },
+        )
     }
 
     @Test
