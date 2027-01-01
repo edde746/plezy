@@ -88,7 +88,7 @@ class CastLoopbackTest {
                 listening = flowOf(Unit),
                 playback = playback,
                 access = { access -> reach(access) },
-                endpoint = CastServer(selector, scope, ServerLimits(preferredPort = 0)),
+                endpoint = CastServer(selector, scope, LOOPBACK),
                 discovery = discovery,
             )
             val sender = CastSender(
@@ -141,7 +141,7 @@ class CastLoopbackTest {
     fun `a connection that sends more than a handshake before it is let in is closed`() = runBlocking(scope.coroutineContext) {
         withTimeout(30.seconds) {
             val taken = CompletableDeferred<FrameTransport>()
-            val server = CastServer(selector, scope, ServerLimits(preferredPort = 0))
+            val server = CastServer(selector, scope, LOOPBACK)
             val sender = connectCast(selector, scope, "127.0.0.1", server.open { taken.complete(it) })
             val receiver = taken.await()
             sender.send(Frame.Binary(true, ByteArray(1_000_000)))
@@ -188,6 +188,11 @@ class CastLoopbackTest {
     }
 
     private companion object {
+        /**
+         * Listens on the address the tests connect to. Listening on every address, macOS may give the receiver a port
+         * another program already listens on at 127.0.0.1, and that program then gets the tests' connections.
+         */
+        val LOOPBACK = ServerLimits(preferredPort = 0, host = "127.0.0.1")
         const val TOKEN = "per-server-token"
         val TV = CastPeerInfo("tv-1", "Living Room", "tvOS", CastDeviceKind.TV)
         val PHONE = CastPeerInfo("phone-1", "Phone", "iOS", CastDeviceKind.HANDHELD)
