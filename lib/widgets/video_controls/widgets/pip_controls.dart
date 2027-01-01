@@ -64,6 +64,7 @@ class PipControls extends StatefulWidget {
   final int seekSeconds;
   final VoidCallback? onPlayPause;
   final ValueChanged<bool>? onSkip;
+  final Widget? Function(bool controlsVisible)? skipMarkerBuilder;
 
   const PipControls({
     super.key,
@@ -72,6 +73,7 @@ class PipControls extends StatefulWidget {
     required this.seekSeconds,
     required this.onPlayPause,
     required this.onSkip,
+    this.skipMarkerBuilder,
   });
 
   @override
@@ -79,11 +81,44 @@ class PipControls extends StatefulWidget {
 }
 
 class _PipControlsState extends State<PipControls> {
+  final _hovered = PipService().isViewHovered;
+  Timer? _idleTimer;
+  bool _visible = false;
   bool _pressed = false;
 
   @override
+  void initState() {
+    super.initState();
+    _hovered.addListener(_updateVisibility);
+    _updateVisibility();
+  }
+
+  @override
+  void dispose() {
+    _hovered.removeListener(_updateVisibility);
+    _idleTimer?.cancel();
+    super.dispose();
+  }
+
+  void _updateVisibility() {
+    _idleTimer?.cancel();
+    final visible = _pressed || _hovered.value;
+    if (visible != _visible) setState(() => _visible = visible);
+    if (visible && !_pressed) {
+      _idleTimer = Timer(const Duration(seconds: 2), () => setState(() => _visible = false));
+    }
+  }
+
+  void _setPressed(bool pressed) {
+    _pressed = pressed;
+    _updateVisibility();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final skipMarker = widget.skipMarkerBuilder?.call(_visible);
     return Listener(
+      onPointerHover: (_) => _updateVisibility(),
       onPointerDown: (event) {
         if (event.buttons == kSecondaryMouseButton) unawaited(PipService.exit());
       },
@@ -96,32 +131,38 @@ class _PipControlsState extends State<PipControls> {
               if (event.buttons == kPrimaryMouseButton) unawaited(PipService.beginDrag(event.localPosition));
             },
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: PipService().isViewHovered,
-            builder: (context, hovered, child) {
-              final visible = hovered || _pressed;
-              return IgnorePointer(
-                ignoring: !visible,
-                child: AnimatedOpacity(
-                  opacity: visible ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeInOut,
-                  child: child,
+          // A new marker can prompt even when the transport bar is idle.
+          if (skipMarker != null)
+            FractionallySizedBox(
+              alignment: Alignment.topRight,
+              heightFactor: 0.45,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: skipMarker),
                 ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (_) => _pressed = true,
-                    onPointerUp: (_) => setState(() => _pressed = false),
-                    onPointerCancel: (_) => setState(() => _pressed = false),
-                    child: _buildBar(),
+              ),
+            ),
+          IgnorePointer(
+            ignoring: !_visible,
+            child: AnimatedOpacity(
+              opacity: _visible ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeInOut,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (_) => _setPressed(true),
+                      onPointerUp: (_) => _setPressed(false),
+                      onPointerCancel: (_) => _setPressed(false),
+                      child: _buildBar(),
+                    ),
                   ),
                 ),
               ),

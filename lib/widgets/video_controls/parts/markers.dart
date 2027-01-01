@@ -229,16 +229,18 @@ extension _PlexVideoControlsMarkerMethods on _PlexVideoControlsState {
     return _shouldAutoSkipForMarker(_currentMarker!);
   }
 
-  bool get _isSkipMarkerButtonVisible => shouldShowSkipMarkerButton(
+  bool get _isSkipMarkerButtonVisible => _showSkipMarker(_showControls);
+
+  bool _showSkipMarker(bool controlsVisible) => shouldShowSkipMarkerButton(
     hasFirstFrame: _hasRenderedFirstFrame,
     hasMarker: _currentMarker != null,
     hasPlayNextPrompt: widget.playNextFocusNode != null,
     skipButtonDismissed: _skipButtonDismissed,
-    controlsVisible: _showControls,
+    controlsVisible: controlsVisible,
   );
 
-  void _activateSkipMarker() {
-    if (!_isSkipMarkerButtonVisible) return;
+  void _activateSkipMarker({bool inPip = false}) {
+    if (!_showSkipMarker(inPip || _showControls)) return;
     _cancelAutoSkipTimer();
     _performAutoSkip();
   }
@@ -265,7 +267,12 @@ extension _PlexVideoControlsMarkerMethods on _PlexVideoControlsState {
     if (!_showControls) _releaseSkipMarkerFocusToSurface();
   }
 
-  Widget _buildSkipMarkerButton() {
+  Widget? _buildPipSkipMarker(bool controlsVisible) {
+    if (!widget.canControl || !_showSkipMarker(controlsVisible)) return null;
+    return _buildSkipMarkerButton(inPip: true);
+  }
+
+  Widget _buildSkipMarkerButton({bool inPip = false}) {
     return ValueListenableBuilder<double>(
       valueListenable: _autoSkipProgress,
       builder: (context, autoSkipProgress, _) {
@@ -280,9 +287,9 @@ extension _PlexVideoControlsMarkerMethods on _PlexVideoControlsState {
               shouldShowAutoSkip: _shouldShowAutoSkip(),
               autoSkipDelay: _autoSkipDelay,
               autoSkipProgress: autoSkipProgress,
-              focusNode: _skipMarkerFocusNode,
-              onActivate: _activateSkipMarker,
-              onFocusDown: () => _desktopControlsKey.currentState?.requestPlayPauseFocus(),
+              focusNode: inPip ? null : _skipMarkerFocusNode,
+              onActivate: () => _activateSkipMarker(inPip: inPip),
+              onFocusDown: inPip ? null : () => _desktopControlsKey.currentState?.requestPlayPauseFocus(),
             );
           },
         );

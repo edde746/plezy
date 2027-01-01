@@ -1537,6 +1537,7 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
                       child: PipViewAnchor(
                         viewId: viewId,
                         controls: PipControls(
+                          skipMarkerBuilder: _buildPipSkipMarker,
                           player: widget.player,
                           volumeController: widget.volumeController,
                           seekSeconds: _seekTimeSmall,
