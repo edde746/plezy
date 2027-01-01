@@ -509,8 +509,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     #if os(tvOS)
     // MARK: - Apple TV: zapping
 
-    /// The first channel tuned, the controls gone down: Down only shows the controls, the channel (the video's label)
-    /// unchanged; the controls' Next then changes it.
+    /// The first channel tuned, the controls gone down: Down only shows the controls, the channel unchanged; the
+    /// controls' Next then changes it. The channel is the player's second line under the programme's name, which comes
+    /// from the guide a while after the channel plays, and the title until then: the last of the two either way.
     func testRemoteDownShowsLiveControlsAndNextZaps() throws {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         continueAfterFailure = true
@@ -521,10 +522,12 @@ final class PlayerBrokenTests: PlezyUITestCase {
             _ = waitUntil(1) { self.tvHasFocus(channel) }
         }
         if !tvHasFocus(channel) { return fail("the first channel takes no focus") }
+        let tuned = channel.label
+        let following = element("livetv.guide.channel.1").label
         XCUIRemote.shared.press(.select)
-        let video = require("player.video", timeout: 30, "the player")
-        guard waitUntil(30, { !video.label.isEmpty }) else { return fail("the video names no channel") }
-        let tuned = video.label
+        require("player.video", timeout: 30, "the player")
+        let plays = { (name: String) in self.state("item").trimmingCharacters(in: .whitespaces).hasSuffix(name) }
+        guard !tuned.isEmpty, !following.isEmpty, waitUntil(30, { plays(tuned) }) else { return fail("the player doesn't name the channel '\(tuned)': \(stateReading)") }
         // The channel playing (a live stream can take half a minute to open) before the remote's presses.
         if !waitUntil(60, { self.state("firstFrame") == "true" }) { return fail("the channel never plays: \(stateReading)") }
         // The live picture settles before the shot; nothing signals it.
@@ -532,15 +535,15 @@ final class PlayerBrokenTests: PlezyUITestCase {
         shot("live playing")
         _ = waitUntil(20) { self.state("controls") == "false" }
         shot("live controls down")
-        note("live tuned", "video '\(tuned)'; \(stateReading)")
+        note("live tuned", "channel '\(tuned)'; \(stateReading)")
         XCUIRemote.shared.press(.down)
         let shown = waitUntil(5) { self.state("controls") == "true" }
         // A zap would have retuned by now.
         sleep(3)
         shot("live after down")
-        note("live after down", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
+        note("live after down", "channel '\(tuned)' before; \(stateReading)")
         if !shown { XCTFail("Down with the controls down leaves them down: \(stateReading)") }
-        if video.label != tuned { XCTFail("Down changed the channel from '\(tuned)' to '\(video.label)'") }
+        if !plays(tuned) { XCTFail("Down changed the channel from '\(tuned)': \(stateReading)") }
         let next = require("player.next", timeout: 5, "the controls' Next")
         XCUIRemote.shared.press(.up)
         for _ in 0..<8 where !tvHasFocus(next) {
@@ -553,12 +556,15 @@ final class PlayerBrokenTests: PlezyUITestCase {
         }
         if !tvHasFocus(next) { return fail("Next takes no focus: \(stateReading)") }
         XCUIRemote.shared.press(.select)
-        let zapped = waitUntil(15) { !video.label.isEmpty && video.label != tuned }
-        // The new channel's picture settles before the shot.
+        // The player names the channel as the switch starts and goes back to the last one's name should it fail: the new
+        // one's picture is there once its opening text has gone.
+        let switched = waitUntil(15) { plays(following) }
+        let opened = waitUntil(60) { !self.element("player.loading").exists && self.state("firstFrame") == "true" }
         sleep(2)
+        let zapped = switched && opened && plays(following)
         shot("live after next")
-        note("live after next", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
-        if !zapped { XCTFail("Next leaves the channel at '\(tuned)': \(stateReading)") }
+        note("live after next", "channel '\(tuned)' before; \(stateReading)")
+        if !zapped { XCTFail("Next from '\(tuned)' doesn't play '\(following)': \(stateReading)") }
     }
 
     private func tvHasFocus(_ target: XCUIElement) -> Bool {
