@@ -370,13 +370,14 @@ internal object PlayerStates {
      * where this device may not change what plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the
      * session takes no other item then, so neither looks live while it would do nothing. Previous, on, restarts what
      * plays once it is past its first seconds ([pastStart]), never live. Null with nothing either way (a movie alone, a
-     * series of one episode), but not before the lookup says so ([SessionInfo.adjacentPending]).
+     * series of one episode), but not before the lookup says so, nor for an episode of a show that has others the queue
+     * leaves out ([SessionInfo.mayHaveOthers]).
      */
     fun episodeButtons(info: SessionInfo, canChange: Boolean, pastStart: Boolean): EpisodeButtons? {
         val current = info.queue.indexOfFirst { it.current }
         val before = if (current < 0) info.hasPreviousEpisode else current > 0
         val next = if (current < 0) info.nextEpisode != null else current < info.queue.lastIndex
-        if (!before && !next && !info.adjacentPending) return null
+        if (!before && !next && !info.mayHaveOthers) return null
         if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         // Past the first seconds Previous restarts what plays, with or without an entry before it.
         val restarts = !info.live && pastStart

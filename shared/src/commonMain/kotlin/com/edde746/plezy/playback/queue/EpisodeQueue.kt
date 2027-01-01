@@ -139,6 +139,28 @@ class EpisodeQueue(
     /** Whether [loadAdjacent] may find something before or after [item]: an episode, or an item the queue holds. */
     fun mayHaveAdjacent(item: MediaItem): Boolean = item.kind == MediaKind.EPISODE || playbackState.isItemInActiveQueue(item)
 
+    /**
+     * Whether [item]'s show has episodes besides it, for an episode with nothing before or after it in its queue: a queue
+     * that starts at the episode played has neither at the show's last one. From the series' list where the queue was
+     * built from it, else asked of the server; true when it can't say.
+     */
+    suspend fun showHasOthers(item: MediaItem): Boolean {
+        val serverId = ServerId.tryParse(item.serverId)
+        val seriesId = item.grandparentId
+        if (serverId == null || seriesId == null) return false
+        cachedSeries(buildGlobalKey(serverId, seriesId))?.let { return it.size > 1 }
+        return try {
+            val client = servers.client(serverId) ?: return true
+            val page = client.fetchPlayableDescendantsPage(seriesId, start = 0, size = 2)
+            page.totalCount != 1 || page.items.singleOrNull()?.id != item.id
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Could not tell whether the show has other episodes" }
+            true
+        }
+    }
+
     /** The player moved on to [item] (next, previous, a queue entry): the queue's cursor follows when it holds it. */
     fun onItemChanged(item: MediaItem) = playbackState.setCurrentItem(item)
 

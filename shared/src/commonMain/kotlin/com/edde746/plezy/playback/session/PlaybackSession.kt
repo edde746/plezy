@@ -370,7 +370,7 @@ class PlaybackSession(
             subtitle = item?.let(::subtitleOf),
             resolving = true,
             episode = item?.kind == MediaKind.EPISODE,
-            adjacentPending = item != null && env.queue.mayHaveAdjacent(item),
+            mayHaveOthers = item != null && env.queue.mayHaveAdjacent(item),
             local = request.offline,
             skipping = mutableInfo.value.skipping,
             videoClick = mutableInfo.value.videoClick,
@@ -597,7 +597,7 @@ class PlaybackSession(
                 // Another item's neighbours aren't this one's: until its lookup lands, the queue shown marks it alone.
                 nextEpisode = if (sameItem) it.nextEpisode else null,
                 hasPreviousEpisode = sameItem && it.hasPreviousEpisode,
-                adjacentPending = if (sameItem) it.adjacentPending else env.queue.mayHaveAdjacent(context.item),
+                mayHaveOthers = if (sameItem) it.mayHaveOthers else env.queue.mayHaveAdjacent(context.item),
                 queue = if (sameItem) it.queue else it.queue.map { e -> e.copy(current = queueItems[e.key]?.globalKey == context.item.globalKey) },
             )
         }
@@ -1698,7 +1698,7 @@ class PlaybackSession(
                 if (!target.itemChanged) return@updateInfo shown
                 shown.copy(
                     title = titleOf(target.item), subtitle = subtitleOf(target.item), nextEpisode = null,
-                    adjacentPending = env.queue.mayHaveAdjacent(target.item),
+                    mayHaveOthers = env.queue.mayHaveAdjacent(target.item),
                 )
             }
             // Another item from the credits finishes this one: its end is reported, since the servers mark played only
@@ -1808,7 +1808,7 @@ class PlaybackSession(
             nextEpisode = now.nextEpisode ?: info.nextEpisode,
             hasPreviousEpisode = now.hasPreviousEpisode,
             // Pending only while nothing answered, before the reload or during it.
-            adjacentPending = now.adjacentPending && info.adjacentPending,
+            mayHaveOthers = now.mayHaveOthers && info.mayHaveOthers,
             queue = now.queue,
             shuffled = now.shuffled,
         )
@@ -1922,16 +1922,24 @@ class PlaybackSession(
         adjacency = found
         val next = found.next
         if (backend != null) next?.let { scope.launch { env.queue.primeNext(it) } }
+        val alone = item.kind == MediaKind.EPISODE && item.grandparentId != null && next == null && found.previous == null &&
+            found.nextStatus != QueueNavigationStatus.FAILED
         val entries = env.queue.entries(hide) { e -> backend?.let { b -> imageOf(b, e.thumbPath) } }
         queueItems = entries.associate { (entry, item) -> entry.key to item }
         updateInfo {
             it.copy(
                 nextEpisode = next?.let { n -> nextEpisodeOf(n, backend) },
                 hasPreviousEpisode = found.previous != null,
-                adjacentPending = found.nextStatus == QueueNavigationStatus.FAILED,
+                mayHaveOthers = found.nextStatus == QueueNavigationStatus.FAILED || alone,
                 queue = entries.map { (entry, _) -> entry },
                 shuffled = env.queue.shuffled,
             )
+        }
+        // The show's downloads can't tell what else it has. Apart from this lookup, which the video's end waits for.
+        if (alone && !offline) {
+            scope.launch {
+                if (!env.queue.showHasOthers(item) && current?.item?.globalKey == item.globalKey) updateInfo { it.copy(mayHaveOthers = false) }
+            }
         }
     }
 

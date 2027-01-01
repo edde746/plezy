@@ -230,8 +230,9 @@ data class QueueEntry(
  *   lookup lands.
  * @param hasPreviousEpisode there is an episode before this one ([PlayerSession.playPreviousEpisode]); false again as
  *   another item opens, until its own lookup lands.
- * @param adjacentPending an episode or a queue's item plays and what is before and after it isn't known yet: its lookup
- *   hasn't landed, or failed. False for a video alone.
+ * @param mayHaveOthers an episode or a queue's item plays that isn't known to be the only one: what is before and after
+ *   it isn't known yet (its lookup hasn't landed, or failed), or neither is there though its show has other episodes (a
+ *   queue that starts at the show's last one). False for a video alone.
  * @param skipping what the player does with intros, recaps and credits ([SkipModes]); a change to the settings reaches
  *   it while the video plays.
  * @param videoClick what a click on the video does with a mouse, followed while the video plays as [skipping] is.
@@ -288,7 +289,7 @@ data class SessionInfo(
     val episode: Boolean = false,
     val nextEpisode: NextEpisode? = null,
     val hasPreviousEpisode: Boolean = false,
-    val adjacentPending: Boolean = false,
+    val mayHaveOthers: Boolean = false,
     val failure: PlaybackFailure? = null,
     val skipping: SkipModes = SkipModes(),
     val videoClick: VideoClickAction = VideoClickAction.PAUSE,

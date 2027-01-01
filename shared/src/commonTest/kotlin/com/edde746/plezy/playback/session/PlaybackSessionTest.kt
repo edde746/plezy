@@ -45,6 +45,8 @@ import com.edde746.plezy.plex.PlexClientEnvironment
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.presentation.player.EpisodeButtons
+import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.ServerPlayQueue
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.PlayerSettingScope
@@ -2374,7 +2376,10 @@ class PlaybackSessionTest {
     fun onlyWhatMayHaveNeighboursWaitsForThem() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             play(movie())
-            assertFalse(session.info.value.adjacentPending, "a movie alone")
+            open(600.0)
+            idle()
+            assertFalse(session.info.value.mayHaveOthers, "a movie alone")
+            assertNull(buttons())
         }
         with(rig(BackendKind.JELLYFIN)) {
             val alone = episode("e1", 1)
@@ -2383,7 +2388,7 @@ class PlaybackSessionTest {
             open(1200.0)
             idle()
             val info = session.info.value
-            assertFalse(info.adjacentPending || info.hasPreviousEpisode, "a series of one episode")
+            assertFalse(info.mayHaveOthers || info.hasPreviousEpisode, "a series of one episode")
             assertNull(info.nextEpisode)
         }
         with(rig(BackendKind.JELLYFIN)) {
@@ -2391,7 +2396,7 @@ class PlaybackSessionTest {
             play(first)
             open(1200.0)
             idle()
-            assertTrue(session.info.value.adjacentPending, "the series couldn't be read")
+            assertTrue(session.info.value.mayHaveOthers, "the series couldn't be read")
         }
     }
 
@@ -2403,17 +2408,17 @@ class PlaybackSessionTest {
             play(first)
             open(1200.0)
             idle()
-            assertFalse(session.info.value.adjacentPending)
+            assertFalse(session.info.value.mayHaveOthers)
             var pending = false
             backend.initialize = {
-                pending = session.info.value.adjacentPending
+                pending = session.info.value.mayHaveOthers
                 throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "refused", statusCode = 503)
             }
             session.playNextEpisode()
             idle()
             assertTrue(pending, "as the next episode opens")
             val info = session.info.value
-            assertFalse(info.adjacentPending, "back at the first")
+            assertFalse(info.mayHaveOthers, "back at the first")
             assertEquals("Episode 2", info.nextEpisode?.title)
         }
     }
@@ -2427,13 +2432,13 @@ class PlaybackSessionTest {
             backend.episodeQueueGate = gate
             // Continue watching's copy of the episode, with its resume point: not the series list's.
             play(series[1].copy(viewOffsetMs = 40_000))
-            assertTrue(session.info.value.adjacentPending, "the series hasn't answered yet")
+            assertTrue(session.info.value.mayHaveOthers, "the series hasn't answered yet")
             // The series answers as the first frame comes.
             gate.complete(Unit)
             open(1200.0)
             idle()
             val info = session.info.value
-            assertFalse(info.adjacentPending)
+            assertFalse(info.mayHaveOthers)
             assertEquals(listOf(false, true, false), info.queue.map { it.current }, "the series around the episode")
             assertTrue(info.hasPreviousEpisode)
             assertEquals("Episode 3", info.nextEpisode?.title)
@@ -2616,6 +2621,103 @@ class PlaybackSessionTest {
                 assertTrue(info.hasPreviousEpisode)
                 assertEquals("Episode 3", info.nextEpisode?.title)
                 assertEquals(42, playbackState.playQueueId, "the show's queue stays for the next episode")
+            }
+        }
+    }
+
+    /**
+     * A Plex server with the episodes [ids] of show-1, whose queue for one starts at it, nothing before it. The show's
+     * episodes asked for land in [asked]; the answer lists [listed], null: that request fails.
+     */
+    private fun plexShowFromTheEpisodeOn(ids: List<String>, asked: MutableList<String>, listed: List<String>? = ids): MediaBackend {
+        fun row(id: String, entry: Int? = null) = "{" + (entry?.let { """"playQueueItemID":$it,""" } ?: "") +
+            """"ratingKey":"$id","type":"episode","title":"Episode ${id.drop(1)}","grandparentRatingKey":"show-1","parentIndex":1,"index":${id.drop(1)}}"""
+        return testPlexClient({ request ->
+            when (val path = request.url.encodedPath) {
+                "/playQueues" -> {
+                    val queued = ids.dropWhile { it != request.url.parameters["uri"]?.substringAfterLast('/') }
+                    jsonResponse(
+                        """{"MediaContainer":{"playQueueID":42,"playQueueVersion":1,"playQueueSelectedItemID":900,"playQueueTotalCount":${queued.size},""" +
+                            """"Metadata":[${queued.withIndex().joinToString(",") { (i, id) -> row(id, 900 + i) }}]}}""",
+                    )
+                }
+                "/library/metadata/show-1/grandchildren" -> {
+                    asked += path
+                    if (listed == null) {
+                        jsonResponse("{}", status = 500)
+                    } else {
+                        jsonResponse("""{"MediaContainer":{"size":${listed.size},"totalSize":${listed.size},"Metadata":[${listed.joinToString(",") { row(it) }}]}}""")
+                    }
+                }
+                else -> jsonResponse("{}", status = 404)
+            }
+        })
+    }
+
+    /** The buttons past the first seconds, where Previous restarts. */
+    private fun SessionRig.buttons() = PlayerStates.episodeButtons(session.info.value, canChange = true, pastStart = true)
+
+    private val both = EpisodeButtons(previous = true, next = true, previousRestarts = true)
+    private val atTheEnd = EpisodeButtons(previous = true, next = false, previousRestarts = true)
+
+    @Test
+    fun aPlexEpisodeHasBothButtonsUnlessItIsItsShowsOnlyOne() = runTest {
+        val shows = listOf("e1", "e2", "e3")
+        for ((ids, opened, expected) in listOf(Triple(shows, "e1", both), Triple(shows, "e2", both), Triple(shows, "e3", atTheEnd), Triple(listOf("e1"), "e1", null))) {
+            val asked = mutableListOf<String>()
+            with(SessionRig(this, SessionBackend(serverId = TEST_SERVER_ID, backend = BackendKind.PLEX), queueServer = plexShowFromTheEpisodeOn(ids, asked))) {
+                play(episode(opened, opened.drop(1).toInt(), BackendKind.PLEX).copy(serverId = TEST_SERVER_ID, grandparentId = "show-1"))
+                open(1200.0)
+                idle()
+                assertEquals(expected, buttons(), "$opened of $ids")
+                assertEquals(if (expected == both) 0 else 1, asked.size, "the show is asked only where the queue holds the episode alone: $opened of $ids")
+            }
+        }
+    }
+
+    @Test
+    fun aPlexShowsLastEpisodeReachedThroughItsQueueGoesBackWithoutAskingTheShow() = runTest {
+        val asked = mutableListOf<String>()
+        with(SessionRig(this, SessionBackend(serverId = TEST_SERVER_ID, backend = BackendKind.PLEX), queueServer = plexShowFromTheEpisodeOn(listOf("e1", "e2"), asked))) {
+            play(episode("e1", 1, BackendKind.PLEX).copy(serverId = TEST_SERVER_ID, grandparentId = "show-1"))
+            open(1200.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            assertTrue(session.info.value.hasPreviousEpisode)
+            assertEquals(atTheEnd, buttons())
+            assertEquals(0, asked.size)
+        }
+    }
+
+    @Test
+    fun anEpisodeKeepsBothUnlessItsShowListsItAlone() = runTest {
+        for (listed in listOf(null, emptyList(), listOf("e1"))) {
+            val server = plexShowFromTheEpisodeOn(listOf("e1", "e2"), mutableListOf(), listed)
+            with(SessionRig(this, SessionBackend(serverId = TEST_SERVER_ID, backend = BackendKind.PLEX), queueServer = server)) {
+                play(episode("e2", 2, BackendKind.PLEX).copy(serverId = TEST_SERVER_ID, grandparentId = "show-1"))
+                open(1200.0)
+                idle()
+                assertEquals(atTheEnd, buttons(), "the show lists $listed")
+            }
+        }
+    }
+
+    @Test
+    fun aJellyfinOrEmbyEpisodeHasBothButtonsWhereverItsQueueStarts() = runTest {
+        for (dialect in MediaBrowserDialect.entries) for (showPlay in listOf(false, true)) {
+            for ((opened, expected) in listOf("s0e1" to both, "s1e2" to both, "s2e2" to atTheEnd)) {
+                val server = maestroServer(dialect)
+                val backend = SessionBackend(serverId = server.serverId.value, backend = if (dialect == MediaBrowserDialect.EMBY) BackendKind.EMBY else BackendKind.JELLYFIN)
+                val item = maestroEpisodes(server).getValue(opened)
+                with(SessionRig(this, backend, queueServer = server)) {
+                    play(item) { it.copy(showPlay = showPlay) }
+                    open(1200.0)
+                    idle()
+                    assertEquals(expected, buttons(), "$opened on $dialect, showPlay=$showPlay")
+                }
             }
         }
     }

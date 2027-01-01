@@ -81,10 +81,10 @@ class EpisodeButtonsTest {
     @Test
     fun aSeriesHasBothDisabledAtItsEndsAndNeitherWithOneEpisode() = playerTest {
         playing(position = 2.0)
-        sessionInfo { it.copy(episode = true, adjacentPending = true) }
-        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "still looked up: both keep their place")
+        sessionInfo { it.copy(episode = true, mayHaveOthers = true) }
+        assertEquals(EpisodeButtons(previous = false, next = false), state.episodes, "still looked up, or others the queue leaves out: both keep their place")
 
-        sessionInfo { it.copy(adjacentPending = false) }
+        sessionInfo { it.copy(mayHaveOthers = false) }
         assertNull(state.episodes, "a series of one episode")
         playing(position = 30.0)
         assertNull(state.episodes, "past its first seconds as well")
