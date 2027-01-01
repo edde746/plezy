@@ -1191,7 +1191,12 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
   fl_method_channel_set_method_call_handler(self->method_channel, mpv_plugin_handle_method_call, self, nullptr);
 
   if (!audio_only) {
-    self->pip = std::make_unique<mpv::WaylandPip>(gdk_display_get_default(), [self]() { pip_changed(self); });
+    self->pip = std::make_unique<mpv::WaylandPip>(
+        gdk_display_get_default(), [self]() { pip_changed(self); },
+        [self](bool hovered) {
+          g_autoptr(FlValue) value = fl_value_new_bool(hovered);
+          fl_method_channel_invoke_method(self->pip_channel, "onPipHoverChanged", value, nullptr, nullptr, nullptr);
+        });
     self->pip_channel =
         fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar), "com.plezy/pip", FL_METHOD_CODEC(codec));
     fl_method_channel_set_method_call_handler(self->pip_channel, handle_pip_call, self, nullptr);

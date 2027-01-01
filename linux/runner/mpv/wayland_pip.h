@@ -17,7 +17,7 @@ namespace mpv {
 // once the compositor accepts the request. All callbacks run on GTK's thread.
 class WaylandPip {
  public:
-  WaylandPip(GdkDisplay* display, std::function<void()> changed);
+  WaylandPip(GdkDisplay* display, std::function<void()> changed, std::function<void(bool)> hover_changed);
   ~WaylandPip();
   WaylandPip(const WaylandPip&) = delete;
   WaylandPip& operator=(const WaylandPip&) = delete;
@@ -37,9 +37,11 @@ class WaylandPip {
   static void Global(void* data, wl_registry* registry, uint32_t name, const char* interface, uint32_t version);
   static void GlobalRemoved(void* data, wl_registry*, uint32_t name);
   void Configure(uint32_t serial);
+  void SetHovered(bool hovered);
   void SetPointer(bool available);
 
   std::function<void()> changed_;
+  std::function<void(bool)> hover_changed_;
   GtkWidget* window_ = nullptr;
   FlView* view_ = nullptr;
   wl_registry* registry_ = nullptr;

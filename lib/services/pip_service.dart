@@ -7,6 +7,7 @@ class PipService {
   static const MethodChannel _channel = MethodChannel('com.plezy/pip');
 
   // Only platforms hosting a Flutter overlay provide a view ID.
+  final isViewHovered = ValueNotifier(false);
   int? _viewId;
   int? get viewId => _viewId;
 
@@ -26,7 +27,11 @@ class PipService {
 
   Future<dynamic> _handleMethodCall(MethodCall call) async {
     switch (call.method) {
+      case 'onPipHoverChanged':
+        isViewHovered.value = call.arguments as bool;
+        break;
       case 'onPipViewChanged':
+        isViewHovered.value = false;
         _viewId = call.arguments as int?;
         isPipActive.value = _viewId != null;
         break;

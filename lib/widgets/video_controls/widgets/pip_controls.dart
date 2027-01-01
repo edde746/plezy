@@ -79,46 +79,55 @@ class PipControls extends StatefulWidget {
 }
 
 class _PipControlsState extends State<PipControls> {
-  bool _hovered = false;
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Listener(
-        onPointerDown: (event) {
-          if (event.buttons == kSecondaryMouseButton) unawaited(PipService.exit());
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (event) {
-                if (event.buttons == kPrimaryMouseButton) unawaited(PipService.beginDrag(event.localPosition));
-              },
-            ),
-            if (_hovered || _pressed)
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (_) => _pressed = true,
-                      onPointerUp: (_) => setState(() => _pressed = false),
-                      onPointerCancel: (_) => setState(() => _pressed = false),
-                      child: _buildBar(),
-                    ),
+    return Listener(
+      onPointerDown: (event) {
+        if (event.buttons == kSecondaryMouseButton) unawaited(PipService.exit());
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (event) {
+              if (event.buttons == kPrimaryMouseButton) unawaited(PipService.beginDrag(event.localPosition));
+            },
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: PipService().isViewHovered,
+            builder: (context, hovered, child) {
+              final visible = hovered || _pressed;
+              return IgnorePointer(
+                ignoring: !visible,
+                child: AnimatedOpacity(
+                  opacity: visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeInOut,
+                  child: child,
+                ),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (_) => _pressed = true,
+                    onPointerUp: (_) => setState(() => _pressed = false),
+                    onPointerCancel: (_) => setState(() => _pressed = false),
+                    child: _buildBar(),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -25,6 +25,7 @@ void main() {
   late int toggles;
 
   setUp(() async {
+    PipService().isViewHovered.value = false;
     resetSharedPreferencesForTest();
     settings = await SettingsService.getInstance();
     await settings.write(SettingsService.maxVolume, 200);
@@ -42,6 +43,19 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     });
   });
+
+  Future<void> notify(String method, Object? value) async {
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall(method, value)),
+      (_) {},
+    );
+  }
+
+  double opacity(WidgetTester tester) {
+    final fade = find.ancestor(of: find.byType(VolumeControl), matching: find.byType(FadeTransition));
+    return tester.widget<FadeTransition>(fade.first).opacity.value;
+  }
 
   Future<TestGesture> showControls(WidgetTester tester, {bool canControl = true, double width = 480}) async {
     await tester.pumpWidget(
@@ -61,24 +75,17 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(VolumeControl), findsNothing);
+    expect(opacity(tester), 0);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.byType(PipControls)));
+    PipService().isViewHovered.value = true;
     await tester.pumpAndSettle();
     return mouse;
   }
 
   test('a native view opens and closes the same PiP session as platform controls', () async {
     final pip = PipService();
-    Future<void> notify(String method, Object? value) async {
-      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
-        channel.name,
-        channel.codec.encodeMethodCall(MethodCall(method, value)),
-        (_) {},
-      );
-    }
-
     await notify('onPipViewChanged', 7);
     expect(pip.viewId, 7);
     expect(pip.isPipActive.value, isTrue);
@@ -90,6 +97,19 @@ void main() {
     expect(pip.isPipActive.value, isTrue);
     await notify('onPipChanged', false);
     expect(pip.isPipActive.value, isFalse);
+  }, skip: !PlatformDetector.hasPipChannel);
+
+  testWidgets('Wayland leave and enter fade the controls without Flutter mouse movement', (tester) async {
+    await showControls(tester);
+    expect(opacity(tester), 1);
+    for (final hovered in [false, true]) {
+      await notify('onPipHoverChanged', hovered);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(opacity(tester), hovered ? 1 : 0);
+    }
   }, skip: !PlatformDetector.hasPipChannel);
 
   testWidgets('PiP buttons use player callbacks and only the background begins a drag', (tester) async {
@@ -129,12 +149,14 @@ void main() {
     final track = tester.getRect(find.byType(Slider));
     await mouse.down(track.center);
     await mouse.moveTo(Offset(799, track.center.dy));
-    await tester.pump();
+    PipService().isViewHovered.value = false;
+    await tester.pumpAndSettle();
+    expect(opacity(tester), 1);
     expect(volume.value, 200);
     await mouse.up();
     await tester.pumpAndSettle();
     expect(settings.read(SettingsService.volume), 200);
-    expect(find.byType(VolumeControl), findsNothing);
+    expect(opacity(tester), 0);
     expect(calls, isEmpty);
   });
 }

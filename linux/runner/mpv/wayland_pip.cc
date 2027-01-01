@@ -12,7 +12,8 @@
 
 namespace mpv {
 
-WaylandPip::WaylandPip(GdkDisplay* display, std::function<void()> changed) : changed_(std::move(changed)) {
+WaylandPip::WaylandPip(GdkDisplay* display, std::function<void()> changed, std::function<void(bool)> hover_changed)
+    : changed_(std::move(changed)), hover_changed_(std::move(hover_changed)) {
   if (!GDK_IS_WAYLAND_DISPLAY(display)) return;
   registry_ = wl_display_get_registry(gdk_wayland_display_get_wl_display(display));
   static const wl_registry_listener listener = {Global, GlobalRemoved};
@@ -148,13 +149,20 @@ void WaylandPip::Close() {
   changed_();
 }
 
+// Flutter can miss MouseRegion exits when the pointer leaves the entire view.
+void WaylandPip::SetHovered(bool hovered) {
+  if (hovered_ == hovered) return;
+  hovered_ = hovered;
+  hover_changed_(hovered);
+}
+
 // GTK dispatches clicks to Flutter but doesn't expose the grab serial
 // needed by xx_pip_v1. Keep it only while the primary button is down.
 void WaylandPip::SetPointer(bool available) {
   if (!available) {
     if (pointer_) wl_pointer_release(pointer_);
     pointer_ = nullptr;
-    hovered_ = false;
+    SetHovered(false);
     press_serial_ = 0;
     return;
   }
@@ -164,10 +172,10 @@ void WaylandPip::SetPointer(bool available) {
     wl_pointer_listener events{};
     events.enter = [](void* data, wl_pointer*, uint32_t, wl_surface* surface, wl_fixed_t, wl_fixed_t) {
       auto* self = static_cast<WaylandPip*>(data);
-      self->hovered_ = surface == self->surface_;
+      self->SetHovered(surface == self->surface_);
     };
     events.leave = [](void* data, wl_pointer*, uint32_t, wl_surface*) {
-      static_cast<WaylandPip*>(data)->hovered_ = false;
+      static_cast<WaylandPip*>(data)->SetHovered(false);
     };
     events.motion = [](void*, wl_pointer*, uint32_t, wl_fixed_t, wl_fixed_t) {};
     events.button = [](void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t button, uint32_t state) {
