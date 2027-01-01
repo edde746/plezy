@@ -662,6 +662,40 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `an episode row carries its own ratings without falling back to the show`() = runTest {
+        val ratedShow = show.copy(ratings = listOf(MediaRatingSource("imdb", 8.8)))
+        val eps = listOf(
+            item("s1e1", MediaKind.EPISODE) {
+                copy(
+                    index = 1,
+                    parentIndex = 1,
+                    parentId = s1.id,
+                    rating = 9.9,
+                    ratings = listOf(MediaRatingSource("imdb", 9.9), MediaRatingSource("tmdb", 9.6)),
+                    userRating = 9.0,
+                )
+            },
+            item("s1e2", MediaKind.EPISODE) {
+                copy(index = 2, parentIndex = 1, parentId = s1.id, rating = 8.2)
+            },
+            item("s1e3", MediaKind.EPISODE) {
+                copy(index = 3, parentIndex = 1, parentId = s1.id)
+            },
+        )
+        backend.detail = { _, _ -> ItemWithOnDeck(ratedShow, null) }
+        backend.children = { listOf(s1) }
+        backend.childrenPage = { _, _, _ -> LibraryPage(eps, eps.size, 0) }
+        val store = store("show")
+        runCurrent()
+
+        val rows = store.state.value.episodes!!.rows
+        assertEquals(listOf(MediaRatingSource("imdb", 9.9), MediaRatingSource("tmdb", 9.6)), rows[0].ratings)
+        assertTrue(rows[0].metadata.any { it.contains("★ 4.5") })
+        assertEquals(listOf(MediaRatingSource("", 8.2)), rows[1].ratings)
+        assertEquals(emptyList(), rows[2].ratings)
+    }
+
+    @Test
     fun `a newer season mark overrides an older episode mark across a season round trip`() = runTest {
         scriptShow()
         val store = store("show")

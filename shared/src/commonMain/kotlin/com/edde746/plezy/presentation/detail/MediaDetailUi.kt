@@ -215,6 +215,8 @@ data class EpisodeRowUi(
     val blurThumb: Boolean,
     /** Duration, air date, ★ rating, quality labels, size: the row's metadata, joined with bullets. */
     val metadata: List<String>,
+    /** The episode's own attributed server/community scores (empty when unrated; never falls back to the show). */
+    val ratings: List<MediaRatingSource> = emptyList(),
     val watched: Boolean,
     /** 0-1 while partly watched. */
     val progress: Double?,

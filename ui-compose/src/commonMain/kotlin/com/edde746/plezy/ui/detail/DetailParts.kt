@@ -743,6 +743,7 @@ internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIn
         trailing = {
             PlezyIconButton(PlezyIcons.MoreVert, T.common.options, openMenu, Modifier.overlayOpener().layoutProbe("$probe.menu"), style = IconButtonStyle.PLAIN, size = 32.dp)
         },
+        ratings = row.ratings,
         badge = { row.download?.let { EpisodeDownloadMark(it) } },
     ) {
         EpisodeThumbnail(row.thumb, row.blurThumb, Modifier.width(thumbnailWidth), watched = row.watched, progress = row.progress?.toFloat())
