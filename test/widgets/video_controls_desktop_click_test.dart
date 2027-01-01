@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +13,6 @@ import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/mpv/mpv.dart';
 import 'package:plezy/providers/playback_state_provider.dart';
 import 'package:plezy/services/fullscreen_state_manager.dart';
-import 'package:plezy/services/pip_service.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/services/video_volume_controller.dart';
 import 'package:plezy/utils/platform_detector.dart';
@@ -216,57 +213,6 @@ void main() {
     await unmountControls(tester);
   });
 
-  testWidgets('Linux PiP shares playback and volume with the desktop controls', (tester) async {
-    const channel = MethodChannel('com.plezy/pip');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final updates = <Map>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'updateControls') updates.add(call.arguments as Map);
-      return call.method == 'isSupported';
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      PipService().isPipActive.value = false;
-    });
-    Future<void> send(String method, Object argument) async {
-      await messenger.handlePlatformMessage(
-        channel.name,
-        channel.codec.encodeMethodCall(MethodCall(method, argument)),
-        (_) {},
-      );
-      await tester.pump();
-    }
-
-    await settings.write(SettingsService.maxVolume, 200);
-    await pumpControls(tester, clickTogglesPlayback: false);
-    await send('onPipChanged', true);
-    expect(updates.last['playing'], isTrue);
-    expect(updates.last['volume'], 0.5);
-    await send('togglePlayback', 0.0);
-    expect(playPauseRequests, 1);
-    await send('skipForward', 0.0);
-    await tester.pump(const Duration(seconds: 1));
-    expect(seekRequests.last.inSeconds, 300 + settings.read(SettingsService.seekTimeSmall));
-
-    await send('previewVolume', 0.25);
-    expect(volume.value, 50);
-    await send('commitVolume', 0.75);
-    await volume.idle;
-    expect(settings.read(SettingsService.volume), 150);
-    await send('toggleMute', 0.0);
-    expect(volume.value, 0);
-    volume.toggleMute();
-    await tester.pump();
-    expect(updates.last['volume'], 0.75);
-
-    await send('onPipChanged', false);
-    chrome.cancelAutoHide();
-    await send('togglePlayback', 0.0);
-    expect(playPauseRequests, 1);
-    await unmountControls(tester);
-    expect(PipService().onControl, isNull);
-  }, skip: !Platform.isLinux);
-
   testWidgets('the bar controls still take their own clicks', (tester) async {
     await pumpControls(tester, clickTogglesPlayback: true);
 
@@ -301,9 +247,6 @@ class _PlayingPlayer implements Player {
 
   @override
   PlayerStreams get streams => emptyPlayerStreams();
-
-  @override
-  Future<void> setVolume(double volume) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

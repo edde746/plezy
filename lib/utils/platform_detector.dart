@@ -338,9 +338,12 @@ class PlatformDetector {
         (Platform.isAndroid && isTV());
   }
 
+  /// Native channel availability is independent of the current TV layout.
+  static bool get hasPipChannel => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux;
+
   /// Linux still needs the runtime compositor check in PipService.isSupported.
   static bool supportsPictureInPicture() => pictureInPictureAllowed(
-    hostSupportsPictureInPicture: Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux,
+    hostSupportsPictureInPicture: hasPipChannel,
     isAppleTv: isAppleTV(),
     isTv: isTV(),
     isAutomotive: isAutomotive(),

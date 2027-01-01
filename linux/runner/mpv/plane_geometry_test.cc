@@ -3,8 +3,6 @@
 #include <iostream>
 #include <limits>
 
-#include "pip_controls.h"
-
 namespace {
 
 int failures = 0;
@@ -249,29 +247,6 @@ void TestNonPositiveScaleIsTreatedAsOne() {
   EXPECT(mpv::PlaneSurfacePosition(-641, -4, 7) == -634);
 }
 
-void TestPipControls() {
-  using Target = mpv::PipControls::Target;
-  const mpv::PipControls bar(480, 270);
-  EXPECT(bar.Hit(148, 100) == Target::kOutside);
-  EXPECT(bar.Hit(148, 262) == Target::kOutside);
-  EXPECT(bar.Hit(112, 240) == Target::kBack);
-  EXPECT(bar.Hit(148, 240) == Target::kPlayPause);
-  EXPECT(bar.Hit(184, 240) == Target::kForward);
-  EXPECT(bar.Hit(222, 240) == Target::kMute);
-  EXPECT(bar.Hit(290, 240) == Target::kVolume);
-  EXPECT(bar.Hit(368, 240) == Target::kReturn);
-  EXPECT(bar.Volume(-10) == 0);
-  EXPECT(bar.Volume(290) == 0.5);
-  EXPECT(bar.Volume(490) == 1);
-
-  const mpv::PipControls narrow(168, 320);
-  EXPECT(narrow.Hit(38, 301) == Target::kPlayPause);
-  EXPECT(narrow.Hit(109, 301) == Target::kVolume);
-  EXPECT(narrow.Volume(109) == 0.5);
-  EXPECT(narrow.Hit(7, 301) == Target::kOutside);
-  EXPECT(mpv::PipControls(10, 10).Hit(5, 5) == Target::kOutside);
-}
-
 void TestPipSize() {
   EXPECT(mpv::PipSize(16.0 / 9, 0, 0, 0, 0) == std::make_pair(480, 270));
   EXPECT(mpv::PipSize(0.5, 0, 0, 0, 0) == std::make_pair(180, 360));
@@ -286,7 +261,6 @@ void TestPipSize() {
 
 int main() {
   TestPipSize();
-  TestPipControls();
   TestExactMultiplesAreUnchanged();
   TestSizesOnePixelOverRoundUpNeverDown();
   TestDegenerateSizesYieldOneScaleUnit();

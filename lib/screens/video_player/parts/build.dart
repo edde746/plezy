@@ -230,7 +230,7 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
           child: Stack(
             children: [
               // Desktop PiP moves video to a separate window. Keep the controls above the placeholder.
-              if (Platform.isMacOS || Platform.isLinux) const VideoPlayerPipPlaceholder(),
+              if (PlatformDetector.isDesktopOS()) const VideoPlayerPipPlaceholder(),
               Center(
                 child: LayoutBuilder(
                   builder: (context, constraints) {

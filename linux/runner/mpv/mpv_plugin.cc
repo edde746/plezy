@@ -353,7 +353,7 @@ static void apply_pending_rect(MpvPlugin* self) {
   self->video_surface->SetPipParent(parent);
   if (parent) {
     self->video_surface->SetRect(0, 0, self->pip->width() * rect.scale, self->pip->height() * rect.scale, rect.scale);
-    wl_surface_commit(parent);
+    self->pip->RequestCommit();
   } else {
     self->video_surface->SetRect(rect.x, rect.y, rect.width, rect.height, rect.scale);
   }
@@ -1136,8 +1136,8 @@ static void pip_changed(MpvPlugin* self) {
   update_plane_geometry(self);
   if (active != self->pip_active) {
     self->pip_active = active;
-    g_autoptr(FlValue) value = fl_value_new_bool(active);
-    fl_method_channel_invoke_method(self->pip_channel, "onPipChanged", value, nullptr, nullptr, nullptr);
+    g_autoptr(FlValue) value = active ? fl_value_new_int(self->pip->view_id()) : nullptr;
+    fl_method_channel_invoke_method(self->pip_channel, "onPipViewChanged", value, nullptr, nullptr, nullptr);
   }
   // A compositor may deny entry by closing before the first configure.
   if (self->pending_pip_entry) {
@@ -1149,25 +1149,21 @@ static void pip_changed(MpvPlugin* self) {
 static void handle_pip_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto* self = MPV_PLUGIN(data);
   const char* method = fl_method_call_get_name(call);
+  auto integer_arg = [call](const char* key) {
+    FlValue* args = fl_method_call_get_args(call);
+    if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return 0;
+    FlValue* value = fl_value_lookup_string(args, key);
+    return value && fl_value_get_type(value) == FL_VALUE_TYPE_INT ? static_cast<int>(fl_value_get_int(value)) : 0;
+  };
   if (g_str_equal(method, "isSupported")) {
     g_autoptr(FlValue) supported = fl_value_new_bool(self->pip->supported());
     fl_method_call_respond_success(call, supported, nullptr);
-  } else if (g_str_equal(method, "updateControls")) {
-    FlValue* args = fl_method_call_get_args(call);
-    auto flag = [args](const char* name) { return fl_value_get_bool(fl_value_lookup_string(args, name)); };
-    self->pip->UpdateControls(
-        flag("playing"), flag("canControl"), flag("canSeek"),
-        fl_value_get_float(fl_value_lookup_string(args, "volume")));
+  } else if (g_str_equal(method, "beginDrag")) {
+    self->pip->BeginDrag(integer_arg("x"), integer_arg("y"));
     fl_method_call_respond_success(call, nullptr, nullptr);
   } else if (g_str_equal(method, "enter")) {
-    FlValue* args = fl_method_call_get_args(call);
-    auto dimension = [args](const char* key) {
-      FlValue* value = fl_value_lookup_string(args, key);
-      return value && fl_value_get_type(value) == FL_VALUE_TYPE_INT ? static_cast<int>(fl_value_get_int(value)) : 0;
-    };
     if (self->video_surface && self->has_pending_rect &&
-        self->pip->Open(
-            GTK_WIDGET(fl_plugin_registrar_get_view(self->registrar)), dimension("width"), dimension("height"))) {
+        self->pip->Open(fl_plugin_registrar_get_view(self->registrar), integer_arg("width"), integer_arg("height"))) {
       self->pending_pip_entry = FL_METHOD_CALL(g_object_ref(call));
     } else {
       respond_pip_entry(call, false);
@@ -1195,12 +1191,7 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
   fl_method_channel_set_method_call_handler(self->method_channel, mpv_plugin_handle_method_call, self, nullptr);
 
   if (!audio_only) {
-    self->pip = std::make_unique<mpv::WaylandPip>(
-        gdk_display_get_default(), [self]() { pip_changed(self); },
-        [self](const char* action, double value) {
-          g_autoptr(FlValue) argument = fl_value_new_float(value);
-          fl_method_channel_invoke_method(self->pip_channel, action, argument, nullptr, nullptr, nullptr);
-        });
+    self->pip = std::make_unique<mpv::WaylandPip>(gdk_display_get_default(), [self]() { pip_changed(self); });
     self->pip_channel =
         fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar), "com.plezy/pip", FL_METHOD_CODEC(codec));
     fl_method_channel_set_method_call_handler(self->pip_channel, handle_pip_call, self, nullptr);

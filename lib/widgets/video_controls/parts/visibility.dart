@@ -68,7 +68,6 @@ extension _PlexVideoControlsVisibilityMethods on _PlexVideoControlsState {
   void _listenToPlayingState() {
     _playingSubscription = widget.player.streams.playing.listen((isPlaying) {
       widget.chromeController.setPlaying(isPlaying);
-      _syncPipControls();
     });
   }
 
@@ -192,10 +191,6 @@ extension _PlexVideoControlsVisibilityMethods on _PlexVideoControlsState {
   }
 
   Future<void> _checkPipSupport() async {
-    if (!PlatformDetector.supportsPictureInPicture()) {
-      return;
-    }
-
     try {
       final supported = await PipService.isSupported();
       if (mounted) {
