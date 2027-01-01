@@ -8,6 +8,7 @@ add_executable(${BINARY_NAME}
   "mpv/mpv_plugin.cc"
   "mpv/plane_render_executor.cc"
   "mpv/wayland_video_surface.cc"
+  "mpv/wayland_pip.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -50,7 +51,14 @@ pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)
 #   wayland-scanner client-header "$xml" linux/runner/wayland/color-management-v1-client-protocol.h
 #   wayland-scanner private-code  "$xml" linux/runner/wayland/color-management-v1-protocol.c
 enable_language(C)
-add_library(wayland_protocols STATIC "wayland/color-management-v1-protocol.c")
+# Generated with the same commands using wayland-scanner 1.26.0:
+# wayland-protocols 1.31 stable/xdg-shell/xdg-shell.xml (bind v1)
+# KDE/kwin 542171f7 src/wayland/protocols/xx-pip-v1.xml (experimental)
+add_library(wayland_protocols STATIC
+  "wayland/color-management-v1-protocol.c"
+  "wayland/xdg-shell-protocol.c"
+  "wayland/xx-pip-v1-protocol.c"
+)
 target_include_directories(wayland_protocols PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/wayland")
 target_link_libraries(wayland_protocols PUBLIC PkgConfig::WAYLAND_CLIENT)
 target_compile_options(wayland_protocols PRIVATE -w)

@@ -1199,6 +1199,7 @@ void WaylandVideoSurface::Destroy() {
   hdr_active_ = false;
   metadata_ = HdrMetadata();
   depth_bits_ = 8;
+  pip_parent_ = nullptr;
   if (subsurface_ != nullptr) {
     wl_subsurface_destroy(subsurface_);
     subsurface_ = nullptr;
@@ -1236,7 +1237,22 @@ void WaylandVideoSurface::Destroy() {
   consecutive_frame_acks_missed_ = 0;
 }
 
+void WaylandVideoSurface::SetPipParent(wl_surface* parent) {
+  if (parent == pip_parent_) return;
+  wl_surface* target = parent ? parent : ParentSurface(view_);
+  if (!target) return;
+  DetachBuffer();
+  wl_subsurface_destroy(subsurface_);
+  pip_parent_ = parent;
+  subsurface_ = wl_subcompositor_get_subsurface(subcompositor_, surface_, target);
+  if (!parent) wl_subsurface_place_below(subsurface_, target);
+  wl_subsurface_set_desync(subsurface_);
+  // Force SetRect to apply position and stacking even for equal-sized windows.
+  width_ = 0;
+}
+
 void WaylandVideoSurface::RequestParentCommit() {
+  if (pip_parent_) return;
   // Subsurface position and stacking are double-buffered *parent* state: they
   // only land when the parent surface commits. Asking the view to redraw is the
   // one way to make GTK do that without reaching into its pending state.
@@ -1278,7 +1294,7 @@ void WaylandVideoSurface::SetRect(int32_t x, int32_t y, int32_t width, int32_t h
   // necessarily changing.
   int32_t view_x = 0;
   int32_t view_y = 0;
-  if (view_ != nullptr) {
+  if (!pip_parent_ && view_ != nullptr) {
     GtkWidget* toplevel = gtk_widget_get_toplevel(view_);
     gint offset_x = 0;
     gint offset_y = 0;

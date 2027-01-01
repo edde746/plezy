@@ -57,10 +57,7 @@ AndroidTvFeatureDetection detectAndroidTvFromSystemFeatures(Iterable<String> fea
 /// factors have no windowed surface to float into.
 ///
 /// [hostSupportsPictureInPicture] is injected rather than read from [Platform]
-/// so the form-factor vetoes stay observable on hosts that never support PiP:
-/// on the Linux and Windows CI runners every [Platform] branch of the real gate
-/// is false and unmockable, which would otherwise make the vetoes vacuous
-/// exactly where the release is gated.
+/// so the form-factor vetoes stay testable even on hosts without PiP.
 bool pictureInPictureAllowed({
   required bool hostSupportsPictureInPicture,
   required bool isAppleTv,
@@ -341,12 +338,15 @@ class PlatformDetector {
         (Platform.isAndroid && isTV());
   }
 
+  /// Linux still needs the runtime compositor check in PipService.isSupported.
   static bool supportsPictureInPicture() => pictureInPictureAllowed(
-    hostSupportsPictureInPicture: Platform.isAndroid || Platform.isIOS || Platform.isMacOS,
+    hostSupportsPictureInPicture: Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux,
     isAppleTv: isAppleTV(),
     isTv: isTV(),
     isAutomotive: isAutomotive(),
   );
+
+  static bool supportsAutoPictureInPicture() => !Platform.isLinux && supportsPictureInPicture();
 
   /// Detects if the device is likely a tablet based on screen size
   /// Uses diagonal screen size to determine if device is a tablet

@@ -247,9 +247,20 @@ void TestNonPositiveScaleIsTreatedAsOne() {
   EXPECT(mpv::PlaneSurfacePosition(-641, -4, 7) == -634);
 }
 
+void TestPipSize() {
+  EXPECT(mpv::PipSize(16.0 / 9, 0, 0, 0, 0) == std::make_pair(480, 270));
+  EXPECT(mpv::PipSize(0.5, 0, 0, 0, 0) == std::make_pair(180, 360));
+  EXPECT(mpv::PipSize(2, 800, 600, 320, 200) == std::make_pair(320, 160));
+  EXPECT(mpv::PipSize(2, 800, 600, 640, 100) == std::make_pair(200, 100));
+  EXPECT(mpv::PipSize(2, 0, 400, 0, 0) == std::make_pair(800, 400));
+  EXPECT(mpv::PipSize(2, 900, 0, 0, 0) == std::make_pair(900, 450));
+  EXPECT(mpv::PipSize(10000, 1, 1, 0, 0) == std::make_pair(1, 1));
+}
+
 }  // namespace
 
 int main() {
+  TestPipSize();
   TestExactMultiplesAreUnchanged();
   TestSizesOnePixelOverRoundUpNeverDown();
   TestDegenerateSizesYieldOneScaleUnit();

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +115,11 @@ void main() {
       expect(detection.isAutomotive, isFalse);
     });
   });
+
+  test('Linux can request manual PiP without exposing auto PiP', () {
+    expect(PlatformDetector.supportsPictureInPicture(), isTrue);
+    expect(PlatformDetector.supportsAutoPictureInPicture(), isFalse);
+  }, skip: !Platform.isLinux);
 
   group('pictureInPictureAllowed', () {
     bool allowed({bool host = true, bool appleTv = false, bool tv = false, bool automotive = false}) =>

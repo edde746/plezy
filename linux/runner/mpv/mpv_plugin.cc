@@ -9,8 +9,10 @@
 #include <optional>
 
 #include "plane_render_executor.h"
+#include "wayland_pip.h"
 #include "wayland_video_surface.h"
 
+using PipPtr = std::unique_ptr<mpv::WaylandPip>;
 using PlayerPtr = std::unique_ptr<mpv::MpvPlayer>;
 using VideoSurfacePtr = std::unique_ptr<mpv::WaylandVideoSurface>;
 using ExecutorPtr = std::unique_ptr<mpv::PlaneRenderExecutor>;
@@ -36,6 +38,10 @@ struct _MpvPlugin {
   FlPluginRegistrar* registrar;
   FlMethodChannel* method_channel;
   FlEventChannel* event_channel;
+  FlMethodChannel* pip_channel;
+  FlMethodCall* pending_pip_entry;
+  PipPtr pip;
+  gboolean pip_active;
 
   PlayerPtr player;
   // The native Wayland plane every video instance renders into. Non-null once
@@ -303,6 +309,7 @@ static void release_video_resources(MpvPlugin* self) {
     self->video_surface->Destroy();
     self->video_surface.reset();
   }
+  if (self->pip) self->pip->Close();
   self->initialized = FALSE;
   self->visible = FALSE;
   self->plane_needs_render = FALSE;
@@ -342,7 +349,14 @@ static void release_video_resources(MpvPlugin* self) {
 static void apply_pending_rect(MpvPlugin* self) {
   if (!self->has_pending_rect || self->video_surface == nullptr) return;
   const auto& rect = self->pending_rect;
-  self->video_surface->SetRect(rect.x, rect.y, rect.width, rect.height, rect.scale);
+  wl_surface* parent = self->pip ? self->pip->parent() : nullptr;
+  self->video_surface->SetPipParent(parent);
+  if (parent) {
+    self->video_surface->SetRect(0, 0, self->pip->width() * rect.scale, self->pip->height() * rect.scale, rect.scale);
+    wl_surface_commit(parent);
+  } else {
+    self->video_surface->SetRect(rect.x, rect.y, rect.width, rect.height, rect.scale);
+  }
 }
 
 // Runs |job| on the plane render thread and |completion| back on the main
@@ -466,6 +480,7 @@ static void render_video_plane(MpvPlugin* self, gboolean force) {
         if (self->rect_apply_deferred) {
           self->rect_apply_deferred = FALSE;
           apply_pending_rect(self);
+          self->plane_needs_render = TRUE;
         }
         if (self->hdr_start_deferred) {
           self->hdr_start_deferred = FALSE;
@@ -1050,6 +1065,8 @@ static gboolean start_video_plane(MpvPlugin* self, FlView* view, std::string* er
 static void mpv_plugin_dispose(GObject* object) {
   MpvPlugin* self = MPV_PLUGIN(object);
   release_video_resources(self);
+  self->pip.reset();
+  g_clear_object(&self->pip_channel);
   g_clear_object(&self->method_channel);
   g_clear_object(&self->event_channel);
   g_clear_object(&self->registrar);
@@ -1067,6 +1084,7 @@ static void mpv_plugin_dispose(GObject* object) {
 // dereferences null.
 static void mpv_plugin_finalize(GObject* object) {
   MpvPlugin* self = MPV_PLUGIN(object);
+  self->pip.~PipPtr();
   self->hdr_queue.~HdrQueue();
   self->render_executor.~ExecutorPtr();
   self->video_surface.~VideoSurfacePtr();
@@ -1083,6 +1101,7 @@ static void mpv_plugin_init(MpvPlugin* self) {
   new (&self->player) PlayerPtr();
   new (&self->video_surface) VideoSurfacePtr();
   new (&self->hdr_queue) HdrQueue();
+  new (&self->pip) PipPtr();
   // Its default member initialisers make it non-trivially-default-constructible,
   // so the zeroed storage is not yet an object even though every field is scalar.
   // Trivially destructible, so finalize has nothing to undo.
@@ -1091,6 +1110,67 @@ static void mpv_plugin_init(MpvPlugin* self) {
   self->initialized = FALSE;
   self->audio_only = FALSE;
   self->generation = 0;
+}
+
+static void respond_pip_entry(FlMethodCall* call, bool success) {
+  g_autoptr(FlValue) result = fl_value_new_map();
+  fl_value_set_string_take(result, "success", fl_value_new_bool(success));
+  if (!success) fl_value_set_string_take(result, "errorCode", fl_value_new_string("pip_prepare_failed"));
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
+// Reparenting and wl_egl_window_resize must both wait for the worker's
+// swap. Force a redraw even when playback is paused.
+static void update_plane_geometry(MpvPlugin* self) {
+  if (!self->video_surface) return;
+  if (self->render_in_flight) {
+    self->rect_apply_deferred = TRUE;
+    return;
+  }
+  apply_pending_rect(self);
+  render_video_plane(self, TRUE);
+}
+
+static void pip_changed(MpvPlugin* self) {
+  const bool active = self->pip->parent() != nullptr;
+  update_plane_geometry(self);
+  if (active != self->pip_active) {
+    self->pip_active = active;
+    g_autoptr(FlValue) value = fl_value_new_bool(active);
+    fl_method_channel_invoke_method(self->pip_channel, "onPipChanged", value, nullptr, nullptr, nullptr);
+  }
+  // A compositor may deny entry by closing before the first configure.
+  if (self->pending_pip_entry) {
+    respond_pip_entry(self->pending_pip_entry, active);
+    g_clear_object(&self->pending_pip_entry);
+  }
+}
+
+static void handle_pip_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  auto* self = MPV_PLUGIN(data);
+  const char* method = fl_method_call_get_name(call);
+  if (g_str_equal(method, "isSupported")) {
+    g_autoptr(FlValue) supported = fl_value_new_bool(self->pip->supported());
+    fl_method_call_respond_success(call, supported, nullptr);
+  } else if (g_str_equal(method, "enter")) {
+    FlValue* args = fl_method_call_get_args(call);
+    auto dimension = [args](const char* key) {
+      FlValue* value = fl_value_lookup_string(args, key);
+      return value && fl_value_get_type(value) == FL_VALUE_TYPE_INT ? static_cast<int>(fl_value_get_int(value)) : 0;
+    };
+    if (self->video_surface && self->has_pending_rect &&
+        self->pip->Open(
+            GTK_WIDGET(fl_plugin_registrar_get_view(self->registrar)), dimension("width"), dimension("height"))) {
+      self->pending_pip_entry = FL_METHOD_CALL(g_object_ref(call));
+    } else {
+      respond_pip_entry(call, false);
+    }
+  } else if (g_str_equal(method, "exit")) {
+    self->pip->Close();
+    fl_method_call_respond_success(call, nullptr, nullptr);
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+  }
 }
 
 MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_name, gboolean audio_only) {
@@ -1106,6 +1186,13 @@ MpvPlugin* mpv_plugin_new(FlPluginRegistrar* registrar, const gchar* channel_nam
       fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar), channel_name, FL_METHOD_CODEC(codec));
 
   fl_method_channel_set_method_call_handler(self->method_channel, mpv_plugin_handle_method_call, self, nullptr);
+
+  if (!audio_only) {
+    self->pip = std::make_unique<mpv::WaylandPip>(gdk_display_get_default(), [self]() { pip_changed(self); });
+    self->pip_channel =
+        fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar), "com.plezy/pip", FL_METHOD_CODEC(codec));
+    fl_method_channel_set_method_call_handler(self->pip_channel, handle_pip_call, self, nullptr);
+  }
 
   g_autofree gchar* event_channel_name = g_strconcat(channel_name, "/events", nullptr);
   self->event_channel =
@@ -1559,20 +1646,7 @@ static void mpv_plugin_handle_method_call(FlMethodChannel* channel, FlMethodCall
         self->pending_rect.height = static_cast<int32_t>(height);
         self->pending_rect.scale = scale;
         self->has_pending_rect = TRUE;
-        if (self->video_surface) {
-          if (self->render_in_flight) {
-            // wl_egl_window_resize must not race the in-flight swap; the
-            // render completion applies the rect. The sticky flag makes it
-            // re-render at the new size, exactly like the immediate path.
-            self->rect_apply_deferred = TRUE;
-            self->plane_needs_render = TRUE;
-          } else {
-            apply_pending_rect(self);
-            // Re-render at the new size straight away; waiting for the next mpv
-            // frame would leave a stale buffer stretched across the new rect.
-            render_video_plane(self, TRUE);
-          }
-        }
+        update_plane_geometry(self);
         response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
       }
     }

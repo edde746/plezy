@@ -455,11 +455,11 @@ class _AppLocalePref extends Pref<AppLocale> {
 class _AutoPipPref extends Pref<bool> {
   const _AutoPipPref() : super('auto_pip');
   @override
-  bool get resolvedDefault => PlatformDetector.supportsPictureInPicture() && !Platform.isMacOS;
+  bool get resolvedDefault => PlatformDetector.supportsAutoPictureInPicture() && !Platform.isMacOS;
 
   @override
   bool readFrom(BaseSharedPreferencesService svc) {
-    if (!PlatformDetector.supportsPictureInPicture()) return false;
+    if (!PlatformDetector.supportsAutoPictureInPicture()) return false;
     return svc.readNullableBool(key) ?? resolvedDefault;
   }
 

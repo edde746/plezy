@@ -1215,11 +1215,11 @@ class _PlexVideoControlsState extends State<PlexVideoControls>
     // behind a fully transparent widget.
     final performanceOverlayVisible = !_autoHidePerformanceOverlay || _showControls;
 
-    // Hide ALL controls when in PiP mode (except macOS where main window stays visible)
+    // Desktop PiP keeps playback controls in the main window.
     return ValueListenableBuilder<bool>(
       valueListenable: _pipService.isPipActive,
       builder: (context, isInPip, _) {
-        if (isInPip && !Platform.isMacOS) return const SizedBox.shrink();
+        if (isInPip && !PlatformDetector.isDesktopOS()) return const SizedBox.shrink();
         return Focus(
           focusNode: _focusNode,
           autofocus: true,

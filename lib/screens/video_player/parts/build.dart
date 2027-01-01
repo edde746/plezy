@@ -229,9 +229,8 @@ extension _VideoPlayerBuildMethods on VideoPlayerScreenState {
           hideOnExit: hideChromeOnMouseExit,
           child: Stack(
             children: [
-              // macOS PiP placeholder — video is in PiP window, show background with icon
-              // Placed before Video so controls render on top
-              if (Platform.isMacOS) const VideoPlayerMacPipPlaceholder(),
+              // Desktop PiP moves video to a separate window. Keep the controls above the placeholder.
+              if (Platform.isMacOS || Platform.isLinux) const VideoPlayerPipPlaceholder(),
               Center(
                 child: LayoutBuilder(
                   builder: (context, constraints) {

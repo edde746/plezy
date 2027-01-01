@@ -201,7 +201,7 @@ sudo moss pad plezy
 [^hdr]: In-app HDR toggle on Windows, macOS, iOS, tvOS, and Linux — Linux needs a colour-managed Wayland compositor. Dolby Vision on Android, macOS, and Apple TV.
 [^pass]: Desktop, Android TV, and Apple TV.
 [^mpv]: Requires the mpv player backend — Android defaults to ExoPlayer. Not applied to Dolby Vision on Apple platforms.
-[^pip]: Android, iOS, and macOS — not on Android TV or Apple TV.
+[^pip]: Android, iOS, macOS, and Linux (excluding Android TV and Apple TV). Linux requires a Wayland compositor advertising the experimental `xx_pip_shell_v1` protocol, such as KWin with PiP enabled. Use the player's PiP button to enter or return. Drag the floating window to move it, drag its edges to resize it, or right-click to return.
 [^rrm]: Windows, Android, and tvOS.
 [^android]: Progress sync on Android.
 [^lyrics]: Where your server provides lyrics.

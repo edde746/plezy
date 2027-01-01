@@ -1,8 +1,11 @@
 #ifndef PLEZY_LINUX_MPV_PLANE_GEOMETRY_H_
 #define PLEZY_LINUX_MPV_PLANE_GEOMETRY_H_
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
 
 // How large the video plane's buffer is and where its subsurface sits, given
 // the rect Flutter cut out for it and the output's buffer scale.
@@ -16,6 +19,22 @@
 // dependencies, every one of them inline.
 
 namespace mpv {
+
+// Configure sizes are hints, but exceeding either compositor bound is a
+// protocol error. Limit the backing allocation even when no bounds are sent.
+inline std::pair<int, int> PipSize(double aspect, int width, int height, int max_width, int max_height) {
+  if (width <= 0 && height <= 0) {
+    width = 480;
+    height = 360;
+  }
+  const auto limit = [](int hint, int bound) {
+    return std::min({hint > 0 ? hint : 4096, bound > 0 ? bound : 4096, 4096});
+  };
+  const int w = limit(width, max_width);
+  const int h = limit(height, max_height);
+  if (aspect * h > w) return {w, std::max(1, static_cast<int>(std::round(w / aspect)))};
+  return {std::max(1, static_cast<int>(std::round(h * aspect))), h};
+}
 
 // The buffer scale to actually divide and round by. Scale arrives as an int32
 // cast of an unvalidated channel argument, and anything below 1 is not a scale:

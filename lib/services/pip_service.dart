@@ -7,15 +7,13 @@ import 'package:plezy/i18n/strings.g.dart';
 class PipService {
   static const MethodChannel _channel = MethodChannel('com.plezy/pip');
 
-  /// PiP is only implemented natively on Android, iOS, and macOS.
-  static bool get _isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  static bool get _isAvailable => Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isLinux;
 
   static final PipService _instance = PipService._internal();
   factory PipService() => _instance;
 
   PipService._internal() {
     if (!_isAvailable) return;
-    // Listen for callbacks from native Android
     _channel.setMethodCallHandler(_handleMethodCall);
   }
 
@@ -44,7 +42,7 @@ class PipService {
 
   /// Tell the native side whether auto-PiP is ready and the current video dimensions
   static Future<void> setAutoPipReady({required bool ready, int? width, int? height}) async {
-    if (!_isAvailable) return;
+    if (!_isAvailable || Platform.isLinux) return;
     await _channel.invokeMethod('setAutoPipReady', {'ready': ready, 'width': width, 'height': height});
   }
 
