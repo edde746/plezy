@@ -53,6 +53,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -62,6 +63,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -70,6 +72,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
 import kotlinx.io.files.FileSystem
 import kotlinx.serialization.json.Json
@@ -112,6 +115,7 @@ class DownloadManagerService internal constructor(
     private val queueProcessorOverride: (suspend (MediaBackend) -> Unit)? = null,
     private val nativeRecoveryOverride: (suspend () -> Unit)? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val completionWait: Duration = DEFAULT_COMPLETION_WAIT,
 ) {
     private val scope = parentScope.childScope()
     private val files = LocalFiles(fileSystem, io)
@@ -160,16 +164,18 @@ class DownloadManagerService internal constructor(
     /** The task of each download that waits for its server ([waitsForServer]): the row reads downloading, its reports queued. */
     private val waitingForServer = mutableMapOf<String, String>()
 
-    /** The running supplementary downloads: cancelling or deleting their download ends them first. */
-    private val supplementaryDownloads = mutableMapOf<String, Deferred<Pair<Boolean, Boolean>>>()
+    /** Each download's running check of its file or supplementary downloads: cancelling or deleting it ends them first. */
+    private val endableWork = mutableMapOf<String, Deferred<*>>()
     private var offlineSource: OfflineModeSource? = null
     private var downloaderInitialized = false
     private var loggedUnsupported = false
 
-    // Keys being paused, cancelled, or completing: the downloader's reports for them are held off meanwhile.
+    // Keys being paused or cancelled: the downloader's reports for them are held off meanwhile.
     private val pausingKeys = mutableSetOf<String>()
     private val cancellingKeys = mutableSetOf<String>()
-    private val completingKeys = mutableSetOf<String>()
+
+    /** The downloads whose finished file is being handled: cancelling or deleting one waits for that to end. */
+    private val completions = mutableMapOf<String, CompletableJob>()
 
     private var isProcessingQueue = false
     private var queueRerunRequested = false
@@ -371,7 +377,7 @@ class DownloadManagerService internal constructor(
 
             CrashCapture.breadcrumb(Breadcrumb(BREADCRUMBS, "Scanning for orphaned downloads"))
             for (key in database.getAllDownloads().filter { it.downloadStatus == DOWNLOADING }.map { it.global_key }) {
-                if (key in completingKeys) continue
+                if (key in completions) continue
                 // Read anew: a report handled meanwhile may have moved it on.
                 val item = database.getDownloadedMedia(key)?.takeIf { it.downloadStatus == DOWNLOADING } ?: continue
                 // Every file stored, post-processing interrupted: the queue row keeps the supplementary intent.
@@ -1356,7 +1362,7 @@ class DownloadManagerService internal constructor(
      * stops the download's timers and context and returns its row.
      */
     private suspend fun claimTerminalEvent(globalKey: String, taskId: String, event: String): Downloaded_media? {
-        if (globalKey in cancellingKeys || globalKey in completingKeys) {
+        if (globalKey in cancellingKeys || globalKey in completions) {
             Log.d(TAG) { "Ignoring $event for $globalKey: cancellation or completion in progress" }
             return null
         }
@@ -1550,8 +1556,9 @@ class DownloadManagerService internal constructor(
     private suspend fun onDownloadComplete(globalKey: String, task: DownloadTask) {
         consecutiveQueueFailures = 0
         // The downloader can replay a completion.
-        if (globalKey in completingKeys) return
-        completingKeys += globalKey
+        if (globalKey in completions) return
+        val completion = Job()
+        completions[globalKey] = completion
         var nextPart: Int? = null
         var nextPartContext: DownloadContext? = null
         try {
@@ -1566,10 +1573,8 @@ class DownloadManagerService internal constructor(
 
             if (!existingCheck.transcodeQuality.isOriginal) {
                 val runtimeMs = ctx?.resolution?.transcode?.durationMs ?: metadata.metadataFor(globalKey)?.durationMs
-                val size = verifiedTranscodeSize(storedPath, runtimeMs)
-                if (size == null) {
-                    // A cancellation takes the file away while it is read.
-                    if (isCancelledOrDeleted(globalKey)) return
+                val size = endable(globalKey) { verifiedTranscodeSize(storedPath, runtimeMs) } ?: return
+                if (size == 0L) {
                     discardIncompleteTranscode(globalKey, storedPath, existingCheck)
                     return
                 }
@@ -1645,7 +1650,8 @@ class DownloadManagerService internal constructor(
             transitionStatus(globalKey, FAILED, errorMessage = T.downloads.errorPostProcessing(reason))
             database.removeFromQueue(globalKey)
         } finally {
-            completingKeys -= globalKey
+            completions -= globalKey
+            completion.complete()
             nextPart?.let { continueStackedDownload(globalKey, it, nextPartContext) }
             // The queue moves on, even after an error.
             metadata.clientForDownloadKey(globalKey)?.let { client -> scope.launch { processQueue(client) } }
@@ -1716,18 +1722,30 @@ class DownloadManagerService internal constructor(
         partPaths: List<String?>,
         preresolvedSubtitles: List<List<DownloadSubtitleSpec>>? = null,
     ): Pair<Boolean, Boolean>? {
-        if (isCancelledOrDeleted(globalKey) || globalKey in cancellingKeys) return null
-        val work = scope.async {
+        return endable(globalKey) {
             fetchSupplementaryFiles(globalKey, item, client, isRepair, downloadArtwork, downloadSubtitles, record, partPaths, preresolvedSubtitles)
         }
-        supplementaryDownloads[globalKey] = work
-        return try {
-            work.await()
-        } catch (e: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            null
+    }
+
+    /** What [block] returns; null when [globalKey] is cancelled or deleted, which ends [block] ([withCancellation]). */
+    private suspend fun <T> endable(globalKey: String, block: suspend () -> T): T? {
+        if (isCancelledOrDeleted(globalKey) || globalKey in cancellingKeys) return null
+        var work: Deferred<T>? = null
+        try {
+            // Its own scope: a file [block] has open is closed before this returns, however it ends.
+            return coroutineScope {
+                val running = async { block() }
+                work = running
+                endableWork[globalKey] = running
+                try {
+                    running.await()
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            }
         } finally {
-            if (supplementaryDownloads[globalKey] === work) supplementaryDownloads -= globalKey
+            if (endableWork[globalKey] === work) endableWork -= globalKey
         }
     }
 
@@ -2130,19 +2148,25 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task, ending its
-     * supplementary downloads (no file lands behind a deletion) and discarding what its failed tasks kept and the file
-     * a completed one wrote that the row doesn't store yet.
+     * Runs [body] with [globalKey] marked cancelling, after ending its supplementary downloads (no file lands behind a
+     * deletion) and its completion, detaching and cancelling the row's task and discarding what its failed tasks kept and the file
+     * a completed one wrote that the row doesn't store yet. A completion that doesn't end fails it before it changed
+     * anything, so another try can follow.
      */
     private suspend fun withCancellation(globalKey: String, reason: String, body: suspend () -> Unit) {
         cancellingKeys += globalKey
         try {
+            // A completion under way holds its file open, and can still store a failure and plan a retry.
+            withTimeoutOrNull(completionWait) {
+                endableWork[globalKey]?.cancelAndJoin()
+                completions[globalKey]?.join()
+                Unit
+            } ?: throw IllegalStateException("The completion of $globalKey didn't end")
             cancelDownloadTimers(globalKey)
             val taskId = database.getBgTaskId(globalKey)
             stopServerTranscode(globalKey, taskId)
             database.updateBgTaskId(globalKey, null)
             cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = reason)
-            supplementaryDownloads[globalKey]?.cancelAndJoin()
             discardFailedTasks(globalKey, failedTasks(globalKey))
             if (taskId != null) discardUnrecordedFile(globalKey, taskId)
             pendingDownloadContext.remove(globalKey)
@@ -2254,7 +2278,6 @@ class DownloadManagerService internal constructor(
         pendingDownloadContext.clear()
         storedPartBytes.clear()
         waitingForServer.clear()
-        completingKeys.clear()
         pausingKeys.clear()
         cancellingKeys.clear()
     }
@@ -2281,25 +2304,25 @@ class DownloadManagerService internal constructor(
 
     /**
      * The size of the transcoded file at [storedPath] when it is whole: an MPEG transport stream whose timestamps span
-     * the item's [runtimeMs] ([TransportStreamSpan.covers]; any span when the runtime is unknown). Null when the server's
+     * the item's [runtimeMs] ([TransportStreamSpan.covers]; any span when the runtime is unknown). 0 when the server's
      * transcode ended early or the file can't be read.
      */
-    private suspend fun verifiedTranscodeSize(storedPath: String, runtimeMs: Long?): Long? {
+    private suspend fun verifiedTranscodeSize(storedPath: String, runtimeMs: Long?): Long {
         val saf = storage.isSafUri(storedPath)
         val path = if (saf) storedPath else storage.ensureAbsolutePath(storedPath)
         val measured = try {
-            val size = if (saf) safStorage.size(path) ?: return null else files.size(path)
+            val size = if (saf) safStorage.size(path) ?: return 0 else files.size(path)
             size to TransportStreamSpan.measure(size) { offset, length -> if (saf) safStorage.read(path, offset, length) else files.read(path, offset, length) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Could not read a transcoded download" }
-            return null
+            return 0
         }
         val (size, span) = measured
         val complete = span != null && (runtimeMs == null || TransportStreamSpan.covers(span, runtimeMs))
         Log.i(TAG) { "Transcoded download of $size bytes spans ${span ?: "no timestamps"} (runtime ${runtimeMs ?: "unknown"} ms): ${if (complete) "whole" else "cut short"}" }
-        return size.takeIf { complete }
+        return if (complete) size else 0
     }
 
     /**
@@ -2331,6 +2354,9 @@ class DownloadManagerService internal constructor(
         private const val EVENT_BUFFER = 256
         private const val CAPACITY_UNKNOWN = "download storage capacity could not be determined"
         internal val DEFAULT_AUTO_RETRY_DELAY: Duration = 30.seconds
+
+        /** How long a cancellation waits for a completion to end before it fails: the storage may have stopped answering. */
+        internal val DEFAULT_COMPLETION_WAIT: Duration = 10.seconds
         private val PROGRESS_WRITE_INTERVAL: Duration = 2.seconds
         private val RESTARTABLE = setOf(QUEUED, DOWNLOADING, PAUSED)
 

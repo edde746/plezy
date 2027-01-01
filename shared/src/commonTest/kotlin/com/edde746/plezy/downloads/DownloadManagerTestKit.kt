@@ -345,9 +345,10 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
         queueProcessorOverride: (suspend (MediaBackend) -> Unit)? = null,
         nativeRecoveryOverride: (suspend () -> Unit)? = null,
         timeSource: TimeSource = TimeSource.Monotonic,
+        completionWait: Duration = DownloadManagerService.DEFAULT_COMPLETION_WAIT,
     ): DownloadManagerService {
         (downloader as? FakeNativeDownloader)?.bases?.set(storage.baseDirectory, storage.baseAppDirectoryPath())
-        return build(clientResolver, downloader, safStorage, http, locationStore, autoRetryDelay, queueProcessorOverride, nativeRecoveryOverride, timeSource)
+        return build(clientResolver, downloader, safStorage, http, locationStore, autoRetryDelay, queueProcessorOverride, nativeRecoveryOverride, timeSource, completionWait)
     }
 
     private fun build(
@@ -360,6 +361,7 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
         queueProcessorOverride: (suspend (MediaBackend) -> Unit)?,
         nativeRecoveryOverride: (suspend () -> Unit)?,
         timeSource: TimeSource,
+        completionWait: Duration,
     ): DownloadManagerService = DownloadManagerService(
         database = data.downloadLibrary,
         storage = storage,
@@ -379,6 +381,7 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
         queueProcessorOverride = queueProcessorOverride,
         nativeRecoveryOverride = nativeRecoveryOverride,
         timeSource = timeSource,
+        completionWait = completionWait,
     ).also { managers += it }
 
     /**

@@ -2,6 +2,7 @@ package com.edde746.plezy.downloads
 
 import com.edde746.plezy.log.Log
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
 import kotlinx.io.IOException
@@ -27,7 +28,14 @@ internal class LocalFiles(private val fileSystem: FileSystem, private val io: Co
     /** Up to [length] bytes of the file from [offset] (fewer at its end); throws when it can't be read. */
     suspend fun read(path: String, offset: Long, length: Int): ByteArray = withContext(io) {
         fileSystem.source(Path(path)).buffered().use { source ->
-            source.skip(offset)
+            // Skipping reads the bytes: between steps a cancelled read ends.
+            var left = offset
+            while (left > 0) {
+                ensureActive()
+                val step = minOf(left, SKIP_STEP)
+                source.skip(step)
+                left -= step
+            }
             val buffer = Buffer()
             while (buffer.size < length) {
                 if (source.readAtMostTo(buffer, length - buffer.size) < 0) break
@@ -82,5 +90,6 @@ internal class LocalFiles(private val fileSystem: FileSystem, private val io: Co
 
     private companion object {
         const val TAG = "DownloadFiles"
+        const val SKIP_STEP = 1024L * 1024
     }
 }

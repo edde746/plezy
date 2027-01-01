@@ -11,16 +11,24 @@ import com.edde746.plezy.model.MediaChapter
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** Cache-only playback extras per rating key; a network fetch is counted and refused. */
 internal class ChapterExtrasBackend(private val cachedExtras: Map<String, PlaybackExtras>) : FakeMediaBackend("srv", BackendKind.PLEX) {
@@ -412,30 +420,127 @@ class DownloadManagerServiceDeletionTest {
         assertFalse(fake.existsNow(document))
     }
 
-    @Test
-    fun `cancelling a download whose last file is verified leaves it cancelled`() = runTest {
-        val h = newHarness()
-        val task = downloadTask("t1", moved.globalKey, filename = "movie.ts")
-        writeFile(LocalPath.join(h.root.support, task.directory, task.filename), "not a whole transcode")
+    /**
+     * Cancels the movie, by [cancel], as [held] runs for the transcode its finished task wrote, which isn't whole:
+     * [held] goes on once the cancellation is done, or waits for it.
+     */
+    private suspend fun cancelDuring(held: HeldStep, cancel: suspend (DownloadManagerService) -> Unit): Pair<DmsHarness, Boolean> {
+        val h = newHarness(saf = true)
+        val folder = "content://movie-file"
+        val fake = DocumentTreeFake(canonicalRoots = mapOf(folder to DocumentTreeFake.ROOT_URI))
+        val document = fake.addMovieFile(h.storage, moved, "movie.ts")
+        val task = documentTask("t1", moved.globalKey, folder).copy(filename = "movie.ts")
         val downloader = FakeNativeDownloader()
         lateinit var manager: DownloadManagerService
-        var completing = false
-        var cancel: Job? = null
-        manager = h.manager({ _, _ ->
-            if (completing && cancel == null) cancel = h.scope.launch { manager.cancelDownload(moved.globalKey) }
-            null
-        }, downloader)
+        var cancelling: Deferred<Unit>? = null
+        var reading = false
+
+        suspend fun hold() {
+            if (cancelling != null) return
+            val started = h.scope.async { cancel(manager) }.also { cancelling = it }
+            withContext(Dispatchers.Default) { withTimeoutOrNull(1.seconds) { started.join() } }
+        }
+        val saf = object : SafStorageOperations by fake {
+            override suspend fun getChild(parentUri: String, names: List<String>) = SafDocumentFile("$parentUri/${names.single()}", names.single(), isDir = false, length = 0, lastModified = 0)
+
+            override suspend fun size(uri: String): Long = 100_000
+
+            override suspend fun read(uri: String, offset: Long, length: Int): ByteArray {
+                reading = true
+                try {
+                    if (held == HeldStep.READ) hold()
+                    return ByteArray(length)
+                } finally {
+                    reading = false
+                }
+            }
+
+            // As Windows: an open file can't be deleted.
+            override suspend fun delete(uri: String, isDir: Boolean): Boolean {
+                if (reading) return false
+                if (held == HeldStep.DISCARD) hold()
+                return fake.delete(uri, isDir)
+            }
+        }
+        manager = h.manager(downloader = downloader, safStorage = saf)
         h.start(manager, downloader)
         h.data.insertDownload("srv", "movie-1", status = DOWNLOADING, transcodeQuality = TranscodeQualityPreset.P720_4MBPS.storedName)
         h.library.updateBgTaskId(moved.globalKey, "t1")
         downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
 
-        completing = true
         h.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE))
-        assertNotNull(cancel).join()
+        assertNotNull(cancelling).await()
         h.idle()
+        return h to fake.existsNow(document)
+    }
+
+    @Test
+    fun `cancelling a download whose file check hangs fails in time and works once it ended`() = runTest {
+        val h = newHarness(saf = true)
+        val folder = "content://movie-file"
+        val fake = DocumentTreeFake(canonicalRoots = mapOf(folder to DocumentTreeFake.ROOT_URI))
+        val document = fake.addMovieFile(h.storage, moved, "movie.ts")
+        val task = documentTask("t1", moved.globalKey, folder).copy(filename = "movie.ts")
+        val reading = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val saf = object : SafStorageOperations by fake {
+            override suspend fun getChild(parentUri: String, names: List<String>) = SafDocumentFile(document, "movie.ts", isDir = false, length = 0, lastModified = 0)
+
+            override suspend fun size(uri: String): Long = 100_000
+
+            override suspend fun read(uri: String, offset: Long, length: Int): ByteArray = withContext(NonCancellable) {
+                reading.complete(Unit)
+                answer.await()
+                ByteArray(length)
+            }
+        }
+        val downloader = FakeNativeDownloader()
+        val manager = h.manager(downloader = downloader, safStorage = saf, completionWait = 100.milliseconds)
+        h.start(manager, downloader)
+        h.data.insertDownload("srv", "movie-1", status = DOWNLOADING, transcodeQuality = TranscodeQualityPreset.P720_4MBPS.storedName)
+        h.library.updateBgTaskId(moved.globalKey, "t1")
+        downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
+        downloader.callbacks.onStatus(TaskStatusUpdate(task, TaskStatus.COMPLETE))
+        reading.await()
+
+        assertFailsWith<IllegalStateException> { withContext(h.main) { manager.cancelDownload(moved.globalKey) } }
+        answer.complete(Unit)
+        h.idle()
+        val row = assertNotNull(h.library.getDownloadedMedia(moved.globalKey))
+        assertEquals(DOWNLOADING.code to "t1", row.status to row.bg_task_id, "the ended check decided nothing")
+        assertTrue(fake.existsNow(document))
+
+        withContext(h.main) { manager.cancelDownload(moved.globalKey) }
+        assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
+        assertFalse(fake.existsNow(document))
+    }
+
+    private enum class HeldStep { READ, DISCARD }
+
+    @Test
+    fun `cancelling a download while its last file is read leaves it cancelled without the file`() = runTest {
+        val (h, kept) = cancelDuring(HeldStep.READ) { it.cancelDownload(moved.globalKey) }
 
         assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
+        assertFalse(kept)
+    }
+
+    @Test
+    fun `cancelling a download while its incomplete file is discarded leaves it cancelled`() = runTest {
+        val (h, kept) = cancelDuring(HeldStep.DISCARD) { it.cancelDownload(moved.globalKey) }
+
+        assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
+        assertFalse(kept)
+    }
+
+    @Test
+    fun `removing a download while its last file is checked removes it with the file`() = runTest {
+        for (held in HeldStep.entries) {
+            val (h, kept) = cancelDuring(held) { it.cancelAndRemoveDownload(moved.globalKey) }
+
+            assertNull(h.library.getDownloadedMedia(moved.globalKey), "$held")
+            assertFalse(kept, "$held")
+        }
     }
 
     @Test
