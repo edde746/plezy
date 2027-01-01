@@ -1299,22 +1299,28 @@ private struct LoadingOverlay: View {
             ProgressView()
                 .largeSpinner()
                 .tint(Palette.onVideo)
+                .loadingShadow()
             if let text { LoadingText(text: text) }
         }
     }
 }
 
-/// The store's loading text on its glass: under the spinner, or on iOS with the controls up among the messages at the
-/// top (`PlayerOverlay`).
+private extension View {
+    /// The shadow of what shows over the picture with no glass or scrim under it: white still reads on a white one.
+    func loadingShadow() -> some View {
+        shadow(color: .black.opacity(0.7), radius: 2).shadow(color: .black.opacity(0.5), radius: 8)
+    }
+}
+
+/// The store's loading text, plain over the picture: under the spinner, or on iOS with the controls up among the
+/// messages at the top (`PlayerOverlay`).
 private struct LoadingText: View {
     let text: String
 
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .playerGlass(in: Capsule())
+            .loadingShadow()
             .accessibilityIdentifier("player.loading")
     }
 }
