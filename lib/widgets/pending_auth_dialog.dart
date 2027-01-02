@@ -147,36 +147,45 @@ class PendingAuthDialog extends StatelessWidget {
         // code) centered in the remaining space. Both flows fill their column,
         // so neither pane floats in empty space.
         content: wide
-            ? IntrinsicHeight(
-                child: Row(
-                  mainAxisSize: .min,
-                  crossAxisAlignment: .stretch,
-                  children: [
-                    Column(mainAxisSize: .min, mainAxisAlignment: .center, children: [qr]),
-                    const SizedBox(width: 28),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
+            ? Row(
+                mainAxisSize: .min,
+                crossAxisAlignment: .center,
+                children: [
+                  qr,
+                  const SizedBox(width: 28),
+                  // Flexible keeps the column inside AlertDialog's resolved
+                  // width when text is narrower than 320px (e.g. CJK locales)
+                  // or on compact landscape screens. Avoiding IntrinsicHeight
+                  // also lets the column grow naturally past qrSize without
+                  // clipping when a wider title stretches the Row.
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 320, minHeight: qrSize),
                       child: Column(
+                        mainAxisSize: .min,
+                        mainAxisAlignment: .spaceBetween,
                         crossAxisAlignment: .stretch,
                         children: [
                           bodyText,
-                          Expanded(
-                            child: children.isEmpty
-                                ? const SizedBox.shrink()
-                                : Column(mainAxisAlignment: .center, children: children),
+                          if (children.isNotEmpty) Column(mainAxisSize: .min, children: children),
+                          Column(
+                            mainAxisSize: .min,
+                            crossAxisAlignment: .stretch,
+                            children: [
+                              Align(
+                                alignment: .centerLeft,
+                                child: urlChip(textAlign: TextAlign.start),
+                              ),
+                              const SizedBox(height: 12),
+                              if (openButton != null) ...[openButton, const SizedBox(height: 16)],
+                              waitingRow,
+                            ],
                           ),
-                          Align(
-                            alignment: .centerLeft,
-                            child: urlChip(textAlign: TextAlign.start),
-                          ),
-                          const SizedBox(height: 12),
-                          if (openButton != null) ...[openButton, const SizedBox(height: 16)],
-                          waitingRow,
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               )
             : Column(
                 mainAxisSize: .min,
