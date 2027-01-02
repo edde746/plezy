@@ -6,6 +6,8 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
 import com.edde746.plezy.data.downloads.transcodeQuality
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -23,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** An MPEG transport stream of one video PES packet per second, from 0 s to [lastSecond]. */
@@ -81,9 +84,12 @@ class DownloadManagerServiceTranscodeTest {
 
     private class TranscodingBackend(item: MediaItem) : SupplementaryBackend(item, { DownloadResolution("https://example.test/video") }), DownloadTranscoding {
         val stopped = mutableListOf<String>()
+        var resolvedCount = 0
 
-        override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset) =
-            DownloadResolution("https://example.test/stream.ts")
+        override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset): DownloadResolution {
+            resolvedCount++
+            return DownloadResolution("https://example.test/video/:/transcode/universal/start.ts?session=s-$resolvedCount")
+        }
 
         override suspend fun stopDownloadTranscode(downloadUrl: String) {
             stopped += downloadUrl
@@ -159,22 +165,30 @@ class DownloadManagerServiceTranscodeTest {
         assertTrue(client.stopped.isEmpty())
     }
 
-    private suspend fun complete(lastSecond: Int): Path {
+    private suspend fun complete(lastSecond: Int, client: TranscodingBackend? = null): Path {
         seed()
-        val manager = harness.manager(downloader = downloader, queueProcessorOverride = {})
+        val manager = harness.manager(
+            clientResolver = client?.let { c -> { _, _ -> c } } ?: { _, _ -> null },
+            downloader = downloader,
+            queueProcessorOverride = {},
+        )
         val file = Path(downloader.filePath(task))
         SystemFileSystem.createDirectories(file.parent!!)
         SystemFileSystem.sink(file).buffered().use { it.write(transportStream(lastSecond)) }
         started(manager)
+        // Mirror TaskDownloader.taskForId, which stops returning a task once it reaches a final status.
+        downloader.tasks = { emptyList() }
         real { harness.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE)) }
         return file
     }
 
     @Test
     fun aWholeTranscodeCompletesWithItsRealSize() = runTest {
-        val file = complete(lastSecond = 60)
+        val client = TranscodingBackend(item)
+        val file = complete(lastSecond = 60, client = client)
         assertEquals(COMPLETED.code, row().status)
         assertEquals(SystemFileSystem.metadataOrNull(file)!!.size, row().total_bytes)
+        assertEquals(listOf(streamUrl), client.stopped)
     }
 
     @Test
@@ -183,5 +197,59 @@ class DownloadManagerServiceTranscodeTest {
         assertEquals(FAILED.code, row().status)
         assertEquals(T.downloads.errorDownloadFailedWithReason(T.errors.reasonServerError), row().error_message)
         assertFalse(SystemFileSystem.exists(file))
+    }
+
+    @Test
+    fun pausingAndResumingATranscodeStopsTheServerAndRequeuesAFreshSession() = runTest {
+        seed()
+        val client = TranscodingBackend(item)
+        val resumedIds = mutableListOf<String>()
+        downloader.pauseHandler = { true }
+        downloader.resumeHandler = { resumedIds += it.taskId; true }
+        val manager = started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, queueProcessorOverride = {}))
+
+        manager.pauseDownload(globalKey)
+        harness.idle()
+        assertEquals(listOf(streamUrl), client.stopped)
+        assertEquals(PAUSED.code, row().status)
+
+        manager.resumeDownload(globalKey, client)
+        harness.idle()
+        // Never resumes the killed native task URL; discards it and re-queues for fresh resolution.
+        assertTrue(resumedIds.isEmpty())
+        assertEquals(listOf(task.taskId), downloader.cancelledIds)
+        assertEquals(QUEUED.code, row().status)
+    }
+
+    @Test
+    fun cancellingOrPausingATranscodeOutsideTheAppStopsTheServersEncode() = runTest {
+        seed()
+        val client = TranscodingBackend(item)
+        started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, queueProcessorOverride = {}))
+
+        harness.report(downloader, TaskStatusUpdate(task, TaskStatus.PAUSED))
+        harness.idle()
+        assertEquals(listOf(streamUrl), client.stopped)
+    }
+
+    @Test
+    fun aNotFoundOnATranscodeSchedulesARetryInsteadOfFailingPermanently() = runTest {
+        seed()
+        val client = TranscodingBackend(item)
+        val manager = started(
+            harness.manager(
+                clientResolver = { _, _ -> client },
+                downloader = downloader,
+                autoRetryDelay = 1.milliseconds,
+                queueProcessorOverride = {},
+            ),
+        )
+        downloader.tasks = { emptyList() }
+
+        harness.report(downloader, TaskStatusUpdate(task, TaskStatus.NOT_FOUND))
+        assertEquals(QUEUED.code, row().status)
+        assertEquals(1L, row().retry_count)
+        assertEquals(listOf(streamUrl), client.stopped)
+        manager.dispose()
     }
 }

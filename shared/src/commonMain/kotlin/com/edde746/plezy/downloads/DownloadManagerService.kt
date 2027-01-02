@@ -1328,10 +1328,14 @@ class DownloadManagerService internal constructor(
         try {
             when (update.status) {
                 TaskStatus.COMPLETE -> onDownloadComplete(globalKey, update.task)
-                TaskStatus.FAILED -> onDownloadFailed(globalKey, update.task.taskId, update.exception)
-                TaskStatus.NOT_FOUND -> onDownloadPermanentlyFailed(globalKey, update.task.taskId, T.downloads.errorFileNotFound)
-                TaskStatus.CANCELED -> if (globalKey !in pausingKeys && globalKey !in cancellingKeys) onDownloadCanceledOutsideApp(globalKey, update.task.taskId)
-                TaskStatus.PAUSED -> if (globalKey !in pausingKeys) onDownloadPausedOutsideApp(globalKey, update.task.taskId)
+                TaskStatus.FAILED -> onDownloadFailed(globalKey, update.task.taskId, update.exception, update.task.url)
+                TaskStatus.NOT_FOUND -> if (row.transcodeQuality.isOriginal) {
+                    onDownloadPermanentlyFailed(globalKey, update.task.taskId, T.downloads.errorFileNotFound)
+                } else {
+                    onDownloadFailed(globalKey, update.task.taskId, update.exception ?: TaskException.HttpResponse(404, "HTTP 404"), update.task.url)
+                }
+                TaskStatus.CANCELED -> if (globalKey !in pausingKeys && globalKey !in cancellingKeys) onDownloadCanceledOutsideApp(globalKey, update.task.taskId, update.task.url)
+                TaskStatus.PAUSED -> if (globalKey !in pausingKeys) onDownloadPausedOutsideApp(globalKey, update.task.taskId, update.task.url)
                 TaskStatus.WAITING_TO_RETRY -> Log.d(TAG) { "Download waiting to retry for $globalKey" }
                 TaskStatus.ENQUEUED, TaskStatus.RUNNING -> {
                     // The downloader promoted a task the app is pausing or cancelling.
@@ -1370,9 +1374,10 @@ class DownloadManagerService internal constructor(
      * A cancel the app didn't issue (the notification's Cancel, iOS after a force quit): the user asked for the stop, so
      * the download ends cancelled instead of starting over.
      */
-    private suspend fun onDownloadCanceledOutsideApp(globalKey: String, taskId: String) {
+    private suspend fun onDownloadCanceledOutsideApp(globalKey: String, taskId: String, downloadUrl: String? = null) {
         claimTerminalEvent(globalKey, taskId, "cancellation outside the app") ?: return
         Log.i(TAG) { "Download $globalKey was cancelled outside the app (task $taskId)" }
+        stopServerTranscode(globalKey, taskId, downloadUrl)
         database.updateBgTaskId(globalKey, null)
         markCancelled(globalKey)
     }
@@ -1381,9 +1386,10 @@ class DownloadManagerService internal constructor(
      * A pause the app didn't issue (the notification's Pause): the download ends paused as [pauseDownload] leaves it,
      * so Resume continues its task.
      */
-    private suspend fun onDownloadPausedOutsideApp(globalKey: String, taskId: String) {
+    private suspend fun onDownloadPausedOutsideApp(globalKey: String, taskId: String, downloadUrl: String? = null) {
         claimTerminalEvent(globalKey, taskId, "pause outside the app") ?: return
         Log.i(TAG) { "Download $globalKey was paused outside the app (task $taskId)" }
+        stopServerTranscode(globalKey, taskId, downloadUrl)
         markPaused(globalKey)
     }
 
@@ -1424,6 +1430,18 @@ class DownloadManagerService internal constructor(
             emitProgress(key, FAILED, 0, errorMessage = errorMessage)
         }
         downloader?.let { downloader ->
+            val tasksToCancel = try {
+                downloader.allTasks().filter { it.metaData in failedKeys }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Failed to enumerate native tasks after storage exhaustion" }
+                emptyList()
+            }
+            stopServerTranscode(globalKey, taskId)
+            for (task in tasksToCancel) {
+                if (task.taskId != taskId) stopServerTranscode(task.metaData, task.taskId, task.url)
+            }
             try {
                 downloader.deleteRecord(taskId)
             } catch (e: CancellationException) {
@@ -1433,7 +1451,7 @@ class DownloadManagerService internal constructor(
             }
             try {
                 // A paused download keeps its task and what it has.
-                downloader.cancelTasksWithIds(downloader.allTasks().filter { it.metaData in failedKeys }.map { it.taskId })
+                downloader.cancelTasksWithIds(tasksToCancel.map { it.taskId })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1471,8 +1489,9 @@ class DownloadManagerService internal constructor(
      * sees the native description, only the log does: an HTTP body is the server's, other text the platform's (it can
      * quote the tokenized URL); a server's own full disk says nothing about this device's.
      */
-    private suspend fun onDownloadFailed(globalKey: String, taskId: String, exception: TaskException?) {
+    private suspend fun onDownloadFailed(globalKey: String, taskId: String, exception: TaskException?, downloadUrl: String? = null) {
         val existing = claimTerminalEvent(globalKey, taskId, "failure") ?: return
+        stopServerTranscode(globalKey, taskId, downloadUrl)
         val httpStatus = (exception as? TaskException.HttpResponse)?.httpResponseCode
         if (exception != null) {
             val detail = exception.description
@@ -1557,6 +1576,7 @@ class DownloadManagerService internal constructor(
         try {
             val existingCheck = downloadForCurrentTaskSession(globalKey, task.taskId, "completion", requiredStatus = DOWNLOADING)
             if (globalKey in cancellingKeys || existingCheck == null) return
+            stopServerTranscode(globalKey, task.taskId, task.url)
             cancelDownloadTimers(globalKey)
             val ctx = pendingDownloadContext.remove(globalKey)
             // Files are fetched in order: after a restart the task wrote the row's first missing file.
@@ -2081,12 +2101,13 @@ class DownloadManagerService internal constructor(
         }
     }
 
-    /** Resumes a paused download where its task stopped, else from scratch. */
+    /** Resumes a paused download where its task stopped, else from scratch. Transcoded downloads re-negotiate a fresh session. */
     suspend fun resumeDownload(globalKey: String, client: MediaBackend) {
         if (skipUnsupported("download resume")) return
         rearmQueueForUserAction("manual resume")
-        val taskId = database.getBgTaskId(globalKey)
-        if (taskId != null && tryResumeNativeTask(globalKey, taskId)) return
+        val row = database.getDownloadedMedia(globalKey)
+        val taskId = row?.bg_task_id
+        if (taskId != null && row.transcodeQuality.isOriginal && tryResumeNativeTask(globalKey, taskId)) return
         cleanupStaleDownload(globalKey)
         requeueDownload(globalKey, client)
     }
@@ -2270,11 +2291,12 @@ class DownloadManagerService internal constructor(
 
     /**
      * Stops the server's encode behind a transcoded download's task [taskId]: the transfer stopping leaves it running
-     * until the server notices. In the background, so the user's action doesn't wait on the server.
+     * until the server notices. Pass [downloadUrl] when the task has already reached a final status (where
+     * [NativeDownloader.taskForId] returns null). Runs in the background, so the user's action doesn't wait on the server.
      */
-    private suspend fun stopServerTranscode(globalKey: String, taskId: String?) {
-        if (taskId == null || database.getDownloadedMedia(globalKey)?.transcodeQuality?.isOriginal != false) return
-        val url = downloader?.taskForId(taskId)?.url ?: return
+    private suspend fun stopServerTranscode(globalKey: String, taskId: String?, downloadUrl: String? = null) {
+        if ((taskId == null && downloadUrl == null) || database.getDownloadedMedia(globalKey)?.transcodeQuality?.isOriginal != false) return
+        val url = downloadUrl ?: taskId?.let { downloader?.taskForId(it)?.url } ?: return
         val transcoder = metadata.clientForDownloadKey(globalKey) as? DownloadTranscoding ?: return
         scope.launch { transcoder.stopDownloadTranscode(url) }
     }

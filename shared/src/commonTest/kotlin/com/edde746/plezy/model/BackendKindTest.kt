@@ -52,7 +52,7 @@ class BackendKindTest {
         val jellyfin = ServerCapabilities.JELLYFIN
         assertTrue(jellyfin.userFavorites && jellyfin.liveTvDvr && jellyfin.instantMix && jellyfin.libraryChangeEvents && jellyfin.downloadTranscoding)
         assertFalse(jellyfin.richHubs || jellyfin.numericUserRating || jellyfin.externalSubtitleSearch || jellyfin.continueWatchingRemoval)
-        assertFalse(ServerCapabilities.PLEX.downloadTranscoding)
+        assertTrue(ServerCapabilities.PLEX.downloadTranscoding)
 
         assertEquals(jellyfin.copy(continueWatchingRemoval = true, downloadTranscoding = false), ServerCapabilities.EMBY)
         assertEquals(ServerCapabilities.EMBY, ServerCapabilities.forBackend(BackendKind.EMBY))

@@ -52,7 +52,8 @@ suspend fun downloadVersions(item: MediaItem, backend: MediaBackend, fallbackVer
 
 /**
  * Whether [item] (a movie, episode, show or season) can download transcoded to a smaller quality: [backend]'s server
- * transcodes downloads (Jellyfin). Elsewhere a download is always the original file.
+ * transcodes downloads (Jellyfin, or a Plex server with video transcoding). Elsewhere a download is always the
+ * original file.
  */
 fun canTranscodeDownload(item: MediaItem, backend: MediaBackend): Boolean =
     backend.capabilities.downloadTranscoding && backend is DownloadTranscoding &&

@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.DownloadScrubPreview
+import com.edde746.plezy.backend.DownloadTranscoding
 import com.edde746.plezy.backend.ExternalIdLookup
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
@@ -19,6 +20,7 @@ import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.backend.ScrubPreviewSource
+import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.net.FailoverHttpClient
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.MediaServerResponse
@@ -174,7 +176,7 @@ class PlexClient internal constructor(
     private val mapping: CoroutineContext = EmptyCoroutineContext,
     providers: PlexMediaProviders = PlexMediaProviders(),
     private val networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
-) : PlexServerClient, MediaDeletionPermission {
+) : PlexServerClient, MediaDeletionPermission, DownloadTranscoding {
     @Volatile
     private var state = PlexClientState(config, providers, Any())
 
@@ -296,7 +298,10 @@ class PlexClient internal constructor(
         throw UnsupportedOperationException("Plex replays offline progress as a timeline report.")
 
     override val capabilities: ServerCapabilities
-        get() = ServerCapabilities.PLEX.copy(videoTranscoding = transcoderVideo ?: true)
+        get() {
+            val canTranscode = transcoderVideo ?: true
+            return ServerCapabilities.PLEX.copy(videoTranscoding = canTranscode, downloadTranscoding = canTranscode)
+        }
 
     override val streamHeaders: Map<String, String> get() = config.headers
 
@@ -750,6 +755,11 @@ class PlexClient internal constructor(
 
     override suspend fun resolveDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): DownloadResolution =
         onRequests { resolveDownloadImpl(item, mediaIndex, mediaSourceId) }
+
+    override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset): DownloadResolution =
+        onRequests { resolveTranscodedDownloadImpl(item, mediaIndex, mediaSourceId, quality) }
+
+    override suspend fun stopDownloadTranscode(downloadUrl: String) = onRequests { stopDownloadTranscodeImpl(downloadUrl) }
 
     /** Plex rows already carry their library. */
     override suspend fun stampLibrary(item: MediaItem): MediaItem = item

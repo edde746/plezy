@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.DownloadPartResolution
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.DownloadSubtitleSpec
+import com.edde746.plezy.backend.DownloadTranscode
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
 import com.edde746.plezy.backend.PlaybackException
@@ -24,6 +25,7 @@ import com.edde746.plezy.backend.buildArtworkSpecs
 import com.edde746.plezy.backend.classifyPlaybackFailure
 import com.edde746.plezy.backend.net.fetchWithCacheFallback
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.format.isTextSubtitleCodec
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.format.subtitleExtension
 import com.edde746.plezy.log.Log
@@ -102,7 +104,12 @@ data class PlexSubtitleSearchResult(
 /** A transcode's start path (relative, without the token) and the decision that produced it. */
 data class PlexTranscodeStart(val startPath: String?, val outcome: TranscodeDecisionOutcome)
 
-private data class DecisionResult(val startPath: String?, val outcome: TranscodeDecisionOutcome, val containerHonored: Boolean)
+private data class DecisionResult(
+    val startPath: String?,
+    val outcome: TranscodeDecisionOutcome,
+    val containerHonored: Boolean,
+    val responseData: JsonElement? = null,
+)
 
 // Playback metadata.
 
@@ -565,7 +572,7 @@ private suspend fun PlexClient.runTranscodeDecision(
         honored = selected == requiredContainer
         if (!honored) Log.w(TAG) { "Transcode decision did not honour container=$requiredContainer (got ${selected ?: "none"})" }
     }
-    return DecisionResult(PlexTranscode.startPath(params, startEndpoint), outcome, honored)
+    return DecisionResult(PlexTranscode.startPath(params, startEndpoint), outcome, honored, response.data)
 }
 
 /** Keeps a paused transcode alive beside the paused timelines. Best effort: a failure is logged and swallowed. */
@@ -820,6 +827,92 @@ internal suspend fun PlexClient.resolveDownloadImpl(item: MediaItem, mediaIndex:
         additionalParts = additionalParts,
     )
 }
+
+/**
+ * A movie or episode transcoded by Plex for download: negotiates a progressive HTTP MPEG-TS (`start.ts`) encode of
+ * H.264 + AAC at [quality]'s resolution and bitrate cap, using the server's default audio track for the user, with
+ * `subtitles=none` so image subtitles are never burned in. External text subtitles are returned as sidecars. Throws
+ * when the server lacks video transcoding or declines to transcode.
+ */
+internal suspend fun PlexClient.resolveTranscodedDownloadImpl(
+    item: MediaItem,
+    mediaIndex: Int,
+    mediaSourceId: String?,
+    quality: TranscodeQualityPreset,
+): DownloadResolution {
+    require(!quality.isOriginal) { "The original isn't transcoded" }
+    require(item.kind == MediaKind.MOVIE || item.kind == MediaKind.EPISODE) { "Only videos are transcoded for download" }
+    check(serverSupportsVideoTranscoding()) { "Plex server does not support video transcoding" }
+
+    val data = getVideoPlaybackData(item.id, mediaIndex = mediaIndex, selectedMediaSourceId = mediaSourceId)
+    val info = data.mediaInfo
+    val requested = mediaSourceId?.trim()
+    check(requested.isNullOrEmpty() || info?.mediaSourceId == requested) { "Requested Plex download source is no longer available" }
+    val timeline = info?.partTimeline
+    check(timeline == null || (timeline.currentIndex == 0 && timeline.parts.size <= 1)) {
+        "Stacked multi-part Plex downloads cannot be transcoded"
+    }
+    check(data.hasValidVideoUrl) { "No playable Plex source for download transcoding" }
+
+    val maxVideoBitrateKbps = checkNotNull(quality.videoBitrateKbps)
+    val videoResolution = checkNotNull(quality.videoResolution)
+    val videoQuality = checkNotNull(quality.videoQuality)
+    val audioStreamId = resolveAudioStreamId(explicit = null, info = info)
+
+    val params = PlexTranscode.downloadVideoParams(
+        config = config,
+        ratingKey = item.id,
+        mediaIndex = data.selectedMediaIndex,
+        partIndex = data.selectedPartIndex,
+        maxVideoBitrateKbps = maxVideoBitrateKbps,
+        videoResolution = videoResolution,
+        videoQuality = videoQuality,
+        sessionIdentifier = generateSessionIdentifier(),
+        transcodeSessionId = generateSessionIdentifier(),
+        audioStreamId = audioStreamId,
+        location = transcodeLocation,
+    )
+    val result = runTranscodeDecision(
+        startEndpoint = PlexTranscode.VIDEO_DOWNLOAD_START_ENDPOINT,
+        params = params,
+        isOriginal = false,
+        requiredContainer = PlexTranscode.VOD_TS_CONTAINER,
+    )
+    check(result.outcome == TranscodeDecisionOutcome.TRANSCODE_OK && result.containerHonored && result.startPath != null) {
+        "Plex declined to transcode the download (${result.outcome})"
+    }
+
+    val downloadUrl = absoluteUrl(result.startPath)
+    val durationMs = item.durationMs?.takeIf { it > 0 } ?: PlexTranscode.decisionSelectedDurationMs(result.responseData)
+    val estimatedBitrateKbps = PlexTranscode.decisionSelectedBitrateKbps(result.responseData) ?: maxVideoBitrateKbps
+    val expectedBytes = durationMs?.let { estimatedBitrateKbps.toLong() * it / 8L }
+
+    return DownloadResolution(
+        videoUrl = downloadUrl,
+        mediaSourceId = info?.mediaSourceId,
+        externalSubtitles = downloadTextSubtitleSpecs(info),
+        transcode = DownloadTranscode(quality, expectedBytes, durationMs),
+    )
+}
+
+/** Kills the Plex transcoder session behind [downloadUrl] (`GET /video/:/transcode/universal/stop`). Best effort. */
+internal suspend fun PlexClient.stopDownloadTranscodeImpl(downloadUrl: String) {
+    val session = PlexTranscode.sessionFromUrl(downloadUrl) ?: return
+    try {
+        http.get(
+            PlexTranscode.VIDEO_STOP_ENDPOINT,
+            mapOf("session" to session),
+            allowEndpointFailover = false,
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, e) { "Failed to stop Plex download transcode session" }
+    }
+}
+
+private fun PlexClient.downloadTextSubtitleSpecs(info: MediaSourceInfo?): List<DownloadSubtitleSpec> =
+    downloadSubtitleSpecs(info).filter { isTextSubtitleCodec(it.codec) }
 
 private fun PlexClient.downloadSubtitleSpecs(info: MediaSourceInfo?): List<DownloadSubtitleSpec> =
     info?.subtitleTracks.orEmpty().mapNotNull { track ->

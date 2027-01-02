@@ -142,4 +142,36 @@ class PlexTranscodeTest {
             ),
         )
     }
+
+    @Test
+    fun `download video params target progressive HTTP MPEG TS with H264 and AAC`() {
+        val p = PlexTranscode.downloadVideoParams(
+            config, ratingKey = "42", mediaIndex = 1, partIndex = 0,
+            maxVideoBitrateKbps = 2000, videoResolution = "1280x720", videoQuality = 60,
+            sessionIdentifier = "session-id", transcodeSessionId = "transcode-id",
+            audioStreamId = 7, location = "wan",
+        )
+        assertEquals("http", p["protocol"])
+        assertEquals("0", p["directPlay"])
+        assertEquals("0", p["directStream"])
+        assertEquals("none", p["subtitles"])
+        assertFalse("maxVideoBitrate" in p)
+        assertEquals("1280x720", p["videoResolution"])
+        assertEquals("60", p["videoQuality"])
+        assertEquals("1", p["mediaIndex"])
+        assertEquals("7", p["audioStreamID"])
+        assertEquals("wan", p["location"])
+        assertEquals("transcode-id", p["session"])
+        assertEquals("session-id", p["X-Plex-Session-Identifier"])
+        assertEquals(
+            "add-settings(DirectPlayStreamSelection=true)" +
+                "+add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=2000&replace=true)" +
+                "+add-transcode-target(type=videoProfile&context=streaming&protocol=http&container=mpegts&videoCodec=h264&audioCodec=aac)",
+            p["X-Plex-Client-Profile-Extra"],
+        )
+        val path = PlexTranscode.startPath(p, PlexTranscode.VIDEO_DOWNLOAD_START_ENDPOINT)
+        assertTrue(path.startsWith("/video/:/transcode/universal/start.ts?"))
+        assertEquals("transcode-id", PlexTranscode.sessionFromUrl("http://pms:32400$path"))
+        assertEquals("/video/:/transcode/universal/decision", PlexTranscode.decisionEndpoint(PlexTranscode.VIDEO_DOWNLOAD_START_ENDPOINT))
+    }
 }

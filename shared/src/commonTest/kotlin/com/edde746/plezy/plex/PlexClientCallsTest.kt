@@ -70,6 +70,15 @@ class PlexClientCallsTest {
                 client.buildMusicTranscodeStartPath("1", 0, preset = AudioQualityPreset.entries.last(), sessionIdentifier = "s", transcodeSessionId = "t")
             }
             call("pingTranscodeSession") { client.pingTranscodeSession("t") }
+            call("resolveTranscodedDownload") {
+                client.resolveTranscodedDownload(
+                    com.edde746.plezy.model.MediaItem(id = "1", backend = com.edde746.plezy.model.BackendKind.PLEX, kind = com.edde746.plezy.model.MediaKind.MOVIE),
+                    0,
+                    null,
+                    TranscodeQualityPreset.P720_2MBPS,
+                )
+            }
+            call("stopDownloadTranscode") { client.stopDownloadTranscode("$TEST_BASE_URL/video/:/transcode/universal/start.ts?session=t") }
             call("selectStreams") { client.selectStreams(7, audioStreamId = 2) }
             call("searchSubtitles") { client.searchSubtitles("1", "eng") }
             call("downloadSubtitle") { client.downloadSubtitle("1", "key", "srt", "eng", hearingImpaired = false, forced = false, providerTitle = "provider") }
