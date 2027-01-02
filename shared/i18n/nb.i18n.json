@@ -1286,6 +1286,7 @@
       "folders": "Mapper"
     },
     "filterCategories": {
+      "audioLanguage": "Lydspråk",
       "genre": "Sjanger",
       "year": "År",
       "contentRating": "Aldersgrense",

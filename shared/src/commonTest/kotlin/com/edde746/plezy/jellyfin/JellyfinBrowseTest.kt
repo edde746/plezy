@@ -266,6 +266,38 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun audioLanguagesAreScopedToMoviesAndShows() = runTest {
+        val (browse, _) = browse()
+        server.handler = { req ->
+            if (req.path == "/Items/Filters2") {
+                FakeResponse(200, """{"AudioLanguages":[{"Name":"Spanish (spa)","Value":"spa"},{"Name":"English (eng)","Value":"eng"},{"Name":"Duplicate","Value":"eng"},{"Name":"Missing"}],"SubtitleLanguages":[{"Name":"French","Value":"fre"}]}""")
+            } else {
+                FakeResponse(200, """{"Genres":[],"OfficialRatings":[],"Tags":[],"Years":[]}""")
+            }
+        }
+        for ((kind, type) in listOf(MediaKind.MOVIE to "Movie", MediaKind.SHOW to "Series")) {
+            val result = browse.fetchLibraryFiltersWithValues("lib-1", kind)
+            assertEquals(listOf("eng", "spa"), result.cachedValues.getValue("audioLanguage").map { it.key })
+            assertTrue(result.filters.any { it.filter == "audioLanguage" && !it.supportsExclusion })
+            val req = server.requests.last()
+            assertEquals("/Items/Filters2", req.path)
+            assertEquals(type, req.query["IncludeItemTypes"])
+            assertEquals("lib-1", req.query["ParentId"])
+        }
+    }
+
+    @Test
+    fun unsupportedAudioLanguageFacetIsHidden() = runTest {
+        val (browse, _) = browse()
+        server.handler = { req ->
+            if (req.path == "/Items/Filters2") FakeResponse(404, "{}")
+            else FakeResponse(200, """{"Genres":[],"OfficialRatings":[],"Tags":[],"Years":[]}""")
+        }
+        val result = browse.fetchLibraryFiltersWithValues("lib-1", MediaKind.MOVIE)
+        assertFalse(result.filters.any { it.filter == "audioLanguage" })
+    }
+
+    @Test
     fun anEmptyFacetIsLeftOut() = runTest {
         val (browse, _) = browse()
         server.handler = { FakeResponse(200, """{"Genres":["Drama"],"OfficialRatings":[],"Tags":[""],"Years":[]}""") }

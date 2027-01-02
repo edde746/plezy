@@ -1294,6 +1294,7 @@
       "folders": "Carpetas"
     },
     "filterCategories": {
+      "audioLanguage": "Idioma de audio",
       "genre": "Género",
       "year": "Año",
       "contentRating": "Clasificación por edad",

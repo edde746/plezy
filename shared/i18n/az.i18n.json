@@ -1286,6 +1286,7 @@
       "folders": "Qovluqlar"
     },
     "filterCategories": {
+      "audioLanguage": "Səs dili",
       "genre": "Janr",
       "year": "İl",
       "contentRating": "Məzmun reytinqi",

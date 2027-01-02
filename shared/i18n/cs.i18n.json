@@ -1289,6 +1289,7 @@
       "folders": "Složky"
     },
     "filterCategories": {
+      "audioLanguage": "Jazyk zvuku",
       "genre": "Žánr",
       "year": "Rok",
       "contentRating": "Věkové hodnocení",

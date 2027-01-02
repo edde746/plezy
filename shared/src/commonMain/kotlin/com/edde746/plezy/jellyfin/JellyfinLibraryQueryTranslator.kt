@@ -59,6 +59,7 @@ internal class JellyfinLibraryQueryTranslator(val userId: String, val parentId: 
                     MediaFilterField.GENRE -> params["Genres"] = values.joinToString("|")
                     MediaFilterField.CONTENT_RATING -> params["OfficialRatings"] = values.joinToString("|")
                     MediaFilterField.TAG -> params["Tags"] = values.joinToString("|")
+                    MediaFilterField.AUDIO_LANGUAGE -> if (!negated) params["AudioLanguages"] = values.joinToString(",")
                     MediaFilterField.YEAR -> values.mapNotNull { it.toIntOrNull() }.takeIf { it.isNotEmpty() }?.let { params["Years"] = it.joinToString(",") }
                 }
             }

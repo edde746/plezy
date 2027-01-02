@@ -1286,6 +1286,7 @@
       "folders": "Mappen"
     },
     "filterCategories": {
+      "audioLanguage": "Audiotaal",
       "genre": "Genre",
       "year": "Jaar",
       "contentRating": "Leeftijdsclassificatie",
