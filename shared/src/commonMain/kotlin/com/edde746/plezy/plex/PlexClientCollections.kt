@@ -79,13 +79,20 @@ internal suspend fun PlexClient.deleteMediaItemImpl(item: MediaItem): Boolean {
 // Playlists.
 
 internal suspend fun PlexClient.fetchPlaylistsPageImpl(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
-    val pageSize = size ?: DEFAULT_PLAYLIST_PAGE_SIZE
     val query = buildMap {
         if (playlistType.isNotEmpty()) put("playlistType", playlistType)
-        putAll(plexPaginationParams(start, pageSize))
         if (smart != null) put("smart", if (smart) "1" else "0")
     }
-    val response = getWithFailover("/playlists", query)
+    return fetchPlaylistRows("/playlists", query, start, size)
+}
+
+/** `/playlists` lists only the user's own; those shared with them are rows of the shared library. */
+internal suspend fun PlexClient.fetchSharedPlaylistsPageImpl(start: Int?, size: Int?): LibraryPage<MediaPlaylist> =
+    fetchPlaylistRows("/library/shared/all", mapOf("type" to PlexMetadataType.PLAYLIST), start, size)
+
+private suspend fun PlexClient.fetchPlaylistRows(path: String, query: Map<String, Any?>, start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
+    val pageSize = size ?: DEFAULT_PLAYLIST_PAGE_SIZE
+    val response = getWithFailover(path, query + plexPaginationParams(start, pageSize))
     val items = response.data.mediaContainer()?.get("Metadata").objectList().map { PlexMappers.mediaPlaylist(it, serverId, serverName) }
     return LibraryPage(items, plexResponseTotalSize(response, items.size, start, pageSize), start ?: 0)
 }

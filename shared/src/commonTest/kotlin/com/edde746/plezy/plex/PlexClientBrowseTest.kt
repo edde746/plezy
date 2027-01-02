@@ -127,6 +127,28 @@ class PlexClientBrowseTest {
     }
 
     @Test
+    fun `shared playlists are the playlist rows of the shared library`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val row = """{"ratingKey":"77","type":"playlist","playlistType":"video","title":"Family films","leafCount":4}"""
+        val client = pathClient("/library/shared/all" to container(row, """"size":1,"totalSize":31,"""), record = requests)
+
+        val page = client.fetchSharedPlaylistsPage(start = 30, size = 10)
+
+        val playlist = page.items.single()
+        assertEquals("77", playlist.id)
+        assertEquals("Family films", playlist.title)
+        assertEquals("video", playlist.playlistType)
+        assertEquals(TEST_SERVER_ID, playlist.serverId)
+        assertEquals(31, page.totalCount)
+        assertEquals(30, page.offset)
+        val params = requests.single().url.parameters
+        assertEquals("15", params["type"])
+        assertEquals("30", params["X-Plex-Container-Start"])
+        assertEquals("10", params["X-Plex-Container-Size"])
+        client.close()
+    }
+
+    @Test
     fun `the total size prefers the header then the body then exposes one possible next item`() = runTest {
         val tenMovies = (0 until 10).joinToString(",") { movie("$it") }
         val noTotal = pathClient("/library/sections/1/all" to container(tenMovies, """"size":10,"""))

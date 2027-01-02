@@ -49,6 +49,7 @@ class PlexClientCallsTest {
             callBackend(client)
             call("applyToken") { client.applyToken("token-2") }
             call("forProfile") { client.forProfile("token-2", testProfileScope, RecordingPlexClientEvents()) }
+            call("fetchSharedPlaylistsPage") { client.fetchSharedPlaylistsPage() }
             call("fetchSortOptions") { client.fetchSortOptions("1") }
             call("serverSupportsVideoTranscoding") { client.serverSupportsVideoTranscoding() }
             call("createPlaylistFromUri") { client.createPlaylistFromUri("List", uri = "server://machine-1/x") }

@@ -703,6 +703,8 @@ class PlexClient internal constructor(
     override suspend fun fetchPlaylistsPage(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> =
         onRequests { fetchPlaylistsPageImpl(playlistType, smart, start, size) }
 
+    override suspend fun fetchSharedPlaylistsPage(start: Int?, size: Int?): LibraryPage<MediaPlaylist> = onRequests { fetchSharedPlaylistsPageImpl(start, size) }
+
     override suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist? = onRequests { fetchPlaylistMetadataImpl(id) }
 
     override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> = onRequests { fetchPlaylistPageImpl(id, start, size) }

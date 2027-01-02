@@ -37,6 +37,11 @@ class DevLibraryFailures(private val failure: DevLibraryFailure) {
             return backend.fetchPlaylistsPage(playlistType, smart, start, size)
         }
 
+        override suspend fun fetchSharedPlaylistsPage(start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
+            failing(DevLibraryFailure.PAGES, "sharedPlaylists", start ?: 0, size ?: 1)
+            return backend.fetchSharedPlaylistsPage(start, size)
+        }
+
         override suspend fun fetchLibraryFiltersWithValues(libraryId: String, libraryKind: MediaKind?): LibraryFilterResult {
             failing(DevLibraryFailure.FILTERS, libraryId, 1, 1)
             return backend.fetchLibraryFiltersWithValues(libraryId, libraryKind)
