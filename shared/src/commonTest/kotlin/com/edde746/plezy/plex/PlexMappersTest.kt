@@ -668,6 +668,17 @@ class PlexMappersTest {
     }
 
     @Test
+    fun `a version is named by its Media title`() {
+        val named = PlexMappers.mediaVersion(
+            obj("""{"id":42,"title":" 1080p WEB-DL · DD+ Atmos 5.1 ","videoResolution":"1080","videoCodec":"h264","container":"mkv"}"""),
+        )
+        assertEquals("1080p WEB-DL · DD+ Atmos 5.1", named.name)
+        assertEquals("1080p WEB-DL · DD+ Atmos 5.1 · H.264 MKV", named.displayLabel)
+        assertNull(PlexMappers.mediaVersion(obj("""{"id":42,"title":" "}""")).name)
+        assertNull(PlexMappers.mediaVersion(obj("""{"id":42}""")).name)
+    }
+
+    @Test
     fun `stacked parts take the media id first then id and position`() {
         val v = PlexMappers.mediaVersion(obj("""{"id":5,"Part":[{"key":"/a"},{"key":"/b"}]}"""))
         assertEquals(listOf("5", "5:1"), v.parts.map { it.id })

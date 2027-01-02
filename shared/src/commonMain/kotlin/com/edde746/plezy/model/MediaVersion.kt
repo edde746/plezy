@@ -21,7 +21,7 @@ data class MediaVersion(
     val bitrate: Int? = null,
     val container: String? = null,
     val parts: List<MediaPart> = emptyList(),
-    /** The version's own name (a Jellyfin source name, a Plex edition). */
+    /** The version's own name (a Jellyfin source name, a Plex `Media` title). */
     val name: String? = null,
 ) {
     val isPlayable: Boolean get() = parts.isEmpty() || parts.any { it.isPlayable }
