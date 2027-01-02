@@ -1,6 +1,7 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.model.firstObject
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.net.UriComponent
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -14,7 +15,9 @@ enum class TranscodeDecisionOutcome { TRANSCODE_OK, DIRECT_PLAY_ONLY, FAILED }
  */
 object PlexTranscode {
     const val VIDEO_START_ENDPOINT = "/video/:/transcode/universal/start.m3u8"
+    const val VIDEO_DOWNLOAD_START_ENDPOINT = "/video/:/transcode/universal/start.ts"
     const val VIDEO_PING_ENDPOINT = "/video/:/transcode/universal/ping"
+    const val VIDEO_STOP_ENDPOINT = "/video/:/transcode/universal/stop"
     const val MUSIC_START_ENDPOINT = "/music/:/transcode/universal/start.mp3"
 
     /** Containers a VOD decision must echo back: fMP4 for the primary target, MPEG-TS for the fallback. */
@@ -47,6 +50,13 @@ object PlexTranscode {
             "&audioCodec=aac%2Cac3%2Ceac3%2Cmp3)"
 
     /**
+     * Progressive HTTP download target: H.264 + AAC in MPEG-TS (`start.ts`). Needs no trailing seek index (whole as it
+     * arrives), opens in every player, and is verified by `TransportStreamSpan` on completion.
+     */
+    const val DOWNLOAD_VIDEO_TARGET =
+        "add-transcode-target(type=videoProfile&context=streaming&protocol=http&container=mpegts&videoCodec=h264&audioCodec=aac)"
+
+    /**
      * Live TV target at Original quality: MPEG-TS with the broadcast codecs. A tuned channel is mostly copied (TS to TS),
      * and HEVC or MPEG-2 *copied* into TS plays clean, so this keeps H.264 first and stays on TS. HEVC is offered only
      * when the device decodes it ([acceptsHevc]); a capped live preset can force an encode and takes
@@ -74,6 +84,13 @@ object PlexTranscode {
         add(videoTarget)
         add(SUBTITLE_TARGET)
     }.joinToString("+")
+
+    /** Client profile extra for a progressive HTTP download transcode (no HLS subtitle target). */
+    fun downloadProfileExtra(maxVideoBitrateKbps: Int): String = listOf(
+        "add-settings(DirectPlayStreamSelection=true)",
+        "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=$maxVideoBitrateKbps&replace=true)",
+        DOWNLOAD_VIDEO_TARGET,
+    ).joinToString("+")
 
     /** Identity every decision and start request carries. Device, device name and token only when known. */
     fun clientParams(config: PlexConfig): Map<String, String> = buildMap {
@@ -150,6 +167,53 @@ object PlexTranscode {
         }
     }
 
+    /**
+     * Progressive HTTP MPEG-TS download parameters: never direct-plays or direct-streams, never burns subtitles, and
+     * targets H.264 + AAC inside [videoResolution] and [maxVideoBitrateKbps].
+     */
+    fun downloadVideoParams(
+        config: PlexConfig,
+        ratingKey: String,
+        mediaIndex: Int,
+        partIndex: Int = 0,
+        maxVideoBitrateKbps: Int,
+        videoResolution: String,
+        videoQuality: Int,
+        sessionIdentifier: String,
+        transcodeSessionId: String,
+        audioStreamId: Int? = null,
+        location: String,
+    ): Map<String, String> = buildMap {
+        put("hasMDE", "1")
+        put("path", "/library/metadata/$ratingKey")
+        put("mediaIndex", mediaIndex.toString())
+        put("partIndex", partIndex.toString())
+        put("protocol", "http")
+        put("fastSeek", "1")
+        put("directPlay", "0")
+        put("directStream", "0")
+        put("subtitleSize", "100")
+        put("audioBoost", "100")
+        put("location", location)
+        put("addDebugOverlay", "0")
+        put("autoAdjustQuality", "0")
+        put("videoResolution", videoResolution)
+        put("videoQuality", videoQuality.toString())
+        put("directStreamAudio", "1")
+        put("mediaBufferSize", "102400")
+        put("session", transcodeSessionId)
+        put("subtitles", "none")
+        audioStreamId?.let { put("audioStreamID", it.toString()) }
+        put("Accept-Language", "en")
+        put("X-Plex-Session-Identifier", sessionIdentifier)
+        put("X-Plex-Client-Profile-Extra", downloadProfileExtra(maxVideoBitrateKbps))
+        put("X-Plex-Features", "external-media,indirect-media")
+        put("X-Plex-Model", "standalone")
+        put("X-Plex-Language", "en")
+        put("X-Plex-Client-Profile-Name", "Generic")
+        putAll(clientParams(config))
+    }
+
     /** Music decision/start parameters: HTTP MP3, no video or subtitle params; no bitrate for Original. */
     fun musicParams(
         config: PlexConfig,
@@ -212,4 +276,37 @@ object PlexTranscode {
     /** The container of the decision's selected media entry, or null when it names none. */
     fun decisionSelectedContainer(data: JsonElement?): String? =
         data.mediaContainer()?.get("Metadata").firstObject()?.get("Media").firstObject()?.get("container").scalarString()
+
+    /**
+     * The selected media's bitrate (kbps) in a decision body: the sum of the decided video and audio streams when
+     * present, else `Media[0].bitrate`, or null when none is positive.
+     */
+    fun decisionSelectedBitrateKbps(data: JsonElement?): Int? {
+        val media = data.mediaContainer()?.get("Metadata").firstObject()?.get("Media").firstObject() ?: return null
+        val streamBitrate = media["Part"].firstObject()?.get("Stream").objectList()
+            .filter { it["streamType"].flexInt() in setOf(PLEX_STREAM_VIDEO, PLEX_STREAM_AUDIO) && it["decision"].scalarString() != null }
+            .sumOf { it["bitrate"].flexInt()?.takeIf { b -> b > 0 } ?: 0 }
+        if (streamBitrate > 0) return streamBitrate
+        return media["bitrate"].flexInt()?.takeIf { it > 0 }
+    }
+
+    /** The selected media's (or item's) duration in ms from a decision body, or null when absent/non-positive. */
+    fun decisionSelectedDurationMs(data: JsonElement?): Long? {
+        val meta = data.mediaContainer()?.get("Metadata").firstObject() ?: return null
+        return meta["Media"].firstObject()?.get("duration").flexLong()?.takeIf { it > 0 }
+            ?: meta["duration"].flexLong()?.takeIf { it > 0 }
+    }
+
+    /** The `session` query parameter of a Plex transcode start URL, or null when absent or empty. */
+    fun sessionFromUrl(url: String): String? {
+        val query = SimpleUri.parse(url)?.query ?: return null
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq <= 0) continue
+            if (UriComponent.decode(pair.substring(0, eq)) == "session") {
+                return UriComponent.decode(pair.substring(eq + 1)).ifEmpty { null }
+            }
+        }
+        return null
+    }
 }

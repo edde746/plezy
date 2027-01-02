@@ -1,8 +1,8 @@
 package com.edde746.plezy.model
 
 /**
- * What a server's backend can do, for UI affordances. Static per backend kind except [videoTranscoding], which Plex
- * probes per server.
+ * What a server's backend can do, for UI affordances. Static per backend kind except [videoTranscoding] and
+ * [downloadTranscoding], which Plex probes per server.
  */
 data class ServerCapabilities(
     /** Live TV may exist; whether it does is the server's `liveTv.isAvailable()`. */
@@ -37,6 +37,7 @@ data class ServerCapabilities(
             liveTv = true,
             liveTvDvr = true,
             forcedTranscode = true,
+            downloadTranscoding = true,
             richHubs = true,
             numericUserRating = true,
             continueWatchingRemoval = true,

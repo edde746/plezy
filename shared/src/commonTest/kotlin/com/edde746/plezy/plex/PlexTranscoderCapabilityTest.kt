@@ -44,6 +44,7 @@ class PlexTranscoderCapabilityTest {
 
         assertTrue(client.serverSupportsVideoTranscoding())
         assertTrue(client.capabilities.videoTranscoding)
+        assertTrue(client.capabilities.downloadTranscoding)
         client.close()
     }
 
@@ -53,6 +54,7 @@ class PlexTranscoderCapabilityTest {
 
         assertFalse(client.serverSupportsVideoTranscoding())
         assertFalse(client.capabilities.videoTranscoding)
+        assertFalse(client.capabilities.downloadTranscoding)
         client.close()
     }
 
